@@ -11,11 +11,10 @@ Requires Node.js 22.18+ and Bun 1.3+.
 ```sh
 bun install
 cp .dev.vars.example .dev.vars
-bun run db:local
 bun run dev
 ```
 
-Open http://127.0.0.1:5174. No credentials are required to explore tokens, capture/download frames, or connect a browser wallet and list its Terraforms. Ethereum reads use a public RPC by default. Set `ETH_RPC_URL` in `.dev.vars` to use your own mainnet endpoint.
+Open http://127.0.0.1:5174. Startup applies pending migrations to the local database before starting Vite, including after a database binding changes. No credentials are required to explore tokens, capture/download frames, or connect a browser wallet and list its Terraforms. Ethereum reads use a public RPC by default. Set `ETH_RPC_URL` in `.dev.vars` to use your own mainnet endpoint.
 
 Wallet connection supports injected Ethereum wallets and EIP-6963 discovery, including wallet browsers. WalletConnect QR pairing is not included. Signing in creates a 12-hour session without initiating a transaction. Ownership is checked again before saving a print and creating a product.
 
