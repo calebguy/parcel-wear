@@ -1,0 +1,103 @@
+import { z } from 'zod';
+import { challenge, verify, logout, sessionAddress, requireSession } from './auth';
+import { getArtwork, getOwnedParcels, tokenIdSchema } from './ethereum';
+import { HttpError, requireSameOrigin, takeRateSlot } from './http';
+import { getGarment, shopReady } from './fourthwall';
+import { saveDesign, getDesign, beginProduct } from './designs';
+export { ProductWorkflow } from './product-workflow';
+
+async function route(request: Request, env: Env) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  if (!path.startsWith('/api/')) return env.ASSETS.fetch(request);
+  if (!['GET', 'POST'].includes(request.method)) throw new HttpError(405, 'Method not supported.');
+  if (request.method === 'POST') {
+    requireSameOrigin(request);
+    const allowed = await takeRateSlot(env.DB, {
+      key: `write:${request.headers.get('cf-connecting-ip') || 'local'}`,
+      limit: 40,
+      seconds: 60,
+    });
+    if (!allowed) throw new HttpError(429, 'Please wait a moment before trying again.');
+  }
+  if (request.method === 'GET') {
+    if (path === '/api/config') return Response.json({ ordering: shopReady(env), gallery: true });
+    if (path === '/api/session')
+      return Response.json({ address: await sessionAddress(request, env) });
+    if (path === '/api/garment') return Response.json(await getGarment(env));
+    if (path === '/api/parcels') {
+      const address = await requireSession(request, env);
+      if (!(await takeRateSlot(env.DB, { key: `gallery:${address}`, limit: 20, seconds: 60 })))
+        throw new HttpError(429, 'Please wait a moment before loading more parcels.');
+      const cursor = url.searchParams.get('cursor');
+      if (cursor && cursor.length > 512) throw new HttpError(400, 'Invalid gallery page.');
+      return Response.json(await getOwnedParcels(env, { address, cursor }));
+    }
+    const token = path.match(/^\/api\/tokens\/(\d+)$/);
+    if (token) {
+      if (
+        !(await takeRateSlot(env.DB, {
+          key: `read:${request.headers.get('cf-connecting-ip') || 'local'}`,
+          limit: 30,
+          seconds: 60,
+        }))
+      )
+        throw new HttpError(429, 'Please wait a moment before opening another parcel.');
+      return Response.json(await getArtwork(env, tokenIdSchema.parse(token[1])));
+    }
+    const design = path.match(/^\/api\/designs\/([a-f0-9-]{36})$/);
+    if (design)
+      return Response.json(
+        await getDesign(env, { id: design[1], address: await requireSession(request, env) }),
+      );
+  } else {
+    if (path === '/api/auth/challenge') return challenge(request, env);
+    if (path === '/api/auth/verify') return verify(request, env);
+    if (path === '/api/auth/logout') return logout(request, env);
+    if (path === '/api/designs')
+      return saveDesign(request, env, await requireSession(request, env));
+    const product = path.match(/^\/api\/designs\/([a-f0-9-]{36})\/product$/);
+    if (product)
+      return beginProduct(request, env, {
+        id: product[1],
+        address: await requireSession(request, env),
+      });
+  }
+  throw new HttpError(404, 'This page could not be found.');
+}
+
+export default {
+  async fetch(request, env) {
+    try {
+      const response = await route(request, env);
+      if (new URL(request.url).pathname.startsWith('/api/')) {
+        response.headers.set('cache-control', 'no-store');
+        response.headers.set('x-content-type-options', 'nosniff');
+      }
+      return response;
+    } catch (error) {
+      const status =
+        error instanceof HttpError ? error.status : error instanceof z.ZodError ? 400 : 502;
+      const message =
+        error instanceof HttpError
+          ? error.message
+          : status === 400
+            ? 'Please check the submitted information.'
+            : 'This service is temporarily unavailable. Please try again.';
+      console.error(
+        JSON.stringify({ event: 'request_failed', path: new URL(request.url).pathname, status }),
+      );
+      return Response.json(
+        { error: message },
+        { status, headers: { 'cache-control': 'no-store' } },
+      );
+    }
+  },
+  async scheduled(_event, env) {
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM sessions WHERE expires<?').bind(Date.now()),
+      env.DB.prepare('DELETE FROM nonces WHERE expires<?').bind(Date.now()),
+      env.DB.prepare('DELETE FROM rate_limits WHERE expires<?').bind(Date.now()),
+    ]);
+  },
+} satisfies ExportedHandler<Env>;

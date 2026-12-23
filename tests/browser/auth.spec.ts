@@ -1,0 +1,41 @@
+import { test, expect } from '@playwright/test';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+const origin = 'http://127.0.0.1:5174';
+test('rejects an untrusted origin before accepting a sign-in', async ({ request }) => {
+  const response = await request.post('/api/auth/challenge', {
+    headers: { origin: 'https://untrusted.example' },
+    data: { address: privateKeyToAccount(generatePrivateKey()).address },
+  });
+  expect(response.status()).toBe(403);
+});
+test('requires a session to save artwork', async ({ request }) => {
+  const response = await request.post('/api/designs', {
+    headers: { origin, 'content-type': 'image/png' },
+    data: Buffer.from('not an image'),
+  });
+  expect(response.status()).toBe(401);
+});
+test('signs in, rejects nonce replay, and invalidates the session on logout', async ({
+  request,
+}) => {
+  const account = privateKeyToAccount(generatePrivateKey());
+  const challenge = await request.post('/api/auth/challenge', {
+    headers: { origin },
+    data: { address: account.address },
+  });
+  const { nonce, message } = await challenge.json();
+  const signature = await account.signMessage({ message });
+  const verified = await request.post('/api/auth/verify', {
+    headers: { origin },
+    data: { nonce, signature },
+  });
+  expect(await verified.json()).toEqual({ address: account.address });
+  expect(await (await request.get('/api/session')).json()).toEqual({ address: account.address });
+  const replay = await request.post('/api/auth/verify', {
+    headers: { origin },
+    data: { nonce, signature },
+  });
+  expect(replay.status()).toBe(401);
+  await request.post('/api/auth/logout', { headers: { origin }, data: {} });
+  expect(await (await request.get('/api/session')).json()).toEqual({ address: null });
+});

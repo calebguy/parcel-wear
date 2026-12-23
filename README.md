@@ -1,0 +1,81 @@
+# Terraform Shirts
+
+An independent Terraforms print studio. Connect an Ethereum wallet, browse its parcels, play the native artwork, capture a moment, and prepare that frame for a shirt.
+
+A separate project from `shirt-everyday`: React + TypeScript + Vite, with a Cloudflare Worker, D1, R2, and Workflows. No contract writes, token approvals, or gas payments are requested.
+
+## Run locally
+
+Requires Node.js 22.18+ and Bun 1.3+.
+
+```sh
+bun install
+cp .dev.vars.example .dev.vars
+bun run db:local
+bun run dev
+```
+
+Open http://127.0.0.1:5174. No credentials are required to explore tokens, capture/download frames, or connect a browser wallet and list its Terraforms. Ethereum reads use a public RPC by default. Set `ETH_RPC_URL` in `.dev.vars` to use your own mainnet endpoint.
+
+Wallet connection supports injected Ethereum wallets and EIP-6963 discovery, including wallet browsers. WalletConnect QR pairing is not included. Signing in creates a 12-hour session without initiating a transaction. Ownership is checked again before saving a print and creating a product.
+
+Wallet enumeration uses `balanceOf` and `tokenOfOwnerByIndex` at a pinned block, 20 parcels per page. An optional `ALCHEMY_API_KEY` switches browsing to indexed metadata and thumbnails. The source artwork always comes from the mainnet contract's `tokenHTML`; purchases use fresh `ownerOf` reads.
+
+## Connect the new Fourthwall store
+
+Preview/export work while ordering is disabled.
+
+1. Create the new shop and obtain **Platform API** credentials with media/product access. A Storefront API token alone cannot create products.
+2. Find a printed tee with `bun run catalog`, then inspect it with `bun run catalog <productId>`. The editor accepts single-order DTG/DTFX front or large-front regions supporting backend rendering.
+3. Set these values in the ignored `.dev.vars` file and restart the dev server:
+
+```dotenv
+FOURTHWALL_USERNAME="..."
+FOURTHWALL_PASSWORD="..."
+FOURTHWALL_TEMPLATE_ID="pro_..."
+FOURTHWALL_CHECKOUT_DOMAIN="your-shop.fourthwall.com"
+```
+
+The checkout value is a hostname, without `https://` or a path. `FOURTHWALL_PROFIT_USD` defaults to 10 and is the added profit margin, not the retail price. Change it in `wrangler.jsonc` or override it locally. Final price, shipping, and tax appear at Fourthwall checkout.
+
+The app uploads a PNG matching the template's actual dimensions, registers it in the media library, and creates a hidden product with the chosen color and size. Margins are baked into the PNG using `FULL_REGION`. A durable job prepares the real mockup and checkout URL for the matching **variant**. Local frame exploration does not call Fourthwall.
+
+**Real-store validation remains:** account API access, full-region placement, production mockup, hidden-product checkout, and a physical sample. No real product or order has been created during development. Product creation is documented as Beta. References: [design products](https://docs.fourthwall.com/guides/create-design-products), [direct checkout](https://docs.fourthwall.com/shop-apis/cart-checkout-endpoint).
+
+## Frame capture
+
+The native document runs in an opaque-origin sandbox with external connections blocked. Play/pause and 0.1-second stepping control JavaScript timers, animation frames, and CSS animations. Compare up to five captures locally.
+
+Capture reads the frozen 32×32 glyph layout and computed colors and draws with the loaded embedded font at 10× resolution: 3880×5600 for the original renderer. The artwork background is preserved; print-region margins are transparent. Preview and production PNG use the same placement calculation.
+
+The exporter supports native `.r p` grid renderers and reports an explicit error for unrecognized structures. Live captures were exercised with the selected parcels; compatibility with every later renderer, mode, and browser is not established. Browser rasterizers can differ.
+
+“Save frame details” downloads native HTML, source block, capture time, frozen glyph/color positions, and elapsed time. The PNG is the durable representation: elapsed time alone cannot reproduce animations using randomness. The R2 image associated with a saved design cannot be replaced by an upload retry.
+
+## Verification
+
+```sh
+bun run lint
+bun run test
+bunx playwright install chromium
+bun run test:e2e
+bun run build
+```
+
+Tests cover request boundaries, placement, template/variant mapping, rate-limit concurrency, duplicate creation requests, animation freezing, stepping, export, mobile layout, wallet authentication, nonce replay, and UI checkout with mocked commerce responses. They never create Fourthwall products or pay for orders.
+
+Optional network-dependent smoke check with the dev server running:
+
+```sh
+node scripts/inspect-local.mjs 1674
+```
+
+This loads real Ethereum artwork and writes inspection images to `/tmp/terraform-*.png`. Use `1679` or `4795` for the other initial parcels.
+
+## Deployment
+
+No deployment has been made. See [operations](docs/operations.md) for resources, secrets, job recovery, and launch checks. Credentials remain server-side; never put them in `VITE_` variables. Secrets, build output, and local database state are ignored by Git.
+
+The Cloudflare Vite plugin is pinned to the Wrangler-compatible 1.x series. Its 2.x series uses another configuration system; do not upgrade it independently of build/deploy configuration.
+
+Artwork terms and implementation references are in [research](docs/research.md). This is an independent tool, not an official Mathcastles project.

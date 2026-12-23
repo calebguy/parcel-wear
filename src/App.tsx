@@ -1,0 +1,661 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Design, Garment, Parcel, Session, ShopConfig, TokenArtwork } from '../shared/types';
+import { ArtworkPlayer } from './components/ArtworkPlayer';
+import { ShirtPreview } from './components/ShirtPreview';
+import { WalletDialog } from './components/WalletDialog';
+import { api, message, post } from './lib/api';
+import { composePrint, downloadFile } from './lib/print';
+import type { CapturedFrame } from './lib/print';
+import type { Wallet } from './lib/wallet';
+import './App.css';
+
+const STUDIES = [1674, 4795, 1679];
+const STUDY_COLORS = [
+  { name: 'Ink', hex: '#222321', sizes: [] },
+  { name: 'Natural', hex: '#e5e0d4', sizes: [] },
+  { name: 'White', hex: '#faf9f4', sizes: [] },
+];
+function shortAddress(address: string) {
+  return `${address.slice(0, 6)}…${address.slice(-4)}`;
+}
+function designStorage(address: string) {
+  return `terraform-shirts:design:${address.toLowerCase()}`;
+}
+
+export default function App() {
+  const [config, setConfig] = useState<ShopConfig>({ ordering: false, gallery: false });
+  const [address, setAddress] = useState<string | null>(null);
+  const [wallet, setWallet] = useState<Wallet | null>(null);
+  const [walletOpen, setWalletOpen] = useState(false);
+  const [parcels, setParcels] = useState<Parcel[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [galleryBusy, setGalleryBusy] = useState(false);
+  const [galleryError, setGalleryError] = useState('');
+  const [tokenId, setTokenId] = useState(1674);
+  const [tokenInput, setTokenInput] = useState('');
+  const [artwork, setArtwork] = useState<TokenArtwork | null>(null);
+  const [artError, setArtError] = useState('');
+  const [reload, setReload] = useState(0);
+  const [frames, setFrames] = useState<CapturedFrame[]>([]);
+  const frameResources = useRef<CapturedFrame[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [garment, setGarment] = useState<Garment | null>(null);
+  const [color, setColor] = useState('Ink');
+  const [size, setSize] = useState('');
+  const [design, setDesign] = useState<Design | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [orderError, setOrderError] = useState('');
+  const submission = useRef<{ key: string; id: string } | null>(null);
+  const frame = frames.find((item) => item.id === selected) ?? null;
+  const colors = garment?.colors ?? STUDY_COLORS;
+  const chosenColor = colors.find((item) => item.name === color) ?? colors[0];
+  const owned = address && artwork?.owner.toLowerCase() === address.toLowerCase();
+  const designId = design?.id;
+  const designStatus = design?.status;
+  const pending = busy || design?.status === 'queued' || design?.status === 'creating';
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([api<ShopConfig>('/api/config'), api<Session>('/api/session')])
+      .then(([configuration, session]) => {
+        if (active) {
+          setConfig(configuration);
+          setAddress(session.address);
+        }
+      })
+      .catch((error) => {
+        if (active) setArtError(message(error));
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!config.ordering) return;
+    let active = true;
+    api<Garment>('/api/garment')
+      .then((value) => {
+        if (!active) return;
+        setGarment(value);
+        setColor(value.colors[0]?.name ?? '');
+        setSize(value.colors[0]?.sizes[0] ?? '');
+      })
+      .catch((error) => {
+        if (active) setOrderError(message(error));
+      });
+    return () => {
+      active = false;
+    };
+  }, [config.ordering]);
+  useEffect(() => {
+    const controller = new AbortController();
+    // Reset captures when the onchain source changes; old frames belong to a different parcel.
+    // oxlint-disable-next-line react/set-state-in-effect
+    setArtwork(null);
+    setArtError('');
+    setFrames([]);
+    setSelected(null);
+    setDesign(null);
+    setOrderError('');
+    for (const item of frameResources.current) URL.revokeObjectURL(item.url);
+    frameResources.current = [];
+    api<TokenArtwork>(`/api/tokens/${tokenId}`, { signal: controller.signal })
+      .then(setArtwork)
+      .catch((error) => {
+        if (!controller.signal.aborted) setArtError(message(error));
+      });
+    return () => controller.abort();
+  }, [tokenId, reload]);
+  useEffect(
+    () => () => {
+      for (const item of frameResources.current) URL.revokeObjectURL(item.url);
+    },
+    [],
+  );
+  useEffect(() => {
+    // The session is the gallery resource key; clear results when it changes.
+    if (!address) {
+      // oxlint-disable-next-line react/set-state-in-effect
+      setParcels([]);
+      setCursor(null);
+      return;
+    }
+    const controller = new AbortController();
+    setGalleryBusy(true);
+    setGalleryError('');
+    setParcels([]);
+    api<{ parcels: Parcel[]; cursor: string | null }>('/api/parcels', { signal: controller.signal })
+      .then((page) => {
+        setParcels(page.parcels);
+        setCursor(page.cursor);
+        if (page.parcels[0]) setTokenId(page.parcels[0].id);
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setGalleryError(message(error));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setGalleryBusy(false);
+      });
+    return () => controller.abort();
+  }, [address]);
+  useEffect(() => {
+    if (!wallet) return;
+    const changed = () => {
+      void post('/api/auth/logout', {}).catch(() => undefined);
+      setAddress(null);
+      setWallet(null);
+      setDesign(null);
+      setGalleryError('Your wallet account changed. Reconnect to continue.');
+    };
+    wallet.provider.on?.('accountsChanged', changed);
+    wallet.provider.on?.('disconnect', changed);
+    return () => {
+      wallet.provider.removeListener?.('accountsChanged', changed);
+      wallet.provider.removeListener?.('disconnect', changed);
+    };
+  }, [wallet]);
+  useEffect(() => {
+    if (!designId || !designStatus || !['queued', 'creating'].includes(designStatus)) return;
+    let active = true;
+    let timer: number;
+    const poll = async () => {
+      try {
+        const next = await api<Design>(`/api/designs/${designId}`);
+        if (active) {
+          setDesign(next);
+          setOrderError('');
+        }
+      } catch (error) {
+        if (active) setOrderError(message(error));
+      }
+      if (active) timer = window.setTimeout(() => void poll(), 3000);
+    };
+    timer = window.setTimeout(() => void poll(), 1500);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [designId, designStatus]);
+
+  const capture = useCallback((next: CapturedFrame) => {
+    const updated = [...frameResources.current, next].slice(-5);
+    for (const removed of frameResources.current.filter((item) => !updated.includes(item)))
+      URL.revokeObjectURL(removed.url);
+    frameResources.current = updated;
+    setFrames(updated);
+    setSelected(next.id);
+    setDesign(null);
+    setOrderError('');
+  }, []);
+  async function loadMore() {
+    if (!cursor) return;
+    setGalleryBusy(true);
+    try {
+      const page = await api<{ parcels: Parcel[]; cursor: string | null }>(
+        `/api/parcels?cursor=${encodeURIComponent(cursor)}`,
+      );
+      setParcels((previous) => [
+        ...new Map([...previous, ...page.parcels].map((item) => [item.id, item])).values(),
+      ]);
+      setCursor(page.cursor);
+    } catch (error) {
+      setGalleryError(message(error));
+    } finally {
+      setGalleryBusy(false);
+    }
+  }
+  async function disconnect() {
+    try {
+      await post('/api/auth/logout', {});
+      setAddress(null);
+      setWallet(null);
+      setDesign(null);
+    } catch (error) {
+      setOrderError(message(error));
+    }
+  }
+  async function prepareShirt() {
+    // The session is the gallery resource key; clear results when it changes.
+    // oxlint-disable-next-line react/set-state-in-effect
+    if (!address) {
+      setWalletOpen(true);
+      return;
+    }
+    if (!frame || !garment || !chosenColor || !size || !artwork) return;
+    setBusy(true);
+    setOrderError('');
+    try {
+      const key = `${frame.id}:${garment.id}:${chosenColor.name}:${size}`;
+      if (submission.current?.key !== key) submission.current = { key, id: crypto.randomUUID() };
+      const id = submission.current.id;
+      const print = await composePrint(frame, garment);
+      await api<Design>('/api/designs', {
+        method: 'POST',
+        body: print,
+        headers: {
+          'content-type': 'image/png',
+          'x-token-id': String(tokenId),
+          'x-design-id': id,
+          'x-captured-at': frame.capturedAt,
+        },
+      });
+      sessionStorage.setItem(designStorage(address), id);
+      setDesign(
+        await post<Design>(`/api/designs/${id}/product`, { color: chosenColor.name, size }),
+      );
+    } catch (error) {
+      setOrderError(message(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function restoreDesign() {
+    if (!address) return;
+    const id = sessionStorage.getItem(designStorage(address));
+    if (!id) {
+      setOrderError('There is no saved order in this browser yet.');
+      return;
+    }
+    try {
+      setDesign(await api<Design>(`/api/designs/${id}`));
+      setOrderError('');
+    } catch (error) {
+      setOrderError(message(error));
+    }
+  }
+  function openToken(event: React.FormEvent) {
+    event.preventDefault();
+    const match = tokenInput.trim().match(/(?:^|\/)(\d+)\/?(?:\?.*)?$/);
+    const value = Number(match?.[1]);
+    if (!Number.isInteger(value) || value < 1 || value > 11104) {
+      setGalleryError('Enter a token number from 1 to 11104, or an OpenSea item link.');
+      return;
+    }
+    setTokenId(value);
+    setTokenInput('');
+    setGalleryError('');
+  }
+  return (
+    <>
+      <header className="masthead">
+        <a className="wordmark" href="/">
+          terraform<span>shirts</span>
+          <span className="wordmark-symbol" aria-hidden="true">
+            ✳
+          </span>
+        </a>
+        <div className="header-actions">
+          <span className="network">
+            <i /> Ethereum
+          </span>
+          {address ? (
+            <button onClick={() => void disconnect()} title="Disconnect wallet">
+              {shortAddress(address)} <span>×</span>
+            </button>
+          ) : (
+            <button onClick={() => setWalletOpen(true)}>
+              Connect wallet <span>↗</span>
+            </button>
+          )}
+        </div>
+      </header>
+      <main className="studio">
+        <aside className="collection">
+          <div className="section-label">
+            <span>01</span> YOUR PARCELS
+          </div>
+          <div className="collection-intro">
+            <h1>
+              A moment,
+              <br />
+              made wearable.
+            </h1>
+            <p>
+              Select your Terraform.
+              <br />
+              Find a frame. Make a shirt.
+            </p>
+          </div>
+          {!address ? (
+            <button className="connect-card" onClick={() => setWalletOpen(true)}>
+              <span className="wallet-mark" aria-hidden="true">
+                ⌑
+              </span>
+              <strong>Find your Terraforms</strong>
+              <span>Connect your wallet ↗</span>
+            </button>
+          ) : null}
+          {address ? (
+            <>
+              <div className="list-heading">
+                {galleryBusy ? 'Finding parcels…' : `${parcels.length} loaded`}
+                <span>ETH</span>
+              </div>
+              {parcels.map((parcel) => (
+                <button
+                  className={`parcel-card ${tokenId === parcel.id ? 'selected' : ''}`}
+                  key={parcel.id}
+                  onClick={() => setTokenId(parcel.id)}
+                  disabled={pending}
+                >
+                  {parcel.image ? (
+                    <img src={parcel.image} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                  ) : (
+                    <span className="parcel-placeholder">✳</span>
+                  )}
+                  <span>
+                    <strong>#{parcel.id}</strong>
+                    <small>{parcel.name}</small>
+                  </span>
+                  <span>↗</span>
+                </button>
+              ))}
+              {!galleryBusy && !parcels.length && !galleryError ? (
+                <p className="empty-note">
+                  No Terraforms found in this wallet. Try another account.
+                </p>
+              ) : null}
+              {cursor ? (
+                <button
+                  className="text-button"
+                  onClick={() => void loadMore()}
+                  disabled={galleryBusy}
+                >
+                  Load more
+                </button>
+              ) : null}
+            </>
+          ) : null}
+          <div className="explore">
+            <div className="list-heading">
+              Explore a parcel<span>↙</span>
+            </div>
+            <div className="study-links">
+              {STUDIES.map((id) => (
+                <button
+                  className={tokenId === id ? 'active' : ''}
+                  disabled={pending}
+                  key={id}
+                  onClick={() => setTokenId(id)}
+                >
+                  #{id}
+                </button>
+              ))}
+            </div>
+            <form onSubmit={openToken}>
+              <input
+                aria-label="Token ID or OpenSea link"
+                placeholder="Token ID or OpenSea link"
+                value={tokenInput}
+                onChange={(event) => setTokenInput(event.target.value)}
+                disabled={pending}
+              />
+              <button aria-label="Open Terraform" disabled={pending}>
+                ↗
+              </button>
+            </form>
+          </div>
+          {galleryError ? (
+            <p className="error" role="status">
+              {galleryError}
+            </p>
+          ) : null}
+          <div className="collection-footnote">
+            Art by Mathcastles.
+            <br />
+            An independent print studio.
+          </div>
+        </aside>
+        <section className="moment" aria-label="Choose an artwork frame">
+          <div className="section-label">
+            <span>02</span> CHOOSE A MOMENT <span className="section-end">#{tokenId}</span>
+          </div>
+          <div className="moment-heading">
+            <h2>Terraform #{tokenId}</h2>
+            <span>{owned ? 'Your parcel' : 'Exploring'}</span>
+          </div>
+          {artwork ? (
+            <ArtworkPlayer
+              key={`${artwork.id}:${reload}`}
+              artwork={artwork}
+              onCapture={capture}
+              disabled={pending}
+            />
+          ) : (
+            <div className="art-loading">
+              {artError ? (
+                <>
+                  <p role="alert">{artError}</p>
+                  <button onClick={() => setReload((value) => value + 1)}>Try again</button>
+                </>
+              ) : (
+                <>
+                  <span className="loading-glyph">✳</span>
+                  <span>Reading the artwork from Ethereum…</span>
+                </>
+              )}
+            </div>
+          )}
+          <div className="frames-heading">
+            <span>YOUR FRAMES</span>
+            <span>{frames.length} / 5</span>
+          </div>
+          <div className="frame-strip">
+            {frames.map((item, index) => (
+              <button
+                key={item.id}
+                className={selected === item.id ? 'selected' : ''}
+                onClick={() => {
+                  setSelected(item.id);
+                  setDesign(null);
+                }}
+                disabled={pending}
+                aria-label={`Select captured frame ${index + 1}`}
+                aria-pressed={selected === item.id}
+              >
+                <img
+                  src={item.url}
+                  alt={`Captured at ${(item.elapsed / 1000).toFixed(1)} seconds`}
+                />
+                <span>{(item.elapsed / 1000).toFixed(1)}s</span>
+              </button>
+            ))}
+            {!frames.length ? (
+              <p>
+                Pause when something catches your eye.
+                <br />
+                Capture a few frames to compare.
+              </p>
+            ) : null}
+          </div>
+          {artwork ? (
+            <div className="provenance">
+              Block {artwork.block} <span>Native artwork</span>
+            </div>
+          ) : null}
+        </section>
+        <section className="garment" aria-label="Preview your shirt">
+          <div className="section-label">
+            <span>03</span> YOUR SHIRT <span className="section-end">FRONT</span>
+          </div>
+          <div className="shirt-stage">
+            <ShirtPreview
+              frame={frame}
+              color={chosenColor?.hex ?? '#222321'}
+              ratio={garment ? garment.width / garment.height : 4500 / 5400}
+            />
+            <span className="preview-label">Placement study · final mockup before checkout</span>
+          </div>
+          <div className="shirt-controls">
+            <div className="shirt-name">
+              <h2>{garment?.name ?? 'Terraform tee'}</h2>
+              <span>
+                {frame ? `Frame ${(frame.elapsed / 1000).toFixed(1)}s` : 'Choose a frame'}
+              </span>
+            </div>
+            <div className="color-row">
+              <div className="swatches" role="group" aria-label="Shirt color">
+                {colors.map((item) => (
+                  <button
+                    key={item.name}
+                    className={chosenColor?.name === item.name ? 'selected' : ''}
+                    disabled={pending}
+                    onClick={() => {
+                      setColor(item.name);
+                      setSize(item.sizes.includes(size) ? size : (item.sizes[0] ?? ''));
+                      setDesign(null);
+                    }}
+                    aria-label={item.name}
+                    aria-pressed={chosenColor?.name === item.name}
+                  >
+                    <i style={{ background: item.hex }} />
+                  </button>
+                ))}
+              </div>
+              <span>{chosenColor?.name}</span>
+            </div>
+            {garment ? (
+              <div className="sizes" role="group" aria-label="Shirt size">
+                {chosenColor?.sizes.map((value) => (
+                  <button
+                    disabled={pending}
+                    key={value}
+                    className={size === value ? 'selected' : ''}
+                    aria-pressed={size === value}
+                    onClick={() => {
+                      setSize(value);
+                      setDesign(null);
+                    }}
+                  >
+                    {value}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <button
+              className="primary"
+              disabled={!frame}
+              onClick={() =>
+                frame &&
+                downloadFile(frame.blob, `terraform-${tokenId}-${Math.round(frame.elapsed)}ms.png`)
+              }
+            >
+              Download artwork <span>↓</span>
+            </button>
+            {config.ordering ? (
+              <button
+                className="secondary"
+                disabled={
+                  !frame ||
+                  pending ||
+                  (Boolean(address) && !owned) ||
+                  (Boolean(address) && !garment) ||
+                  Boolean(design && design.status !== 'saved')
+                }
+                onClick={() => void prepareShirt()}
+              >
+                {pending
+                  ? 'Preparing your shirt…'
+                  : address
+                    ? 'Prepare shirt for checkout'
+                    : 'Connect to make this shirt'}
+                <span>↗</span>
+              </button>
+            ) : (
+              <div className="coming-soon">
+                <i /> Ordering opens soon. Preview and export now.
+              </div>
+            )}
+            {address && artwork && !owned ? (
+              <p className="small-note">Connect the wallet that owns this parcel to order it.</p>
+            ) : null}
+            {orderError ? (
+              <p role="alert" className="error">
+                {orderError}
+              </p>
+            ) : null}
+            {design ? (
+              <div className="order-result" aria-live="polite">
+                <p>
+                  Design {design.id.slice(0, 8)} · Terraform #{design.token_id}
+                </p>
+                {design.status === 'ready' && design.checkout_url ? (
+                  <>
+                    {design.mockup_url ? (
+                      <img
+                        className="official-mockup"
+                        src={design.mockup_url}
+                        alt="Fourthwall's final production mockup"
+                      />
+                    ) : null}
+                    <p>Check the final print placement before ordering.</p>
+                    <a
+                      className="primary"
+                      href={design.checkout_url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Continue to Fourthwall <span>↗</span>
+                    </a>
+                    <p className="small-note">Final price, shipping, and taxes at checkout.</p>
+                  </>
+                ) : (
+                  <p>{design.error || 'Your artwork is saved. Preparing the production mockup…'}</p>
+                )}
+              </div>
+            ) : null}
+            {address ? (
+              <button className="text-button" onClick={() => void restoreDesign()}>
+                Restore last prepared shirt
+              </button>
+            ) : null}
+            {frame && artwork ? (
+              <button
+                className="text-button"
+                onClick={() =>
+                  downloadFile(
+                    new Blob(
+                      [
+                        JSON.stringify(
+                          {
+                            tokenId,
+                            block: artwork.block,
+                            capturedAt: frame.capturedAt,
+                            source: artwork.html,
+                            frame: frame.recipe,
+                          },
+                          null,
+                          2,
+                        ),
+                      ],
+                      { type: 'application/json' },
+                    ),
+                    `terraform-${tokenId}-frame.json`,
+                  )
+                }
+              >
+                Save frame details
+              </button>
+            ) : null}
+          </div>
+        </section>
+      </main>
+      <footer>
+        <span>ONCHAIN ART → OFFLINE OBJECT</span>
+        <a href="https://mathcastles.xyz" target="_blank" rel="noreferrer">
+          Terraforms by Mathcastles ↗
+        </a>
+      </footer>
+      {walletOpen ? (
+        <WalletDialog
+          onClose={() => setWalletOpen(false)}
+          onConnect={(nextAddress, nextWallet) => {
+            setAddress(nextAddress);
+            setWallet(nextWallet);
+            setWalletOpen(false);
+          }}
+        />
+      ) : null}
+    </>
+  );
+}

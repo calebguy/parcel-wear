@@ -1,0 +1,13 @@
+# Terraform Shirts
+
+Use Bun. Read README.md and docs/operations.md before changing commerce or deployment. This is separate from shirt-everyday.
+
+Keep native artwork isolated. Never add contract writes, token approvals, production signing keys, or browser-visible Fourthwall credentials. Wallet signing is SIWE authentication only.
+
+Preserve design UUID reuse, ownership checks, the D1 claim, and no automatic retry for the Fourthwall product POST. Reconcile ambiguous jobs before replaying creation.
+
+Use the template's available region ID, dimensions, colors, and sizes. Show the real production mockup before checkout. Never substitute a marketplace thumbnail for the captured native animation.
+
+Run bun run lint, bun run test, bun run test:e2e, and bun run build for relevant changes. Commerce tests use mocks and never place real orders. Live artwork checks are separate network-dependent scripts.
+
+Keep the Wrangler-compatible Vite plugin pinned. Routine verification does not include deployment or paid orders.

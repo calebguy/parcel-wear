@@ -1,0 +1,10 @@
+# Copy to .dev.vars. Never commit the filled-in file.
+# Optional: indexed thumbnails/metadata; onchain wallet browsing works without this.
+ALCHEMY_API_KEY=""
+FOURTHWALL_USERNAME=""
+FOURTHWALL_PASSWORD=""
+# Optional: override the public RPC with your own Ethereum mainnet endpoint.
+# ETH_RPC_URL="https://eth-mainnet.g.alchemy.com/v2/..."
+# Set the template ID and checkout domain here or in wrangler.jsonc.
+# FOURTHWALL_TEMPLATE_ID="pro_..."
+# FOURTHWALL_CHECKOUT_DOMAIN="your-store.fourthwall.com"

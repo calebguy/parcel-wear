@@ -1,0 +1,162 @@
+(() => {
+  const channel = '__TERRAFORM_CHANNEL__';
+  const nativeRaf = window.requestAnimationFrame.bind(window);
+  const nativeNow = performance.now.bind(performance);
+  const epoch = Date.now();
+  const timers = new Map();
+  const frames = new Map();
+  let sequence = 0;
+  let elapsed = 0;
+  let previous = nativeNow();
+  let ready = false;
+  let paused = true;
+  let animations = [];
+  let lastReport = 0;
+  const emit = (type, payload = {}) => parent.postMessage({ channel, type, ...payload }, '*');
+
+  Object.defineProperty(performance, 'now', { value: () => elapsed });
+  Date.now = () => epoch + elapsed;
+  window.setInterval = (callback, delay = 0, ...args) => {
+    const id = ++sequence;
+    timers.set(id, {
+      callback,
+      args,
+      delay: Math.max(1, delay),
+      due: elapsed + Math.max(1, delay),
+      repeat: true,
+    });
+    return id;
+  };
+  window.setTimeout = (callback, delay = 0, ...args) => {
+    const id = ++sequence;
+    timers.set(id, { callback, args, delay, due: elapsed + delay, repeat: false });
+    return id;
+  };
+  window.clearInterval = window.clearTimeout = (id) => timers.delete(id);
+  window.requestAnimationFrame = (callback) => {
+    const id = ++sequence;
+    frames.set(id, callback);
+    return id;
+  };
+  window.cancelAnimationFrame = (id) => frames.delete(id);
+
+  function advance(milliseconds) {
+    elapsed += milliseconds;
+    for (const [id, timer] of [...timers]) {
+      let ticks = 0;
+      while (timers.has(id) && timer.due <= elapsed && ticks++ < 100) {
+        if (!timer.repeat) timers.delete(id);
+        else timer.due += timer.delay;
+        if (typeof timer.callback === 'function') timer.callback(...timer.args);
+      }
+    }
+    const pending = [...frames.values()];
+    frames.clear();
+    for (const callback of pending) callback(elapsed);
+    for (const animation of animations) animation.currentTime = elapsed;
+  }
+  function state() {
+    emit('state', { paused, elapsed });
+  }
+  function loop(now) {
+    if (ready && !paused) advance(Math.min(50, now - previous));
+    previous = now;
+    if (ready && now - lastReport > 200) {
+      state();
+      lastReport = now;
+    }
+    nativeRaf(loop);
+  }
+
+  async function capture() {
+    paused = true;
+    state();
+    await document.fonts.ready;
+    const root = document.querySelector('.r');
+    const elements = [...document.querySelectorAll('.r p')];
+    if (!root || elements.length !== 1024)
+      throw new Error('This renderer needs a different frame exporter.');
+    const bounds = root.getBoundingClientRect();
+    const scale = 10;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bounds.width * scale);
+    canvas.height = Math.round(bounds.height * scale);
+    const context = canvas.getContext('2d');
+    context.scale(scale, scale);
+    context.fillStyle = getComputedStyle(root).backgroundColor;
+    context.fillRect(0, 0, bounds.width, bounds.height);
+    const cells = [];
+    for (const element of elements) {
+      const style = getComputedStyle(element);
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const rect = range.getBoundingClientRect();
+      const text = element.textContent || '';
+      if (!text.trim() || !rect.width) continue;
+      const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      context.font = font;
+      context.fillStyle = style.color;
+      context.textBaseline = 'alphabetic';
+      const metrics = context.measureText(text);
+      const ascent = metrics.fontBoundingBoxAscent;
+      const descent = metrics.fontBoundingBoxDescent;
+      if (!Number.isFinite(ascent) || !Number.isFinite(descent))
+        throw new Error(
+          'This browser cannot export these font metrics. Try an up-to-date browser.',
+        );
+      const x = rect.left - bounds.left;
+      const y = rect.top - bounds.top + (rect.height - ascent - descent) / 2 + ascent;
+      context.fillText(text, x, y);
+      cells.push({ text, font, color: style.color, x, y });
+    }
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('The frame could not be exported.');
+    const bytes = await blob.arrayBuffer();
+    const recipe = {
+      elapsed,
+      width: bounds.width,
+      height: bounds.height,
+      background: getComputedStyle(root).backgroundColor,
+      cells,
+    };
+    parent.postMessage(
+      {
+        channel,
+        type: 'capture',
+        bytes,
+        width: canvas.width,
+        height: canvas.height,
+        capturedAt: new Date().toISOString(),
+        elapsed,
+        recipe,
+      },
+      '*',
+      [bytes],
+    );
+    canvas.width = canvas.height = 0;
+  }
+  addEventListener('message', (event) => {
+    if (event.source !== parent || event.data?.channel !== channel || !ready) return;
+    if (event.data.type === 'pause') paused = true;
+    if (event.data.type === 'play') paused = false;
+    if (event.data.type === 'step') {
+      paused = true;
+      advance(100);
+    }
+    if (event.data.type === 'capture')
+      capture().catch((error) => emit('error', { message: error.message }));
+    state();
+  });
+  addEventListener('DOMContentLoaded', async () => {
+    await document.fonts.ready;
+    animations = document.getAnimations();
+    for (const animation of animations) {
+      animation.pause();
+      animation.currentTime = 0;
+    }
+    ready = true;
+    emit('ready');
+    state();
+  });
+  nativeRaf(loop);
+})();

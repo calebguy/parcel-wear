@@ -1,0 +1,39 @@
+{
+  "name": "terraform-shirts",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5174",
+    "build": "bun run typecheck && vite build",
+    "typecheck": "wrangler types && tsc -b",
+    "test": "bun test tests/unit",
+    "test:e2e": "playwright test",
+    "lint": "oxlint src worker shared tests scripts",
+    "db:local": "wrangler d1 migrations apply DB --local",
+    "preview": "vite preview --host 127.0.0.1 --port 4174",
+    "deploy": "bun run build && wrangler deploy",
+    "catalog": "bun scripts/catalog.ts",
+    "format": "prettier --write src worker shared tests scripts *.ts *.json *.jsonc *.md docs"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "viem": "^2.58.15",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "1.72.4",
+    "@playwright/test": "^1.66.1",
+    "@types/bun": "^1.5.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "oxlint": "^1.98.0",
+    "prettier": "^3.10.3",
+    "typescript": "~7.1.2",
+    "vite": "^8.4.5",
+    "wrangler": "^4.177.0"
+  }
+}
