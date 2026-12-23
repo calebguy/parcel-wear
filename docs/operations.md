@@ -2,7 +2,11 @@
 
 ## Deployment
 
-The D1 database has been created and its initial migration applied. Its account and database IDs are pinned in `wrangler.jsonc`. R2 activation and the first Worker deployment are in progress. For a fresh account:
+Deployed December 23, 2026: https://terraform-shirts.calebgcarithers.workers.dev
+
+D1 `terraform-shirts` is migrated, R2 `terraform-shirts-artwork` is provisioned, Workflow `terraform-shirts-products` is bound, and hourly session cleanup is scheduled. Account and database IDs are pinned in `wrangler.jsonc`. Ordering is disabled pending Fourthwall credentials and garment configuration.
+
+For a fresh account:
 
 1. Create D1 database `terraform-shirts` and R2 bucket `terraform-shirts-artwork` in the intended account; put the D1 database ID in `wrangler.jsonc`.
 2. Set the mainnet RPC, template ID, checkout hostname, and margin. Use Cloudflare secrets for API username/password and optional Alchemy key. Never commit credentials. Workflow and hourly session cleanup are declared in Wrangler configuration.

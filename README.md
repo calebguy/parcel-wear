@@ -86,7 +86,7 @@ This loads real Ethereum artwork and writes inspection images to `/tmp/terraform
 
 ## Deployment
 
-No deployment has been made. See [operations](docs/operations.md) for resources, secrets, job recovery, and launch checks. Credentials remain server-side; never put them in `VITE_` variables. Secrets, build output, and local database state are ignored by Git.
+Live site: **https://terraform-shirts.calebgcarithers.workers.dev**. Deployed to Cloudflare Workers with D1, R2, the product Workflow, and hourly session cleanup. Fourthwall ordering remains disabled pending store configuration. See [operations](docs/operations.md) for resources, secrets, job recovery, and launch checks. Credentials remain server-side; never put them in `VITE_` variables. Secrets, build output, and local database state are ignored by Git.
 
 The Cloudflare Vite plugin is pinned to the Wrangler-compatible 1.x series. Its 2.x series uses another configuration system; do not upgrade it independently of build/deploy configuration.
 
