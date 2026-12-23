@@ -36,6 +36,18 @@ FOURTHWALL_TEMPLATE_ID="pro_..."
 FOURTHWALL_CHECKOUT_DOMAIN="your-shop.fourthwall.com"
 ```
 
+Local settings live in `.dev.vars`; they are **not uploaded** when deploying. For production:
+
+| Setting                                                | Where it belongs                        | Needed now?                          |
+| ------------------------------------------------------ | --------------------------------------- | ------------------------------------ |
+| `FOURTHWALL_USERNAME`, `FOURTHWALL_PASSWORD`           | Cloudflare Worker secrets               | Only for ordering                    |
+| `FOURTHWALL_TEMPLATE_ID`, `FOURTHWALL_CHECKOUT_DOMAIN` | `vars` in `wrangler.jsonc`, then deploy | Only for ordering                    |
+| `FOURTHWALL_PROFIT_USD`                                | `vars` in `wrangler.jsonc`              | Defaults to `10`                     |
+| `ALCHEMY_API_KEY`                                      | Optional Worker secret                  | No; wallet enumeration works onchain |
+| `ETH_RPC_URL`                                          | Public default already in configuration | No additional setup                  |
+
+After the Worker exists, enter secrets through Cloudflare's Worker Settings → Variables and Secrets, or use `bunx wrangler secret put FOURTHWALL_USERNAME` and `bunx wrangler secret put FOURTHWALL_PASSWORD`. These commands prompt for the value; never put credentials in command arguments or Git. Keep ordinary configuration in `wrangler.jsonc`, because deployment replaces plain variables with the configured values. A private RPC URL containing a key should be a secret, with the same-named plain variable removed first.
+
 The checkout value is a hostname, without `https://` or a path. `FOURTHWALL_PROFIT_USD` defaults to 10 and is the added profit margin, not the retail price. Change it in `wrangler.jsonc` or override it locally. Final price, shipping, and tax appear at Fourthwall checkout.
 
 The app uploads a PNG matching the template's actual dimensions, registers it in the media library, and creates a hidden product with the chosen color and size. Margins are baked into the PNG using `FULL_REGION`. A durable job prepares the real mockup and checkout URL for the matching **variant**. Local frame exploration does not call Fourthwall.

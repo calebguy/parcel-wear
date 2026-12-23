@@ -1,6 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "terraform-shirts",
+  "account_id": "1e1d23d623382146c4ca714472fe4e7e",
+  "workers_dev": true,
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-23",
   "compatibility_flags": ["nodejs_compat"],
@@ -12,7 +14,12 @@
   "triggers": { "crons": ["17 * * * *"] },
   "observability": { "enabled": true, "traces": { "enabled": true, "head_sampling_rate": 0.1 } },
   "d1_databases": [
-    { "binding": "DB", "database_name": "terraform-shirts", "migrations_dir": "migrations" },
+    {
+      "binding": "DB",
+      "database_name": "terraform-shirts",
+      "database_id": "935e479e-129c-436d-8ee6-8d86713bba0c",
+      "migrations_dir": "migrations",
+    },
   ],
   "r2_buckets": [{ "binding": "ARTWORK", "bucket_name": "terraform-shirts-artwork" }],
   "workflows": [
