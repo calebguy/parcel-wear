@@ -300,9 +300,6 @@ export default function App() {
       </header>
       <main className="studio">
         <aside className="collection">
-          <div className="section-label">
-            <span>01</span> YOUR PARCELS
-          </div>
           <div className="collection-intro">
             <p>
               Select your Terraform.
@@ -389,9 +386,6 @@ export default function App() {
           </div>
         </aside>
         <section className="moment" aria-label="Choose an artwork frame">
-          <div className="section-label">
-            <span>02</span> CHOOSE A MOMENT <span className="section-end">#{tokenId}</span>
-          </div>
           <div className="moment-heading">
             <h2>Terraform #{tokenId}</h2>
             <span>{owned ? 'Your parcel' : 'Exploring'}</span>
@@ -457,9 +451,6 @@ export default function App() {
           ) : null}
         </section>
         <section className="garment" aria-label="Preview your shirt">
-          <div className="section-label">
-            <span>03</span> YOUR SHIRT <span className="section-end">FRONT</span>
-          </div>
           <div className="shirt-stage">
             <ShirtPreview
               frame={frame}

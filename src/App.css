@@ -35,7 +35,6 @@
   background: #fff;
 }
 .network,
-.section-label,
 .list-heading,
 .frames-heading,
 .provenance,
@@ -74,20 +73,6 @@ footer,
 .collection,
 .moment {
   border-right: 1px solid #dcded6;
-}
-.section-label {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  margin-bottom: 30px;
-  color: #54594f;
-}
-.section-label > span:first-child {
-  color: #989e8d;
-}
-.section-end {
-  margin-left: auto;
-  color: #83887a;
 }
 .collection {
   display: flex;
@@ -585,10 +570,6 @@ dialog p {
   .preview-label {
     font-size: 7px;
   }
-  .section-label {
-    font-size: 9px;
-    gap: 6px;
-  }
   .transport button {
     padding: 8px;
     font-size: 10px;
@@ -605,7 +586,6 @@ dialog p {
     border-bottom: 1px solid #dcded6;
     padding: 18px 24px;
   }
-  .collection .section-label,
   .collection-intro,
   .collection-footnote {
     display: none;
@@ -703,9 +683,6 @@ dialog p {
     border-right: 0;
     border-bottom: 1px solid #dcded6;
     padding: 24px 22px;
-  }
-  .section-label {
-    margin-bottom: 23px;
   }
   .moment-heading {
     max-width: 388px;
