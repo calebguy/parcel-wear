@@ -819,3 +819,75 @@ test('reopens a previous design from the parcel picker without creating another 
   await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeEnabled();
   expect(writes).toEqual([]);
 });
+
+test('rewinds JavaScript, random values, and CSS by 100ms and stops at zero', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openEntry(page);
+  const replayArtwork = artwork.replace(
+    /<script>[\s\S]*?<\/script>/,
+    `<script>
+    const root = document.querySelector('.r');
+    root.dataset.initialRandom = String(Math.random());
+    let ticks = 0;
+    let frames = 0;
+    setInterval(() => {
+      root.querySelector('p').textContent = String(++ticks);
+      root.dataset.random = String(Math.random());
+      root.dataset.time = String(Date.now());
+    }, 100);
+    function animate() {
+      root.dataset.frames = String(++frames);
+      requestAnimationFrame(animate);
+    }
+    requestAnimationFrame(animate);
+  </script>`,
+  );
+  await page.route('**/api/tokens/*', (route) =>
+    route.fulfill({
+      json: {
+        id: 1674,
+        html: replayArtwork,
+        name: 'Parcel #1674',
+        block: '123',
+        owner: '0x0000000000000000000000000000000000000001',
+      },
+    }),
+  );
+  await enterParcel(page, 1674);
+  const back = page.getByRole('button', { name: 'Back 0.1 seconds' });
+  const forward = page.getByRole('button', { name: '+ 0.1 s' });
+  const root = page.frameLocator('iframe').locator('.r');
+  const state = () =>
+    root.evaluate((element) => ({
+      text: element.querySelector('p')!.textContent,
+      color: getComputedStyle(element.querySelector('p')!).color,
+      data: { ...(element as HTMLElement).dataset },
+    }));
+  await expect(back).toBeDisabled();
+  await forward.click();
+  await expect(page.locator('output')).toHaveText('0.1 s');
+  const first = await state();
+  await forward.click();
+  await forward.click();
+  await expect(page.locator('output')).toHaveText('0.3 s');
+  const third = await state();
+  await back.click();
+  await expect(page.locator('output')).toHaveText('0.2 s');
+  await back.click();
+  await expect(page.locator('output')).toHaveText('0.1 s');
+  await expect(forward).toBeEnabled();
+  expect(await state()).toEqual(first);
+  await expect(page.getByRole('button', { name: 'Play animation' })).toBeVisible();
+  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await expect(page.locator('.frame-strip')).toContainText('0.1s');
+  await forward.click();
+  await forward.click();
+  await expect(page.locator('output')).toHaveText('0.3 s');
+  expect(await state()).toEqual(third);
+  for (const time of ['0.2 s', '0.1 s', '0.0 s']) {
+    await back.click();
+    await expect(page.locator('output')).toHaveText(time);
+    await expect(forward).toBeEnabled();
+  }
+  await expect(back).toBeDisabled();
+});

@@ -1,12 +1,24 @@
 (() => {
   const channel = '__TERRAFORM_CHANNEL__';
+  const playback = __TERRAFORM_PLAYBACK__;
+  const FRAME_DURATION = 1000 / 60;
+  const STEP_DURATION = 100;
+  const REPLAY_BATCH_SIZE = 300;
   const nativeRaf = window.requestAnimationFrame.bind(window);
   const nativeNow = performance.now.bind(performance);
-  const epoch = Date.now();
+  const epoch = playback?.epoch ?? Date.now();
+  const nativeRandom = Math.random;
+  const random = playback?.random ?? [];
+  let randomIndex = 0;
+  Math.random = () => {
+    if (randomIndex === random.length) random.push(nativeRandom());
+    return random[randomIndex++];
+  };
   const timers = new Map();
   const frames = new Map();
   let sequence = 0;
   let elapsed = 0;
+  let frameIndex = 0;
   let previous = nativeNow();
   let ready = false;
   let paused = true;
@@ -40,8 +52,8 @@
   };
   window.cancelAnimationFrame = (id) => frames.delete(id);
 
-  function advance(milliseconds) {
-    elapsed += milliseconds;
+  function tick(time) {
+    elapsed = time;
     for (const [id, timer] of [...timers]) {
       let ticks = 0;
       while (timers.has(id) && timer.due <= elapsed && ticks++ < 100) {
@@ -53,7 +65,22 @@
     const pending = [...frames.values()];
     frames.clear();
     for (const callback of pending) callback(elapsed);
+  }
+  function advance(milliseconds) {
+    const target = elapsed + milliseconds;
+    // Fixed ticks let replay restore JavaScript state independently of display refresh rate.
+    while ((frameIndex + 1) * FRAME_DURATION <= target + 0.000001) {
+      tick(++frameIndex * FRAME_DURATION);
+    }
+    elapsed = target;
     for (const animation of animations) animation.currentTime = elapsed;
+  }
+  async function restore() {
+    const target = playback?.elapsed ?? 0;
+    while (elapsed < target) {
+      advance(Math.min(REPLAY_BATCH_SIZE * FRAME_DURATION, target - elapsed));
+      if (elapsed < target) await new Promise(nativeRaf);
+    }
   }
   function state() {
     emit('state', { paused, elapsed });
@@ -141,7 +168,13 @@
     if (event.data.type === 'play') paused = false;
     if (event.data.type === 'step') {
       paused = true;
-      advance(100);
+      advance(STEP_DURATION);
+    }
+    if (event.data.type === 'back') {
+      paused = true;
+      emit('rewind', {
+        playback: { elapsed: Math.max(0, elapsed - STEP_DURATION), epoch, random },
+      });
     }
     if (event.data.type === 'capture')
       capture().catch((error) => emit('error', { message: error.message }));
@@ -154,8 +187,10 @@
       animation.pause();
       animation.currentTime = 0;
     }
+    await restore();
+    previous = nativeNow();
     ready = true;
-    emit('ready');
+    emit('ready', { restored: playback !== null });
     state();
   });
   nativeRaf(loop);

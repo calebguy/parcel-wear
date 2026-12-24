@@ -21,7 +21,7 @@ import { PlacementControls } from './components/PlacementControls';
 import { MockupGallery } from './components/MockupGallery';
 import { WalletDialog } from './components/WalletDialog';
 import { api, message, post } from './lib/api';
-import { productOnlyShirtMockups } from '../shared/shirt-mockups';
+import { COMFORT_COLORS_TEMPLATE_ID, productOnlyShirtMockups } from '../shared/shirt-mockups';
 import {
   capturedBackground,
   composePrint,
@@ -699,6 +699,12 @@ export default function App() {
                   <h2>
                     {garment?.name ?? (isPoster ? 'Enhanced Matte Paper Poster' : 'Terraform tee')}
                   </h2>
+                  {garment?.id === COMFORT_COLORS_TEMPLATE_ID ? (
+                    <p className="product-materials">
+                      100% ring-spun cotton · 6.1 oz heavyweight fabric. Garment-dyed for a soft
+                      feel, with a relaxed fit.
+                    </p>
+                  ) : null}
                 </div>
                 {!isPoster && (
                   <details className="color-picker">

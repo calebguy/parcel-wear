@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { artworkDocument } from '../render/document';
+import type { PlaybackSnapshot } from '../render/document';
 import type { TokenArtwork } from '../../shared/types';
 import type { CapturedFrame } from '../lib/print';
 
@@ -25,7 +26,11 @@ export function ArtworkPlayer({
   const [elapsed, setElapsed] = useState(0);
   const [capturing, setCapturing] = useState(false);
   const [error, setError] = useState('');
-  const source = useMemo(() => artworkDocument(artwork.html, channel), [artwork.html, channel]);
+  const [playback, setPlayback] = useState<PlaybackSnapshot | null>(null);
+  const source = useMemo(
+    () => artworkDocument(artwork.html, channel, playback),
+    [artwork.html, channel, playback],
+  );
   function send(type: string) {
     iframe.current?.contentWindow?.postMessage({ channel, type }, '*');
   }
@@ -42,8 +47,13 @@ export function ArtworkPlayer({
       const data = event.data;
       if (data.type === 'ready') {
         setReady(true);
-        if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+        if (!data.restored && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
           iframe.current?.contentWindow?.postMessage({ channel, type: 'play' }, '*');
+      }
+      if (data.type === 'rewind') {
+        setReady(false);
+        setPaused(true);
+        setPlayback(data.playback);
       }
       if (data.type === 'state') {
         setPaused(Boolean(data.paused));
@@ -112,6 +122,13 @@ export function ArtworkPlayer({
           aria-label={paused ? 'Play animation' : 'Pause animation'}
         >
           {paused ? '▶ Play' : 'Ⅱ Pause'}
+        </button>
+        <button
+          disabled={!ready || capturing || elapsed <= 0}
+          onClick={() => send('back')}
+          aria-label="Back 0.1 seconds"
+        >
+          − 0.1 s
         </button>
         <button disabled={!ready || capturing} onClick={() => send('step')}>
           + 0.1 s

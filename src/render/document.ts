@@ -1,6 +1,12 @@
 import bridge from './bridge.js?raw';
 
-export function artworkDocument(html: string, channel: string) {
+export type PlaybackSnapshot = { elapsed: number; epoch: number; random: number[] };
+
+export function artworkDocument(
+  html: string,
+  channel: string,
+  playback: PlaybackSnapshot | null = null,
+) {
   const document = new DOMParser().parseFromString(html, 'text/html');
   document
     .querySelectorAll('base, iframe, object, embed, link, meta[http-equiv], form')
@@ -11,7 +17,9 @@ export function artworkDocument(html: string, channel: string) {
   policy.content =
     "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'";
   const control = document.createElement('script');
-  control.textContent = bridge.replace('__TERRAFORM_CHANNEL__', channel);
+  control.textContent = bridge
+    .replace('__TERRAFORM_CHANNEL__', channel)
+    .replace('__TERRAFORM_PLAYBACK__', () => JSON.stringify(playback));
   document.head.prepend(control);
   document.head.prepend(policy);
   const style = document.createElement('style');
