@@ -9,19 +9,13 @@
   border-bottom: 1px solid var(--line);
 }
 .wordmark {
-  display: flex;
-  align-items: center;
-  gap: 7px;
+  display: inline-block;
   color: var(--ink);
   font: 400 14px var(--mono);
   letter-spacing: -0.025em;
   line-height: 1;
   white-space: nowrap;
 }
-.wordmark > span {
-  color: var(--muted);
-}
-
 .wordmark:hover {
   text-decoration: none;
 }
@@ -87,7 +81,6 @@
 }
 .product-selector {
   display: flex;
-  gap: 24px;
   border-bottom: 1px solid var(--line);
 }
 .product-selector button {
@@ -662,6 +655,9 @@ dialog p {
     background: transparent;
     color: var(--ink);
   }
+  .product-selector button[aria-pressed='false']:hover:not(:disabled) {
+    border-bottom-color: transparent;
+  }
   .sizes button.selected:hover,
   .print-sides button[aria-pressed='true']:hover {
     background: #d0d0c9;
@@ -698,7 +694,6 @@ dialog p {
   }
   .wordmark {
     font-size: 13px;
-    gap: 6px;
     letter-spacing: -0.025em;
   }
   .header-actions button {

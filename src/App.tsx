@@ -412,7 +412,7 @@ export default function App() {
     <>
       <header className="masthead">
         <a className="wordmark" href="/">
-          parcel<span>wear</span>
+          {'{parcel, wear}'}
         </a>
         <div className="header-actions">
           {address ? (
