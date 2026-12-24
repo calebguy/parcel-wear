@@ -26,7 +26,7 @@
     { "binding": "PRODUCTS", "name": "terraform-shirts-products", "class_name": "ProductWorkflow" },
   ],
   "vars": {
-    "FOURTHWALL_TEMPLATE_ID": "",
+    "FOURTHWALL_TEMPLATE_ID": "pro_8be1acca2fe7403f89",
     "FOURTHWALL_CHECKOUT_DOMAIN": "",
     "FOURTHWALL_PROFIT_USD": "10",
   },

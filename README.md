@@ -29,13 +29,13 @@ Wallet listings exclusively use Alchemy’s NFT API (`getNFTsForOwner`), filtere
 Preview/export work while ordering is disabled.
 
 1. Create the new shop and obtain **Platform API** credentials with media/product access. A Storefront API token alone cannot create products.
-2. Find a printed tee with `bun run catalog`, then inspect it with `bun run catalog <productId>`. The editor accepts single-order DTG/DTFX front or large-front regions supporting backend rendering.
+2. The selected shirt is **Comfort Colors Garment-Dyed Heavyweight T-Shirt (DTG)**, template `pro_8be1acca2fe7403f89`, configured in `wrangler.jsonc`. Its available `front_large` print region is 2250 × 2700 pixels. Inspect current options with `bun run catalog pro_8be1acca2fe7403f89`; use `bun run catalog` to find other garments.
 3. Set these values in the ignored `.dev.vars` file and restart the dev server:
 
 ```dotenv
 FOURTHWALL_USERNAME="..."
 FOURTHWALL_PASSWORD="..."
-FOURTHWALL_TEMPLATE_ID="pro_..."
+FOURTHWALL_TEMPLATE_ID="pro_8be1acca2fe7403f89"
 FOURTHWALL_CHECKOUT_DOMAIN="your-shop.fourthwall.com"
 ```
 
