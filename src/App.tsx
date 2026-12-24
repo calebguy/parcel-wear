@@ -479,13 +479,6 @@ export default function App() {
                 <span>{(item.elapsed / 1000).toFixed(1)}s</span>
               </button>
             ))}
-            {!frames.length ? (
-              <p>
-                Pause when something catches your eye.
-                <br />
-                Capture a few frames to compare.
-              </p>
-            ) : null}
           </div>
         </section>
         <section className="garment" aria-label={`Preview your ${productKind}`}>

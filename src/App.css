@@ -194,12 +194,6 @@
   gap: 8px;
   min-height: 100px;
 }
-.frame-strip p {
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.7;
-  padding: 12px 0;
-}
 .frame-strip button {
   width: calc((100% - 32px) / 5);
   padding: 3px;
