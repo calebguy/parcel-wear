@@ -539,7 +539,7 @@ export default function App() {
                 {garment?.name ?? (isPoster ? 'Enhanced Matte Paper Poster' : 'Terraform tee')}
               </h2>
             </div>
-            {!isPoster ? (
+            {!isPoster && (
               <details className="color-picker">
                 <summary>
                   <i style={{ background: chosenColor?.hex }} />
@@ -568,8 +568,6 @@ export default function App() {
                   </div>
                 </div>
               </details>
-            ) : (
-              <p className="small-note">Matte paper · Unframed</p>
             )}
             {garment ? (
               <div
