@@ -226,10 +226,10 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
   await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'capture', exact: true }).click();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
-  await page.getByRole('slider', { name: 'Artwork size' }).fill('60');
+  await page.getByRole('slider', { name: 'Size' }).fill('60');
   await page.getByText('Adjust placement', { exact: true }).click();
-  await page.getByRole('slider', { name: 'Horizontal position' }).fill('25');
-  await page.getByRole('slider', { name: 'Vertical position' }).fill('75');
+  await page.getByRole('slider', { name: 'Horizontal' }).fill('25');
+  await page.getByRole('slider', { name: 'Vertical' }).fill('75');
   await page.getByRole('button', { name: 'Preview shirt' }).click();
   await expect(page.getByRole('button', { name: 'View mockup 2' })).toBeVisible();
   await expect(page.getByRole('button', { name: /View mockup / })).toHaveCount(6);
@@ -243,7 +243,7 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
     'src',
     mockups[2].url,
   );
-  await page.getByRole('slider', { name: 'Artwork size' }).fill('70');
+  await page.getByRole('slider', { name: 'Size' }).fill('70');
   await expect(page.getByRole('group', { name: 'Mockup views' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Preview shirt' }).click();
@@ -302,7 +302,7 @@ test('restores only product photos for a prepared shirt on mobile', async ({ pag
     'aria-pressed',
     'true',
   );
-  await expect(page.getByRole('slider', { name: 'Artwork size' })).toHaveValue('65');
+  await expect(page.getByRole('slider', { name: 'Size' })).toHaveValue('65');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'View mockup 14', exact: true }).click();
   await expect(page.getByRole('img', { name: 'Fourthwall mockup 14' })).toBeVisible();
@@ -315,14 +315,14 @@ test('restores only product photos for a prepared shirt on mobile', async ({ pag
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByText('Adjust placement', { exact: true }).click();
-  await page.getByRole('slider', { name: 'Vertical position' }).fill('50');
+  await page.getByRole('slider', { name: 'Vertical' }).fill('50');
   await expect(page.getByRole('link', { name: 'Checkout', exact: true })).toHaveCount(0);
 });
 
 test('parcel picker and optional controls stay hidden until requested', async ({ page }) => {
   await openStudio(page);
   await expect(page.getByRole('textbox', { name: 'Token ID' })).toHaveCount(0);
-  await expect(page.getByRole('slider', { name: 'Horizontal position' })).not.toBeVisible();
+  await expect(page.getByRole('slider', { name: 'Horizontal' })).not.toBeVisible();
   await expect(page.getByRole('button', { name: 'Download artwork' })).not.toBeVisible();
   await expect(page.getByRole('button', { name: 'White', exact: true })).not.toBeVisible();
   const picker = page.getByRole('button', { name: /Choose parcel/ });
@@ -480,7 +480,7 @@ test('poster selection preserves captured background colors through preview, exp
   }
   await page.setViewportSize({ width: 390, height: 844 });
 
-  await expect(page.getByRole('slider', { name: 'Artwork size' })).toHaveValue('90');
+  await expect(page.getByRole('slider', { name: 'Size' })).toHaveValue('90');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('button', { name: '18" x 24"', exact: true }).click();
   await expect(page.locator('.poster')).toHaveAttribute('viewBox', '0 0 5400 7200');
@@ -572,12 +572,12 @@ test('shows parcel coordinates and keeps technical sliders keyboard accessible',
 }) => {
   await openStudio(page);
   await expect(page.locator('.parcel-location')).toHaveText('level 10 at {24, 3}');
-  const size = page.getByRole('slider', { name: 'Artwork size' });
+  const size = page.getByRole('slider', { name: 'Size' });
   await size.focus();
   await page.keyboard.press('ArrowRight');
   await expect(size).toHaveValue('85');
   await page.getByText('Adjust placement', { exact: true }).click();
-  const horizontal = page.getByRole('slider', { name: 'Horizontal position' });
+  const horizontal = page.getByRole('slider', { name: 'Horizontal' });
   await horizontal.focus();
   await page.keyboard.press('Home');
   await expect(horizontal).toHaveValue('0');

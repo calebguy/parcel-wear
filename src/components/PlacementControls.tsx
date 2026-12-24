@@ -37,7 +37,7 @@ export function PlacementControls({
       ) : null}
       <label className="placement-slider">
         <span>
-          Artwork size<span>{Math.round(placement.scale * 100)}%</span>
+          Size<span>{Math.round(placement.scale * 100)}%</span>
         </span>
         <input
           type="range"
@@ -54,8 +54,8 @@ export function PlacementControls({
         <summary>Adjust placement</summary>
         {(
           [
-            { key: 'x', label: 'Horizontal position', min: 0 },
-            { key: 'y', label: 'Vertical position', min: 0 },
+            { key: 'x', label: 'Horizontal', min: 0 },
+            { key: 'y', label: 'Vertical', min: 0 },
           ] as const
         ).map((control) => (
           <label className="placement-slider" key={control.key}>
