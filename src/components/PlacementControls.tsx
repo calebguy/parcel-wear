@@ -8,6 +8,7 @@ export function PlacementControls({
   disabled,
   onRegion,
   onPlacement,
+  defaultPlacement = DEFAULT_PLACEMENT,
 }: {
   regions: PrintRegion[];
   region: PrintRegion;
@@ -15,22 +16,25 @@ export function PlacementControls({
   disabled: boolean;
   onRegion: (region: string) => void;
   onPlacement: (placement: Placement) => void;
+  defaultPlacement?: Placement;
 }) {
   return (
     <fieldset className="placement-controls" disabled={disabled}>
       <legend className="sr-only">Print placement</legend>
-      <div className="print-sides" role="group" aria-label="Print side">
-        {regions.map((item) => (
-          <button
-            type="button"
-            key={item.id}
-            aria-pressed={region.id === item.id}
-            onClick={() => onRegion(item.id)}
-          >
-            {item.side === 'front' ? 'Front' : 'Back'}
-          </button>
-        ))}
-      </div>
+      {regions.length > 1 ? (
+        <div className="print-sides" role="group" aria-label="Print side">
+          {regions.map((item) => (
+            <button
+              type="button"
+              key={item.id}
+              aria-pressed={region.id === item.id}
+              onClick={() => onRegion(item.id)}
+            >
+              {item.side === 'front' ? 'Front' : 'Back'}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <label className="placement-slider">
         <span>
           Artwork size<span>{Math.round(placement.scale * 100)}%</span>
@@ -74,7 +78,7 @@ export function PlacementControls({
         <button
           className="text-button"
           type="button"
-          onClick={() => onPlacement({ ...DEFAULT_PLACEMENT })}
+          onClick={() => onPlacement({ ...defaultPlacement })}
         >
           Reset placement
         </button>

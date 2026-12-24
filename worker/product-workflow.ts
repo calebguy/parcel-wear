@@ -3,7 +3,7 @@ import { assertOwnership } from './ethereum';
 import { getDesign } from './designs';
 import {
   fourthwall,
-  getGarment,
+  getPrintProduct,
   createdProductSchema,
   designProductBody,
   checkoutForVariant,
@@ -25,9 +25,16 @@ export class ProductWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
         assertOwnership(this.env, { address, tokenId: design.token_id }),
       );
       const garment = await step.do('load-shirt', async () => {
-        const current = await getGarment(this.env);
+        const current = await getPrintProduct(
+          this.env,
+          design.template_id ?? this.env.FOURTHWALL_TEMPLATE_ID,
+        );
         if (design.template_id && current.id !== design.template_id)
-          throw new Error('The shirt template changed.');
+          throw new Error('The product template changed.');
+        if (
+          !current.colors.find((color) => color.name === design.color)?.sizes.includes(design.size)
+        )
+          throw new Error('This selection is no longer available.');
         const region = selectedRegion(current, design.region ?? current.region);
         if (region.width !== design.width || region.height !== design.height)
           throw new Error('The print dimensions changed.');
@@ -106,7 +113,7 @@ export class ProductWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
           "UPDATE designs SET status='review',error=? WHERE id=? AND status IN ('queued','creating')",
         )
           .bind(
-            'We could not finish preparing this shirt. Your artwork is saved. Contact the shop with your design number before trying again.',
+            'We could not finish preparing this product. Your artwork is saved. Contact the shop with your design number before trying again.',
             id,
           )
           .run();

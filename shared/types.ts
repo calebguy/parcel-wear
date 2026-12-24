@@ -8,11 +8,18 @@ export type Parcel = {
 };
 export type TokenArtwork = { id: number; html: string; name: string; block: string; owner: string };
 export type Session = { address: string | null };
-export type ShopConfig = { ordering: boolean; gallery: boolean };
-export type PrintRegion = { id: string; side: 'front' | 'back'; width: number; height: number };
+export type ProductKind = 'shirt' | 'poster';
+export type ShopConfig = { ordering: boolean; gallery: boolean; posters?: boolean };
+export type PrintRegion = {
+  id: string;
+  side: 'front' | 'back' | 'print';
+  width: number;
+  height: number;
+};
 export type Placement = { scale: number; x: number; y: number };
 export type Mockup = { url: string; color?: string; region?: string; style?: string };
-export type Garment = {
+export type PrintProduct = {
+  kind: ProductKind;
   id: string;
   name: string;
   region: string;
@@ -22,6 +29,8 @@ export type Garment = {
   colors: { name: string; hex: string; sizes: string[] }[];
 };
 export type Design = {
+  template_id?: string | null;
+  product_kind?: ProductKind;
   id: string;
   token_id: number;
   status:

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Garment, Mockup, PrintRegion } from '../shared/types';
+import type { PrintProduct, Mockup, PrintRegion } from '../shared/types';
 import { HttpError, httpsUrl } from './http';
 
 const API = 'https://api.fourthwall.com/open-api/v1.0';
@@ -52,6 +52,8 @@ const templateSchema = z.object({
         .object({
           pixelsWidth: z.number().int().positive(),
           pixelsHeight: z.number().int().positive(),
+          inchesWidth: z.number().positive().optional(),
+          inchesHeight: z.number().positive().optional(),
         })
         .nullish(),
     }),
@@ -88,7 +90,7 @@ export async function fourthwall(env: Env, request: { path: string; body?: unkno
     );
   return response.json();
 }
-export function parseGarment(value: unknown): Garment {
+export function parseGarment(value: unknown): PrintProduct {
   const template = templateSchema.parse(value);
   const regions: PrintRegion[] = [];
   for (const side of ['front', 'back'] as const) {
@@ -121,6 +123,7 @@ export function parseGarment(value: unknown): Garment {
       'The selected shirt does not support single-order front prints or back prints.',
     );
   const garment = {
+    kind: 'shirt' as const,
     id: template.productId,
     name: template.name,
     region: front.id,
@@ -140,21 +143,84 @@ export function parseGarment(value: unknown): Garment {
     throw new HttpError(503, 'This shirt has no available colors and sizes.');
   return garment;
 }
-export async function getGarment(env: Env) {
+export function parsePoster(value: unknown): PrintProduct {
+  const template = templateSchema.parse(value);
+  const area = template.customizableAreas.find((area) => area.regionId === 'default');
+  const dimensions = area?.dimensions;
+  if (
+    !template.supportsBackendRendering ||
+    (template.minimumOrdersNumber ?? 1) > 1 ||
+    !area?.available ||
+    !area.supportsBackendRendering ||
+    (area.productionMethod ?? template.productionMethod) !== 'PRINTED' ||
+    !dimensions?.inchesWidth ||
+    !dimensions.inchesHeight ||
+    dimensions.pixelsWidth * dimensions.pixelsHeight > 40_000_000
+  )
+    throw new HttpError(503, 'This poster does not provide a supported print area.');
+  const colors = template.colorVariants
+    .filter((color) => color.available)
+    .map((color) => ({
+      name: color.color.name,
+      hex: '#ffffff',
+      sizes: color.sizeVariants
+        .filter((variant) => {
+          const match = variant.size.match(/^(\d+(?:\.\d+)?)"\s*[x×]\s*(\d+(?:\.\d+)?)"$/);
+          // Other sizes need their own print-area metadata before we can guarantee placement.
+          return (
+            variant.available &&
+            match &&
+            Number(match[1]) === dimensions.inchesWidth &&
+            Number(match[2]) === dimensions.inchesHeight
+          );
+        })
+        .map((variant) => variant.size),
+    }))
+    .filter((color) => color.sizes.length);
+  if (!colors.length)
+    throw new HttpError(503, 'The verified poster size is currently unavailable.');
+  const region: PrintRegion = {
+    id: 'default',
+    side: 'print',
+    width: dimensions.pixelsWidth,
+    height: dimensions.pixelsHeight,
+  };
+  return {
+    kind: 'poster',
+    id: template.productId,
+    name: template.name,
+    region: region.id,
+    width: region.width,
+    height: region.height,
+    regions: [region],
+    colors,
+  };
+}
+export async function getPrintProduct(env: Env, templateId: string = env.FOURTHWALL_TEMPLATE_ID) {
   if (!shopReady(env))
     throw new HttpError(
       503,
       'Ordering opens soon. You can still preview and download your artwork.',
     );
-  const response = await fetch(
-    `${API}/product-templates/${encodeURIComponent(env.FOURTHWALL_TEMPLATE_ID)}`,
-    { signal: AbortSignal.timeout(20_000) },
-  );
-  if (!response.ok) throw new HttpError(502, 'Shirt options are temporarily unavailable.');
-  return parseGarment(await response.json());
+  if (
+    !templateId ||
+    (templateId !== env.FOURTHWALL_TEMPLATE_ID && templateId !== env.FOURTHWALL_POSTER_TEMPLATE_ID)
+  )
+    throw new HttpError(400, 'This product is not available in this store.');
+  const response = await fetch(`${API}/product-templates/${encodeURIComponent(templateId)}`, {
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) throw new HttpError(502, 'Product options are temporarily unavailable.');
+  const product =
+    templateId === env.FOURTHWALL_POSTER_TEMPLATE_ID
+      ? parsePoster(await response.json())
+      : parseGarment(await response.json());
+  if (product.id !== templateId)
+    throw new HttpError(502, 'Fourthwall returned a different product.');
+  return product;
 }
 export function designProductBody(input: {
-  garment: Garment;
+  garment: PrintProduct;
   imageId: string;
   tokenId: number;
   designId: string;
@@ -197,7 +263,7 @@ export function checkoutForVariant(
         variant.attributes.color?.name === input.color &&
         variant.attributes.size?.name === input.size,
     );
-  if (!variant) throw new HttpError(502, 'The requested shirt variant was not created.');
+  if (!variant) throw new HttpError(502, 'The requested product variant was not created.');
   const url = new URL(`https://${checkoutDomain(input.domain)}/cart/checkout`);
   url.searchParams.set('products', `${variant.id}:1`);
   return url.href;
@@ -247,7 +313,7 @@ export function productMockups(product: unknown, selection: { color: string; siz
   );
   return mockupGallery(variant?.images.length ? variant.images : details.images, selection.color);
 }
-export function selectedRegion(garment: Garment, id: string) {
+export function selectedRegion(garment: PrintProduct, id: string) {
   const region = garment.regions.find((item) => item.id === id);
   if (!region)
     throw new HttpError(400, 'This print side is no longer available. Please choose again.');

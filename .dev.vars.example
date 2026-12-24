@@ -5,4 +5,5 @@ FOURTHWALL_USERNAME=""
 FOURTHWALL_PASSWORD=""
 # Set the template ID and checkout domain here or in wrangler.jsonc.
 # FOURTHWALL_TEMPLATE_ID="pro_..."
+# FOURTHWALL_POSTER_TEMPLATE_ID="pro_15bc29bc8a324d449d"
 # FOURTHWALL_CHECKOUT_DOMAIN="your-store.fourthwall.com"

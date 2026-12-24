@@ -4,7 +4,7 @@ An independent Terraforms print studio.
 
 Local project: `~/Documents/projects/parcel-wear` · [GitHub](https://github.com/calebguy/parcel-wear).
 
-Connect an Ethereum wallet, browse its parcels, play the native artwork, capture a moment, and prepare that frame for a shirt.
+Connect an Ethereum wallet, browse its parcels, play the native artwork, capture a moment, and prepare that frame for a shirt or poster.
 
 A separate project from `shirt-everyday`: React + TypeScript + Vite, with a Cloudflare Worker, D1, R2, and Workflows. No contract writes, token approvals, or gas payments are requested.
 
@@ -39,12 +39,14 @@ FOURTHWALL_TEMPLATE_ID="pro_8be1acca2fe7403f89"
 FOURTHWALL_CHECKOUT_DOMAIN="your-shop.fourthwall.com"
 ```
 
+The **Poster** option uses **Enhanced Matte Paper Poster**, template `pro_15bc29bc8a324d449d`, set as `FOURTHWALL_POSTER_TEMPLATE_ID` in `wrangler.jsonc`. It currently offers **5 × 7 inches**, the size matching Fourthwall’s published `default` region: 1500 × 2100 pixels at 300 DPI. The catalog lists larger sizes but does not provide their individual print-area dimensions; those sizes are intentionally excluded until verified. Both the product and area must support backend rendering. The originally considered Premium Matte Art Print does not support the design pipeline.
+
 Local settings live in `.dev.vars`; they are **not uploaded** when deploying. For production:
 
 | Setting                                                | Where it belongs                        | Needed now?                                  |
 | ------------------------------------------------------ | --------------------------------------- | -------------------------------------------- |
 | `FOURTHWALL_USERNAME`, `FOURTHWALL_PASSWORD`           | Cloudflare Worker secrets               | Only for ordering                            |
-| `FOURTHWALL_TEMPLATE_ID`, `FOURTHWALL_CHECKOUT_DOMAIN` | `vars` in `wrangler.jsonc`, then deploy | Only for ordering                            |
+| `FOURTHWALL_TEMPLATE_ID`, `FOURTHWALL_POSTER_TEMPLATE_ID`, `FOURTHWALL_CHECKOUT_DOMAIN` | `vars` in `wrangler.jsonc`, then deploy | Only for ordering                            |
 | `FOURTHWALL_PROFIT_USD`                                | `vars` in `wrangler.jsonc`              | Defaults to `10`                             |
 | `ALCHEMY_API_KEY`                                      | Worker secret                           | Required for NFT listings and contract reads |
 
@@ -52,15 +54,17 @@ After the Worker exists, enter secrets through Cloudflare's Worker Settings → 
 
 The checkout value is a hostname, without `https://` or a path. `FOURTHWALL_PROFIT_USD` defaults to 10 and is the added profit margin, not the retail price. Change it in `wrangler.jsonc` or override it locally. Final price, shipping, and tax appear at Fourthwall checkout.
 
-Use the Terraform selector above the artwork to switch parcels or open a token link. Choose **Front** or **Back**, then adjust artwork size. Horizontal/vertical positioning lives under **Adjust placement**, and the color palette opens from the selected-color control. Downloads, provenance, and restoring a previous shirt live under **More options**. Placement preserves the artwork's proportions and stays within the selected region. The selected Comfort Colors tee supports `front_large` and `back_large`, both 2250 × 2700 pixels (15 × 18 inches).
+Choose **Shirt** or **Poster** above the product preview. Switching products keeps your captured frames and clears the previous mockups/checkout. Posters have centered artwork on white matte paper, with scale and position controls; shirt colors and front/back controls are hidden.
 
-**Preview shirt** saves the composed PNG and runs a preview Workflow using Fourthwall's customization API. It does not create a purchasable product. The main preview shows the returned image gallery, with thumbnails and full-size image links. Rendering happens on demand, not on every slider movement.
+Use the Terraform selector above the artwork to switch parcels or open a token link. Choose **Front** or **Back**, then adjust artwork size. Horizontal/vertical positioning lives under **Adjust placement**, and the color palette opens from the selected-color control. Downloads, provenance, and restoring a previous design live under **More options**. Placement preserves the artwork's proportions and stays within the selected region. The selected Comfort Colors tee supports `front_large` and `back_large`, both 2250 × 2700 pixels (15 × 18 inches).
 
-After reviewing the gallery, **Checkout** creates a hidden product using the same uploaded image, region, color, and size, then takes you to Fourthwall automatically. Click the large mockup to enlarge it. Scale and position are baked into transparent margins in the PNG with `FULL_REGION`. Changing the frame or any shirt/placement setting invalidates the preview and checkout link. Product creation has no automatic retries.
+**Preview shirt / Preview poster** saves the composed PNG and runs a preview Workflow using Fourthwall's customization API. It does not create a purchasable product. The main preview shows the returned image gallery, with thumbnails and full-size image links. Rendering happens on demand, not on every slider movement.
 
-Restoring an older prepared shirt retrieves and caches its complete product image gallery. Local frame exploration and placement editing do not call Fourthwall.
+After reviewing the gallery, **Checkout** creates a hidden product using the same uploaded image, region, color, and size, then takes you to Fourthwall automatically. Click the large mockup to enlarge it. Scale and position are baked into transparent margins in the PNG with `FULL_REGION`. Changing the frame, product, or any size/color/placement setting invalidates the preview and checkout link. Product creation has no automatic retries.
 
-**Real-store validation remains:** account API access, full-region placement, production mockup, hidden-product checkout, and a physical sample. The existing Terraform #1674 product was inspected through the read-only product API and returned 22 mockup images. Automated commerce checks use mocks and do not create products or orders. Product creation is documented as Beta. References: [design products](https://docs.fourthwall.com/guides/create-design-products), [direct checkout](https://docs.fourthwall.com/shop-apis/cart-checkout-endpoint).
+Restoring a prepared design selects its saved product and settings. Restoring an older prepared shirt retrieves and caches its complete product image gallery. Local frame exploration and placement editing do not call Fourthwall.
+
+**Real-store validation remains:** account API access, full-region placement, production mockup, hidden-product checkout, and a physical sample. The existing Terraform #1674 product was inspected through the read-only product API and returned 22 mockup images. Poster preview/export and preview-to-checkout are covered by automated tests; live poster rendering and a physical sample still need validation. Automated commerce checks use mocks and do not create products or orders. Product creation is documented as Beta. References: [design products](https://docs.fourthwall.com/guides/create-design-products), [direct checkout](https://docs.fourthwall.com/shop-apis/cart-checkout-endpoint).
 
 ## Frame capture
 

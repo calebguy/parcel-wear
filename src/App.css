@@ -898,3 +898,26 @@ footer {
     padding: 24px 18px;
   }
 }
+
+.product-selector {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+.product-selector button {
+  flex: 1;
+  min-height: 44px;
+  background: transparent;
+}
+.product-selector button[aria-pressed='true'] {
+  background: #e7eddc;
+  border-color: #8b9d72;
+}
+.poster {
+  display: block;
+  width: 62%;
+  height: auto;
+  max-height: 440px;
+  margin: 40px auto 50px;
+  box-shadow: 0 8px 22px #20271b20;
+}

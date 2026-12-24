@@ -1,0 +1,166 @@
+{
+  "productId": "pro_15bc29bc8a324d449d",
+  "slug": "enhanced-matte-paper-poster-printed",
+  "name": "Enhanced Matte Paper Poster",
+  "category": "Home & Living/Wall Art",
+  "brand": "Allcolor",
+  "productionMethod": "PRINTED",
+  "minimumOrdersNumber": 0,
+  "colorVariants": [
+    {
+      "color": {
+        "name": "Printed",
+        "hex": "#ffffff"
+      },
+      "sizeVariants": [
+        {
+          "variantId": "prv_cPSCTKJbSdug-33xiq3ywA",
+          "size": "5\" x 7\"",
+          "price": {
+            "amount": 5.5,
+            "currency": "USD"
+          },
+          "available": true
+        },
+        {
+          "variantId": "prv_dhUxh5bjQbSHqYI_-Yr0Mg",
+          "size": "8\" x 10\"",
+          "price": {
+            "amount": 7.0,
+            "currency": "USD"
+          },
+          "available": true
+        },
+        {
+          "variantId": "prv_xPy7ZNCeSZmwbbnzX8h3yg",
+          "size": "10\" x 10\"",
+          "price": {
+            "amount": 8.0,
+            "currency": "USD"
+          },
+          "available": true
+        },
+        {
+          "variantId": "prv_obq71E4JQR6T8ObA5lyoEg",
+          "size": "11\" x 14\"",
+          "price": {
+            "amount": 9.75,
+            "currency": "USD"
+          },
+          "available": true
+        },
+        {
+          "variantId": "prv_vVc2VsMZTS6ou7cMcXQdBg",
+          "size": "12\" x 12\"",
+          "price": {
+            "amount": 9.0,
+            "currency": "USD"
+          },
+          "available": true
+        },
+        {
+          "variantId": "prv_GW-TkvOhQsuI4LPtAuohaQ",
+          "size": "12\" x 16\"",
+          "price": {
+            "amount": 11.0,
+            "currency": "USD"
+          },
+          "available": true
+        },
+        {
+          "variantId": "prv_9naT3OBlTSKrdVOZjY2Kpw",
+          "size": "12\" x 18\"",
+          "price": {
+            "amount": 11.5,
+            "currency": "USD"
+          },
+          "available": true
+        },
+        {
+          "variantId": "prv_udFRQdV9TYWnuYFrA9vipA",
+          "size": "14\" x 14\"",
+          "price": {
+            "amount": 10.0,
+            "currency": "USD"
+          },
+          "available": true
+        },
+        {
+          "variantId": "prv__75W1CLaRH-_O1Qm8UvhXA",
+          "size": "16\" x 16\"",
+          "price": {
+            "amount": 11.75,
+            "currency": "USD"
+          },
+          "available": true
+        },
+        {
+          "variantId": "prv_ZfncHygYQGWF3AyeBn_HDA",
+          "size": "16\" x 20\"",
+          "price": {
+            "amount": 12.0,
+            "currency": "USD"
+          },
+          "available": true
+        },
+        {
+          "variantId": "prv_5jQOHQVYQU6QM7mEV8rYww",
+          "size": "18\" x 18\"",
+          "price": {
+            "amount": 12.5,
+            "currency": "USD"
+          },
+          "available": true
+        },
+        {
+          "variantId": "prv_kDqfmjgSQ-mZvgX9CoYpRg",
+          "size": "18\" x 24\"",
+          "price": {
+            "amount": 13.0,
+            "currency": "USD"
+          },
+          "available": true
+        },
+        {
+          "variantId": "prv_HBKpfL9hRJ6JfVtlroZw_w",
+          "size": "20\" x 30\"",
+          "price": {
+            "amount": 13.0,
+            "currency": "USD"
+          },
+          "available": true
+        },
+        {
+          "variantId": "prv_LywUxG1KTmqSmgbU9EZobQ",
+          "size": "24\" x 36\"",
+          "price": {
+            "amount": 18.0,
+            "currency": "USD"
+          },
+          "available": true
+        }
+      ],
+      "status": "AVAILABLE",
+      "available": true
+    }
+  ],
+  "customizableAreas": [
+    {
+      "regionId": "default",
+      "name": "Default",
+      "type": "default",
+      "available": true,
+      "productionMethod": "PRINTED",
+      "supportsBackendRendering": true,
+      "dimensions": {
+        "dpi": 300,
+        "pixelsWidth": 1500,
+        "pixelsHeight": 2100,
+        "inchesWidth": 5,
+        "inchesHeight": 7
+      },
+      "placements": []
+    }
+  ],
+  "supportsBackendRendering": true
+}

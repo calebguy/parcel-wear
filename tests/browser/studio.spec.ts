@@ -281,7 +281,7 @@ test('restores the full gallery for a prepared shirt on mobile', async ({ page }
     address,
   );
   await page.getByText('More options', { exact: true }).click();
-  await page.getByRole('button', { name: 'Restore last prepared shirt' }).click();
+  await page.getByRole('button', { name: 'Restore last prepared design' }).click();
   await expect(page.getByRole('button', { name: /View mockup / })).toHaveCount(22);
   await expect(page.getByRole('button', { name: 'Back', exact: true })).toHaveAttribute(
     'aria-pressed',
@@ -320,4 +320,162 @@ test('parcel picker and optional controls stay hidden until requested', async ({
   await page.getByRole('button', { name: 'White', exact: true }).click();
   await expect(page.locator('.color-picker summary')).toContainText('White');
   await expect(page.getByRole('button', { name: 'White', exact: true })).not.toBeVisible();
+});
+
+test('poster selection preserves frames, exports paper margins, and restores the correct checkout', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openStudio(page);
+  const address = '0x0000000000000000000000000000000000000001';
+  const poster = {
+    kind: 'poster',
+    id: 'test-poster',
+    name: 'Enhanced Matte Paper Poster',
+    region: 'default',
+    width: 1500,
+    height: 2100,
+    regions: [{ id: 'default', side: 'print', width: 1500, height: 2100 }],
+    colors: [{ name: 'Printed', hex: '#ffffff', sizes: ['5" x 7"'] }],
+  };
+  const shirt = {
+    kind: 'shirt',
+    id: 'test-shirt',
+    name: 'Test tee',
+    region: 'front_large',
+    width: 2250,
+    height: 2700,
+    regions: ['front', 'back'].map((side) => ({
+      id: side + '_large',
+      side,
+      width: 2250,
+      height: 2700,
+    })),
+    colors: [{ name: 'White', hex: '#ffffff', sizes: ['M'] }],
+  };
+  await page.route('**/api/config', (route) =>
+    route.fulfill({ json: { ordering: true, gallery: true, posters: true } }),
+  );
+  await page.route('**/api/session', (route) => route.fulfill({ json: { address } }));
+  await page.route('**/api/parcels*', (route) =>
+    route.fulfill({ json: { parcels: [], cursor: null } }),
+  );
+  await page.route('**/api/garment*', (route) =>
+    route.fulfill({ json: route.request().url().includes('product=poster') ? poster : shirt }),
+  );
+  let upload: Buffer | undefined;
+  const ids: string[] = [];
+  let productRequests = 0;
+  let currentDesign: Record<string, unknown> = {};
+  await page.route('https://example.com/poster.png', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="70"/>',
+    }),
+  );
+  await page.route('**/api/designs', (route) => {
+    const headers = route.request().headers();
+    expect(headers['x-template-id']).toBe('test-poster');
+    expect(headers['x-region-id']).toBe('default');
+    upload = route.request().postDataBuffer()!;
+    ids.push(headers['x-design-id']);
+    currentDesign = {
+      id: headers['x-design-id'],
+      token_id: 1674,
+      status: 'saved',
+      product_kind: 'poster',
+      template_id: 'test-poster',
+      region: 'default',
+      color: 'Printed',
+      size: '5" x 7"',
+      placement: JSON.parse(headers['x-placement']),
+      checkout_url: null,
+      error: null,
+    };
+    return route.fulfill({ json: currentDesign });
+  });
+  await page.route('**/api/designs/*/preview', (route) => {
+    expect(route.request().postDataJSON()).toEqual({ color: 'Printed', size: '5" x 7"' });
+    currentDesign = {
+      ...currentDesign,
+      status: 'preview_ready',
+      mockups: [{ url: 'https://example.com/poster.png', region: 'default' }],
+    };
+    return route.fulfill({ json: currentDesign });
+  });
+  await page.route(/\/api\/designs\/[^/]+$/, (route) => route.fulfill({ json: currentDesign }));
+  await page.route('**/api/designs/*/product', (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      color: 'Printed',
+      size: '5" x 7"',
+      region: 'default',
+    });
+    productRequests++;
+    return route.fulfill({
+      json: {
+        ...currentDesign,
+        status: 'ready',
+        checkout_url: 'https://example.fourthwall.com/cart/checkout?products=poster-variant:1',
+      },
+    });
+  });
+  await page.route('https://example.fourthwall.com/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<h1>Mock poster checkout</h1>' }),
+  );
+  await page.reload();
+  await page.getByRole('button', { name: 'Capture this frame' }).click();
+  await page.getByRole('button', { name: 'Poster', exact: true }).click();
+  await expect(
+    page.getByRole('img', { name: 'Poster placement preview using your captured frame' }),
+  ).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Print side' })).toHaveCount(0);
+  await expect(page.locator('.color-picker')).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Poster size' })).toContainText('5" x 7"');
+  await expect(page.getByRole('slider', { name: 'Artwork size' })).toHaveValue('90');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Preview poster' }).click();
+  await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeVisible();
+  expect(productRequests).toBe(0);
+  const exported = await page.evaluate(
+    async (bytes) => {
+      const bitmap = await createImageBitmap(
+        new Blob([new Uint8Array(bytes)], { type: 'image/png' }),
+      );
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(bitmap, 0, 0);
+      const result = {
+        width: bitmap.width,
+        height: bitmap.height,
+        corner: [...context.getImageData(0, 0, 1, 1).data],
+      };
+      bitmap.close();
+      return result;
+    },
+    [...upload!],
+  );
+  expect(exported).toEqual({ width: 1500, height: 2100, corner: [255, 255, 255, 255] });
+  await page.getByRole('button', { name: 'Shirt', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Mockup views' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Select captured frame 1' })).toBeVisible();
+  await page.getByRole('button', { name: 'Poster', exact: true }).click();
+  await page.getByRole('button', { name: 'Preview poster' }).click();
+  await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeVisible();
+  expect(new Set(ids).size).toBe(2);
+  await page.getByRole('button', { name: 'Shirt', exact: true }).click();
+  await page.getByText('More options', { exact: true }).click();
+  await page.getByRole('button', { name: 'Restore last prepared design' }).click();
+  await expect(page.getByRole('button', { name: 'Poster', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.getByRole('button', { name: 'Enlarge mockup' }).click();
+  await expect(page.getByRole('dialog', { name: 'Poster preview' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Checkout', exact: true }).click();
+  await expect(page).toHaveURL(/products=poster-variant:1/);
+  expect(productRequests).toBe(1);
 });

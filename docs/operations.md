@@ -6,12 +6,12 @@ The application is named Parcel Wear. Existing Cloudflare resource identifiers a
 
 Deployed December 23, 2026: https://terraform-shirts.calebgcarithers.workers.dev
 
-D1 `terraform-shirts` is migrated, R2 `terraform-shirts-artwork` is provisioned, Workflow `terraform-shirts-products` is bound, and hourly session cleanup is scheduled. Account and database IDs are pinned in `wrangler.jsonc`. Ordering is disabled pending Fourthwall credentials and garment configuration.
+D1 `terraform-shirts` is migrated, R2 `terraform-shirts-artwork` is provisioned, Workflow `terraform-shirts-products` is bound, and hourly session cleanup is scheduled. Account and database IDs are pinned in `wrangler.jsonc`. Ordering depends on the configured Fourthwall credentials and product templates.
 
 For a fresh account:
 
 1. Create D1 database `terraform-shirts` and R2 bucket `terraform-shirts-artwork` in the intended account; put the D1 database ID in `wrangler.jsonc`.
-2. Set the template ID, checkout hostname, and margin. Use Cloudflare secrets for API username/password and Alchemy API key (NFT API and Node API enabled on Ethereum Mainnet). Never commit credentials. Workflow and hourly session cleanup are declared in Wrangler configuration.
+2. Set the shirt template ID, optional `FOURTHWALL_POSTER_TEMPLATE_ID`, checkout hostname, and margin. Use Cloudflare secrets for API username/password and Alchemy API key (NFT API and Node API enabled on Ethereum Mainnet). Never commit credentials. Workflow and hourly session cleanup are declared in Wrangler configuration.
 3. Apply `migrations/` to the remote database, then build/deploy with Wrangler against the correct account. `bun run db:local` only migrates local state; `bun run deploy` builds, applies remote D1 migrations, then deploys. Migration `0002_previews.sql` adds the immutable template/region/placement and preview image references. The new `PREVIEWS` binding uses `PreviewWorkflow`; `PRODUCTS` remains the checkout workflow.
 4. Confirm bindings, HTTPS sign-in, and RPC access. Validate one owner-generated design in the real store, then sample its checkout and physical print before public sales.
 
@@ -48,3 +48,11 @@ The server validates ownership, PNG header/dimensions, and size limits. It does 
 The server derives its Alchemy Ethereum Mainnet RPC endpoint from `ALCHEMY_API_KEY` for native artwork, ownership checks, and smart-contract wallet verification. There is no separate RPC environment variable or public-provider fallback. Wallet pages use only Alchemy’s NFT API, with up to 100 results per page. Set `ALCHEMY_API_KEY` as a Worker secret; missing credentials or upstream errors never fall back to onchain enumeration. The exporter supports compatible 32×32 HTML glyph grids; test later renderers and non-Terrain modes before advertising support. QR wallet pairing is not included.
 
 Resolve current Mathcastles terms for the owner/fulfillment arrangement before commercial launch. The research note records the license encountered; ownership checks alone do not establish unrestricted commercial rights.
+
+## Poster configuration
+
+The configured Enhanced Matte Paper Poster is `pro_15bc29bc8a324d449d`. Only sizes whose physical dimensions match the API’s documented print area are orderable; currently that is 5 × 7 inches at 1500 × 2100 pixels. Do not enable the other catalog sizes by scaling this region without confirming their actual print-area geometry. The API is read at request time, and unavailable sizes or unsupported renderers fail closed.
+
+`GET /api/garment?product=poster` returns the poster; the existing route without a query still returns the shirt. Designs already store `template_id`, so no new migration is needed. Upload, preview, and checkout resolve that saved ID against the configured templates, rather than the current shirt default. Removing or changing a template blocks unfinished designs tied to the old template. Existing ready checkout links remain usable.
+
+Poster exports have an opaque white paper background; shirts keep transparent margins. Product selection invalidates the active preview and submission ID. Both products retain ownership checks, single-attempt product creation, and the requirement to review Fourthwall mockups before checkout.

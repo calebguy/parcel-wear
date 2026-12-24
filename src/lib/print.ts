@@ -1,5 +1,6 @@
 import type { Placement } from '../../shared/types';
 export const DEFAULT_PLACEMENT: Placement = { scale: 0.84, x: 0.5, y: 0.2 };
+export const POSTER_PLACEMENT: Placement = { scale: 0.9, x: 0.5, y: 0.5 };
 export type CapturedFrame = {
   id: string;
   url: string;
@@ -31,7 +32,7 @@ export function fitArtwork(input: {
 }
 export async function composePrint(
   frame: CapturedFrame,
-  dimensions: { width: number; height: number },
+  dimensions: { width: number; height: number; background?: string },
   placement: Placement = DEFAULT_PLACEMENT,
 ) {
   const bitmap = await createImageBitmap(frame.blob);
@@ -40,6 +41,10 @@ export async function composePrint(
   canvas.height = dimensions.height;
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Your browser could not prepare the print image.');
+  if (dimensions.background) {
+    context.fillStyle = dimensions.background;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+  }
   const bounds = fitArtwork({
     ...dimensions,
     placement,

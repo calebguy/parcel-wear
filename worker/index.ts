@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { challenge, verify, logout, sessionAddress, requireSession } from './auth';
 import { getArtwork, getOwnedParcels, tokenIdSchema } from './ethereum';
 import { HttpError, requireSameOrigin, takeRateSlot } from './http';
-import { getGarment, shopReady } from './fourthwall';
+import { getPrintProduct, shopReady } from './fourthwall';
 import { saveDesign, designWithGallery, beginProduct, beginPreview } from './designs';
 export { ProductWorkflow } from './product-workflow';
 export { PreviewWorkflow } from './preview-workflow';
@@ -25,11 +25,22 @@ async function route(request: Request, env: Env) {
     if (path === '/api/config')
       return Response.json({
         ordering: shopReady(env),
+        posters: Boolean(env.FOURTHWALL_POSTER_TEMPLATE_ID),
         gallery: Boolean(env.ALCHEMY_API_KEY?.trim()),
       });
     if (path === '/api/session')
       return Response.json({ address: await sessionAddress(request, env) });
-    if (path === '/api/garment') return Response.json(await getGarment(env));
+    if (path === '/api/garment') {
+      const product = z.enum(['shirt', 'poster']).parse(url.searchParams.get('product') ?? 'shirt');
+      if (product === 'poster' && !env.FOURTHWALL_POSTER_TEMPLATE_ID)
+        throw new HttpError(503, 'Poster ordering is not configured.');
+      return Response.json(
+        await getPrintProduct(
+          env,
+          product === 'poster' ? env.FOURTHWALL_POSTER_TEMPLATE_ID : env.FOURTHWALL_TEMPLATE_ID,
+        ),
+      );
+    }
     if (path === '/api/parcels') {
       const address = await requireSession(request, env);
       if (!(await takeRateSlot(env.DB, { key: `gallery:${address}`, limit: 20, seconds: 60 })))

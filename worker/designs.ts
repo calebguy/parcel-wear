@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { tokenIdSchema, assertOwnership } from './ethereum';
 import { HttpError, readBytes, readJson, takeRateSlot } from './http';
 import {
-  getGarment,
+  getPrintProduct,
   shopReady,
   selectedRegion,
   fourthwall,
@@ -72,6 +72,7 @@ export async function getDesign(env: Env, input: { id: string; address: string }
   if (!design) throw new HttpError(404, 'This design could not be found.');
   return {
     ...design,
+    product_kind: design.region === 'default' ? ('poster' as const) : ('shirt' as const),
     placement: design.placement_json ? parsePlacement(design.placement_json) : null,
     mockups: z.array(mockupSchema).parse(JSON.parse(design.mockups_json || '[]')),
   };
@@ -90,9 +91,9 @@ export async function saveDesign(request: Request, env: Env, address: string) {
   const templateId = z.string().min(1).parse(request.headers.get('x-template-id'));
   const regionId = z.string().min(1).parse(request.headers.get('x-region-id'));
   const placement = parsePlacement(request.headers.get('x-placement'));
-  const garment = await getGarment(env);
+  const garment = await getPrintProduct(env, templateId);
   if (garment.id !== templateId)
-    throw new HttpError(400, 'The shirt template changed. Please refresh.');
+    throw new HttpError(400, 'The product template changed. Please refresh.');
   const region = selectedRegion(garment, regionId);
   const bytes = await readBytes(request, MAX_ARTWORK_BYTES);
   const { width, height } = pngDimensions(bytes);
@@ -135,7 +136,7 @@ export async function beginPreview(
   );
   const design = await getDesign(env, input);
   if (design.status !== 'saved') return Response.json(design);
-  const garment = await getGarment(env);
+  const garment = await getPrintProduct(env, design.template_id ?? env.FOURTHWALL_TEMPLATE_ID);
   validateSelection(garment, selection);
   const region = selectedRegion(garment, design.region ?? '');
   if (
@@ -143,7 +144,7 @@ export async function beginPreview(
     design.width !== region.width ||
     design.height !== region.height
   )
-    throw new HttpError(400, 'Please prepare your print again using the current shirt template.');
+    throw new HttpError(400, 'Please prepare your print again using the current product template.');
   await assertOwnership(env, { address: input.address, tokenId: design.token_id });
   const changed = await env.DB.prepare(
     "UPDATE designs SET status='preview_queued',color=?,size=? WHERE id=? AND status='saved' RETURNING id",
@@ -166,7 +167,7 @@ export async function beginPreview(
   return Response.json(await getDesign(env, input), { status: 202 });
 }
 function validateSelection(
-  garment: Awaited<ReturnType<typeof getGarment>>,
+  garment: Awaited<ReturnType<typeof getPrintProduct>>,
   selection: { color: string; size: string },
 ) {
   if (
@@ -196,13 +197,13 @@ export async function beginProduct(
     throw new HttpError(409, 'Your selection changed. Generate a new preview first.');
   if (!design.image_id || !design.customization_id || !design.mockups.length)
     throw new HttpError(409, 'Generate a preview before preparing checkout.');
-  const garment = await getGarment(env);
+  const garment = await getPrintProduct(env, design.template_id ?? env.FOURTHWALL_TEMPLATE_ID);
   validateSelection(garment, selection);
   const region = selectedRegion(garment, selection.region);
   if (region.width !== design.width || region.height !== design.height)
     throw new HttpError(409, 'Print dimensions changed. Generate a new preview first.');
   if (garment.id !== design.template_id)
-    throw new HttpError(409, 'The shirt template changed. Generate a new preview first.');
+    throw new HttpError(409, 'The product template changed. Generate a new preview first.');
   await assertOwnership(env, { address: input.address, tokenId: design.token_id });
   const changed = await env.DB.prepare(
     "UPDATE designs SET status='queued' WHERE id=? AND status='preview_ready' RETURNING id",

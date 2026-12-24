@@ -4,7 +4,7 @@ import { assertOwnership } from './ethereum';
 import {
   customizationSchema,
   fourthwall,
-  getGarment,
+  getPrintProduct,
   mockupGallery,
   selectedRegion,
 } from './fourthwall';
@@ -18,8 +18,11 @@ export class PreviewWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
       const design = await step.do('load-design', () => getDesign(this.env, { id, address }));
       await step.do('check-selection', async () => {
         await assertOwnership(this.env, { address, tokenId: design.token_id });
-        const garment = await getGarment(this.env);
-        if (garment.id !== design.template_id) throw new Error('The shirt template changed.');
+        const garment = await getPrintProduct(
+          this.env,
+          design.template_id ?? this.env.FOURTHWALL_TEMPLATE_ID,
+        );
+        if (garment.id !== design.template_id) throw new Error('The product template changed.');
         const region = selectedRegion(garment, design.region ?? '');
         if (region.width !== design.width || region.height !== design.height)
           throw new Error('Print dimensions changed.');

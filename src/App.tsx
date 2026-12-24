@@ -1,22 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   Design,
-  Garment,
+  PrintProduct,
   Parcel,
   Placement,
   PrintRegion,
+  ProductKind,
   Session,
   ShopConfig,
   TokenArtwork,
 } from '../shared/types';
 import { Modal } from './components/Modal';
 import { ArtworkPlayer } from './components/ArtworkPlayer';
+import { PosterPreview } from './components/PosterPreview';
 import { ShirtPreview } from './components/ShirtPreview';
 import { PlacementControls } from './components/PlacementControls';
 import { MockupGallery } from './components/MockupGallery';
 import { WalletDialog } from './components/WalletDialog';
 import { api, message, post } from './lib/api';
-import { composePrint, downloadFile, DEFAULT_PLACEMENT } from './lib/print';
+import { composePrint, downloadFile, DEFAULT_PLACEMENT, POSTER_PLACEMENT } from './lib/print';
 import type { CapturedFrame } from './lib/print';
 import type { Wallet } from './lib/wallet';
 import './App.css';
@@ -25,6 +27,8 @@ const STUDY_REGIONS: PrintRegion[] = [
   { id: 'front_large', side: 'front', width: 2250, height: 2700 },
   { id: 'back_large', side: 'back', width: 2250, height: 2700 },
 ];
+const POSTER_REGION: PrintRegion = { id: 'default', side: 'print', width: 1500, height: 2100 };
+const POSTER_COLORS = [{ name: 'Printed', hex: '#ffffff', sizes: ['5" x 7"'] }];
 const STUDY_COLORS = [
   { name: 'Ink', hex: '#222321', sizes: [] },
   { name: 'Natural', hex: '#e5e0d4', sizes: [] },
@@ -56,7 +60,11 @@ export default function App() {
   const [frames, setFrames] = useState<CapturedFrame[]>([]);
   const frameResources = useRef<CapturedFrame[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
-  const [garment, setGarment] = useState<Garment | null>(null);
+  const [productKind, setProductKind] = useState<ProductKind>('shirt');
+  const [products, setProducts] = useState<Partial<Record<ProductKind, PrintProduct>>>({});
+  const [productErrors, setProductErrors] = useState<Partial<Record<ProductKind, string>>>({});
+  const garment = products[productKind] ?? null;
+  const isPoster = productKind === 'poster';
   const [color, setColor] = useState('Ink');
   const [size, setSize] = useState('');
   const [regionId, setRegionId] = useState('front_large');
@@ -66,10 +74,11 @@ export default function App() {
   const [orderError, setOrderError] = useState('');
   const submission = useRef<{ key: string; id: string } | null>(null);
   const frame = frames.find((item) => item.id === selected) ?? null;
-  const regions = garment?.regions ?? STUDY_REGIONS;
+  const regions = garment?.regions ?? (isPoster ? [POSTER_REGION] : STUDY_REGIONS);
   const region = regions.find((item) => item.id === regionId) ?? regions[0];
-  const colors = garment?.colors ?? STUDY_COLORS;
+  const colors = garment?.colors ?? (isPoster ? POSTER_COLORS : STUDY_COLORS);
   const chosenColor = colors.find((item) => item.name === color) ?? colors[0];
+  const chosenSize = chosenColor?.sizes.includes(size) ? size : (chosenColor?.sizes[0] ?? '');
   const owned = address && artwork?.owner.toLowerCase() === address.toLowerCase();
   const designId = design?.id;
   const designStatus = design?.status;
@@ -110,21 +119,21 @@ export default function App() {
   useEffect(() => {
     if (!config.ordering) return;
     let active = true;
-    api<Garment>('/api/garment')
-      .then((value) => {
-        if (!active) return;
-        setGarment(value);
-        setRegionId(value.region);
-        setColor(value.colors[0]?.name ?? '');
-        setSize(value.colors[0]?.sizes[0] ?? '');
-      })
-      .catch((error) => {
-        if (active) setOrderError(message(error));
-      });
+    for (const kind of ['shirt', 'poster'] as const) {
+      if (kind === 'poster' && !config.posters) continue;
+      const path = kind === 'shirt' ? '/api/garment' : '/api/garment?product=poster';
+      void api<PrintProduct>(path)
+        .then((value) => {
+          if (active) setProducts((previous) => ({ ...previous, [kind]: value }));
+        })
+        .catch((error) => {
+          if (active) setProductErrors((previous) => ({ ...previous, [kind]: message(error) }));
+        });
+    }
     return () => {
       active = false;
     };
-  }, [config.ordering]);
+  }, [config.ordering, config.posters]);
   useEffect(() => {
     const controller = new AbortController();
     // Reset captures when the onchain source changes; old frames belong to a different parcel.
@@ -262,7 +271,7 @@ export default function App() {
       setWalletOpen(true);
       return;
     }
-    if (!frame || !garment || !chosenColor || !size || !artwork) return;
+    if (!frame || !garment || !chosenColor || !chosenSize || !artwork) return;
     setBusy(true);
     setOrderError('');
     try {
@@ -270,13 +279,17 @@ export default function App() {
         frame.id,
         garment.id,
         chosenColor.name,
-        size,
+        chosenSize,
         region.id,
         placement,
       ]);
       if (submission.current?.key !== key) submission.current = { key, id: crypto.randomUUID() };
       const id = submission.current.id;
-      const print = await composePrint(frame, region, placement);
+      const print = await composePrint(
+        frame,
+        { ...region, background: isPoster ? '#ffffff' : undefined },
+        placement,
+      );
       await api<Design>('/api/designs', {
         method: 'POST',
         body: print,
@@ -292,7 +305,10 @@ export default function App() {
       });
       sessionStorage.setItem(designStorage(address), id);
       setDesign(
-        await post<Design>(`/api/designs/${id}/preview`, { color: chosenColor.name, size }),
+        await post<Design>(`/api/designs/${id}/preview`, {
+          color: chosenColor.name,
+          size: chosenSize,
+        }),
       );
     } catch (error) {
       setOrderError(message(error));
@@ -320,6 +336,18 @@ export default function App() {
       setBusy(false);
     }
   }
+  function changeProduct(kind: ProductKind) {
+    if (kind === productKind) return;
+    setProductKind(kind);
+    setDesign(null);
+    setCheckoutIntent(null);
+    setOrderError('');
+    submission.current = null;
+    setColor('');
+    setSize('');
+    setRegionId(kind === 'poster' ? 'default' : 'front_large');
+    setPlacement({ ...(kind === 'poster' ? POSTER_PLACEMENT : DEFAULT_PLACEMENT) });
+  }
   function changePlacement(next: Placement) {
     setPlacement(next);
     setDesign(null);
@@ -332,8 +360,11 @@ export default function App() {
       setOrderError('There is no saved order in this browser yet.');
       return;
     }
+    setBusy(true);
     try {
       const restored = await api<Design>(`/api/designs/${id}`);
+      setProductKind(restored.product_kind ?? 'shirt');
+      setCheckoutIntent(null);
       setDesign(restored);
       if (restored.color) setColor(restored.color);
       if (restored.size) setSize(restored.size);
@@ -342,6 +373,8 @@ export default function App() {
       setOrderError('');
     } catch (error) {
       setOrderError(message(error));
+    } finally {
+      setBusy(false);
     }
   }
   function openToken(event: React.FormEvent) {
@@ -443,63 +476,95 @@ export default function App() {
             ) : null}
           </div>
         </section>
-        <section className="garment" aria-label="Preview your shirt">
+        <section className="garment" aria-label={`Preview your ${productKind}`}>
+          <div className="product-selector" role="group" aria-label="Product">
+            {(['shirt', 'poster'] as const).map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                aria-pressed={productKind === kind}
+                disabled={pending || (kind === 'poster' && !config.posters)}
+                onClick={() => changeProduct(kind)}
+              >
+                {kind === 'shirt' ? 'Shirt' : 'Poster'}
+              </button>
+            ))}
+          </div>
           {mockups.length ? (
-            <MockupGallery key={`${design?.id}:${design?.status}`} images={mockups} />
+            <MockupGallery
+              key={`${design?.id}:${design?.status}`}
+              images={mockups}
+              title={isPoster ? 'Poster preview' : 'Shirt preview'}
+            />
           ) : (
             <div className="shirt-stage">
-              <ShirtPreview
-                frame={frame}
-                color={chosenColor?.hex ?? '#222321'}
-                ratio={region.width / region.height}
-                placement={placement}
-                side={region.side}
-              />
+              {isPoster ? (
+                <PosterPreview frame={frame} region={region} placement={placement} />
+              ) : (
+                <ShirtPreview
+                  frame={frame}
+                  color={chosenColor?.hex ?? '#222321'}
+                  ratio={region.width / region.height}
+                  placement={placement}
+                  side={region.side === 'back' ? 'back' : 'front'}
+                />
+              )}
               <span className="preview-label">
-                {region.side === 'back' ? 'Back' : 'Front'} · placement preview
+                {isPoster ? 'Poster' : region.side === 'back' ? 'Back' : 'Front'} · placement
+                preview
               </span>
             </div>
           )}
           <div className="shirt-controls">
             <div className="shirt-name">
-              <h2>{garment?.name ?? 'Terraform tee'}</h2>
+              <h2>
+                {garment?.name ?? (isPoster ? 'Enhanced Matte Paper Poster' : 'Terraform tee')}
+              </h2>
             </div>
-            <details className="color-picker">
-              <summary>
-                <i style={{ background: chosenColor?.hex }} />
-                {chosenColor?.name}
-                <span>⌄</span>
-              </summary>
-              <div className="color-row">
-                <div className="swatches" role="group" aria-label="Shirt color">
-                  {colors.map((item) => (
-                    <button
-                      key={item.name}
-                      className={chosenColor?.name === item.name ? 'selected' : ''}
-                      disabled={pending}
-                      onClick={(event) => {
-                        event.currentTarget.closest('details')?.removeAttribute('open');
-                        setColor(item.name);
-                        setSize(item.sizes.includes(size) ? size : (item.sizes[0] ?? ''));
-                        setDesign(null);
-                      }}
-                      aria-label={item.name}
-                      aria-pressed={chosenColor?.name === item.name}
-                    >
-                      <i style={{ background: item.hex }} />
-                    </button>
-                  ))}
+            {!isPoster ? (
+              <details className="color-picker">
+                <summary>
+                  <i style={{ background: chosenColor?.hex }} />
+                  {chosenColor?.name}
+                  <span>⌄</span>
+                </summary>
+                <div className="color-row">
+                  <div className="swatches" role="group" aria-label="Shirt color">
+                    {colors.map((item) => (
+                      <button
+                        key={item.name}
+                        className={chosenColor?.name === item.name ? 'selected' : ''}
+                        disabled={pending}
+                        onClick={(event) => {
+                          event.currentTarget.closest('details')?.removeAttribute('open');
+                          setColor(item.name);
+                          setSize(item.sizes.includes(size) ? size : (item.sizes[0] ?? ''));
+                          setDesign(null);
+                        }}
+                        aria-label={item.name}
+                        aria-pressed={chosenColor?.name === item.name}
+                      >
+                        <i style={{ background: item.hex }} />
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            </details>
+              </details>
+            ) : (
+              <p className="small-note">Matte paper · Unframed</p>
+            )}
             {garment ? (
-              <div className="sizes" role="group" aria-label="Shirt size">
+              <div
+                className="sizes"
+                role="group"
+                aria-label={isPoster ? 'Poster size' : 'Shirt size'}
+              >
                 {chosenColor?.sizes.map((value) => (
                   <button
                     disabled={pending}
                     key={value}
-                    className={size === value ? 'selected' : ''}
-                    aria-pressed={size === value}
+                    className={chosenSize === value ? 'selected' : ''}
+                    aria-pressed={chosenSize === value}
                     onClick={() => {
                       setSize(value);
                       setDesign(null);
@@ -521,6 +586,7 @@ export default function App() {
                 setOrderError('');
               }}
               onPlacement={changePlacement}
+              defaultPlacement={isPoster ? POSTER_PLACEMENT : DEFAULT_PLACEMENT}
             />
             <div className="shirt-action" aria-live="polite">
               {design?.status === 'ready' && design.checkout_url ? (
@@ -551,7 +617,7 @@ export default function App() {
                       : 'Generating preview…'
                     : design?.status === 'preview_ready'
                       ? 'Checkout'
-                      : 'Preview shirt'}{' '}
+                      : `Preview ${productKind}`}{' '}
                   <span aria-hidden="true">↗</span>
                 </button>
               )}
@@ -562,11 +628,11 @@ export default function App() {
               ) : design?.status === 'preview_ready' || design?.status === 'ready' ? (
                 <p className="small-note">
                   {design.color} · {design.size} ·{' '}
-                  {design.region?.startsWith('back') ? 'Back' : 'Front'} · Shipping and taxes at
-                  checkout.
+                  {isPoster ? 'Poster' : design.region?.startsWith('back') ? 'Back' : 'Front'} ·
+                  Shipping and taxes at checkout.
                 </p>
               ) : !frame ? (
-                <p className="small-note">Capture a frame to preview your shirt.</p>
+                <p className="small-note">Capture a frame to preview your {productKind}.</p>
               ) : null}
               {design?.error ? (
                 <p className="error" role="alert">
@@ -577,9 +643,10 @@ export default function App() {
             {address && artwork && !owned ? (
               <p className="small-note">Connect the wallet that owns this parcel to order it.</p>
             ) : null}
-            {orderError ? (
+            {isPoster ? <p className="small-note">Available in 5 × 7″.</p> : null}
+            {orderError || productErrors[productKind] ? (
               <p role="alert" className="error">
-                {orderError}
+                {orderError || productErrors[productKind]}
               </p>
             ) : null}
             <details className="studio-tools">
@@ -608,7 +675,7 @@ export default function App() {
                   disabled={pending}
                   onClick={() => void restoreDesign()}
                 >
-                  Restore last prepared shirt
+                  Restore last prepared design
                 </button>
               ) : null}
               {frame && artwork ? (

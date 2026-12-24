@@ -1,10 +1,13 @@
-import { parseGarment } from '../worker/fourthwall';
+import { parseGarment, parsePoster } from '../worker/fourthwall';
 const api = 'https://api.fourthwall.com/open-api/v1.0';
 const id = process.argv[2];
 if (id) {
   const response = await fetch(`${api}/product-templates/${encodeURIComponent(id)}`);
   if (!response.ok) throw new Error(`Template request failed (${response.status}).`);
-  console.log(JSON.stringify(parseGarment(await response.json()), null, 2));
+  const template = (await response.json()) as { category: string };
+  const product =
+    template.category === 'Home & Living/Wall Art' ? parsePoster(template) : parseGarment(template);
+  console.log(JSON.stringify(product, null, 2));
 } else {
   type Template = {
     productId: string;
@@ -30,8 +33,8 @@ if (id) {
       .filter(
         (item) =>
           item.supportsBackendRendering &&
-          ['DTG', 'DTFX'].includes(item.productionMethod) &&
-          /t-shirt|tee/i.test(item.name),
+          ((['DTG', 'DTFX'].includes(item.productionMethod) && /t-shirt|tee/i.test(item.name)) ||
+            (item.productionMethod === 'PRINTED' && /poster/i.test(item.name))),
       )
       .map(({ productId, name, productionMethod }) => ({ productId, name, productionMethod })),
   );

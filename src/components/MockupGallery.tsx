@@ -2,7 +2,13 @@ import { useState } from 'react';
 import { Modal } from './Modal';
 import type { Mockup } from '../../shared/types';
 
-export function MockupGallery({ images }: { images: Mockup[] }) {
+export function MockupGallery({
+  images,
+  title = 'Shirt preview',
+}: {
+  images: Mockup[];
+  title?: string;
+}) {
   const [enlarged, setEnlarged] = useState(false);
   const [selected, setSelected] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
@@ -43,8 +49,8 @@ export function MockupGallery({ images }: { images: Mockup[] }) {
         {selected + 1} / {images.length}
       </p>
       {enlarged ? (
-        <Modal title="Shirt preview" onClose={() => setEnlarged(false)}>
-          <img className="enlarged-mockup" src={image.url} alt="Enlarged shirt mockup" />
+        <Modal title={title} onClose={() => setEnlarged(false)}>
+          <img className="enlarged-mockup" src={image.url} alt="Enlarged product mockup" />
         </Modal>
       ) : null}
     </div>

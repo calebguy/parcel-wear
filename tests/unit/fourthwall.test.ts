@@ -4,11 +4,14 @@ import {
   checkoutForVariant,
   designProductBody,
   parseGarment,
+  parsePoster,
+  getPrintProduct,
   validMockup,
   mockupGallery,
   selectedRegion,
   productMockups,
 } from '../../worker/fourthwall';
+import posterTemplate from '../fixtures/poster-template.json';
 import { beginProduct } from '../../worker/designs';
 const template = {
   productionMethod: 'DTG',
@@ -194,4 +197,60 @@ test('back mockups appear before other garment views', () => {
       'back_large',
     ).map((image) => image.region),
   ).toEqual(['back_large', 'front_large']);
+});
+
+describe('poster production constraints', () => {
+  test('uses the real default print area and only the size with matching metadata', () => {
+    const poster = parsePoster(posterTemplate);
+    expect({ kind: poster.kind, region: poster.regions[0], sizes: poster.colors[0].sizes }).toEqual(
+      {
+        kind: 'poster',
+        region: { id: 'default', side: 'print', width: 1500, height: 2100 },
+        sizes: ['5" x 7"'],
+      },
+    );
+  });
+  test('rejects a product marked unsupported even when its area supports rendering', () => {
+    expect(() => parsePoster({ ...posterTemplate, supportsBackendRendering: false })).toThrow(
+      'supported print area',
+    );
+  });
+  test('rejects a poster without physical print dimensions', () => {
+    expect(() =>
+      parsePoster({
+        ...posterTemplate,
+        customizableAreas: [
+          {
+            ...posterTemplate.customizableAreas[0],
+            dimensions: { pixelsWidth: 1500, pixelsHeight: 2100 },
+          },
+        ],
+      }),
+    ).toThrow('supported print area');
+  });
+  test('does not offer an available larger size when the verified size is sold out', () => {
+    expect(() =>
+      parsePoster({
+        ...posterTemplate,
+        colorVariants: [
+          {
+            ...posterTemplate.colorVariants[0],
+            sizeVariants: [{ size: '8" x 10"', available: true }],
+          },
+        ],
+      }),
+    ).toThrow('currently unavailable');
+  });
+  test('rejects a client-selected template outside the store configuration', async () => {
+    const env = {
+      FOURTHWALL_USERNAME: 'test',
+      FOURTHWALL_PASSWORD: 'test',
+      FOURTHWALL_TEMPLATE_ID: 'shirt',
+      FOURTHWALL_POSTER_TEMPLATE_ID: posterTemplate.productId,
+      FOURTHWALL_CHECKOUT_DOMAIN: 'example.com',
+    } as unknown as Env;
+    await expect(getPrintProduct(env, 'unapproved-template')).rejects.toThrow(
+      'not available in this store',
+    );
+  });
 });
