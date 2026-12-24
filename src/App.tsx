@@ -10,6 +10,7 @@ import type {
   ShopConfig,
   TokenArtwork,
 } from '../shared/types';
+import { MAX_TOKEN_ID } from '../shared/types';
 import { posterRegion } from '../shared/posters';
 import { Modal } from './components/Modal';
 import { ArtworkPlayer } from './components/ArtworkPlayer';
@@ -396,10 +397,10 @@ export default function App() {
   }
   function openToken(event: React.FormEvent) {
     event.preventDefault();
-    const match = tokenInput.trim().match(/(?:^|\/)(\d+)\/?(?:\?.*)?$/);
-    const value = Number(match?.[1]);
-    if (!Number.isInteger(value) || value < 1 || value > 11104) {
-      setGalleryError('Enter a token number from 1 to 11104, or an OpenSea item link.');
+    const input = tokenInput.trim();
+    const value = Number(input);
+    if (!/^\d+$/.test(input) || !Number.isInteger(value) || value < 1 || value > MAX_TOKEN_ID) {
+      setGalleryError(`Enter a token ID from 1 to ${MAX_TOKEN_ID}.`);
       return;
     }
     setTokenId(value);
@@ -736,7 +737,7 @@ export default function App() {
         </a>
       </footer>
       {parcelPickerOpen ? (
-        <Modal title="Choose a Terraform" onClose={() => setParcelPickerOpen(false)}>
+        <Modal title="Choose a Parcel" onClose={() => setParcelPickerOpen(false)}>
           <div className="parcel-picker">
             {!address ? (
               <button
@@ -746,10 +747,7 @@ export default function App() {
                   setWalletOpen(true);
                 }}
               >
-                <span className="wallet-mark" aria-hidden="true">
-                  ⌑
-                </span>
-                <strong>Find your Terraforms</strong>
+                <strong>Find your Parcels</strong>
                 <span>Connect your wallet ↗</span>
               </button>
             ) : null}
@@ -782,7 +780,7 @@ export default function App() {
                 ))}
                 {!galleryBusy && !parcels.length && !galleryError ? (
                   <p className="empty-note">
-                    No Terraforms found in this wallet. Try another account.
+                    No parcels found in this wallet. Try another account.
                   </p>
                 ) : null}
                 {cursor ? (
@@ -802,13 +800,14 @@ export default function App() {
               </div>
               <form onSubmit={openToken}>
                 <input
-                  aria-label="Token ID or OpenSea link"
-                  placeholder="Token ID or OpenSea link"
+                  aria-label="Token ID"
+                  placeholder="Token ID"
+                  inputMode="numeric"
                   value={tokenInput}
                   onChange={(event) => setTokenInput(event.target.value)}
                   disabled={pending}
                 />
-                <button aria-label="Open Terraform" disabled={pending}>
+                <button aria-label="Open parcel" disabled={pending}>
                   ↗
                 </button>
               </form>

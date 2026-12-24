@@ -320,18 +320,18 @@ test('restores only product photos for a prepared shirt on mobile', async ({ pag
 
 test('parcel picker and optional controls stay hidden until requested', async ({ page }) => {
   await openStudio(page);
-  await expect(page.getByRole('textbox', { name: 'Token ID or OpenSea link' })).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Token ID' })).toHaveCount(0);
   await expect(page.getByRole('slider', { name: 'Horizontal position' })).not.toBeVisible();
   await expect(page.getByRole('button', { name: 'Download artwork' })).not.toBeVisible();
   await expect(page.getByRole('button', { name: 'White', exact: true })).not.toBeVisible();
   const picker = page.getByRole('button', { name: /Choose parcel/ });
   await picker.click();
-  await expect(page.getByRole('dialog', { name: 'Choose a Terraform' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Choose a Parcel' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(picker).toBeFocused();
   await picker.click();
-  await page.getByRole('textbox', { name: 'Token ID or OpenSea link' }).fill('4795');
-  await page.getByRole('button', { name: 'Open Terraform', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Token ID' }).fill('4795');
+  await page.getByRole('button', { name: 'Open parcel', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Choose parcel/ })).toContainText('Parcel #4795');
   await page.locator('.color-picker summary').click();
@@ -537,4 +537,31 @@ test('poster selection preserves captured background colors through preview, exp
   await page.getByRole('button', { name: 'Checkout', exact: true }).click();
   await expect(page).toHaveURL(/products=poster-variant:1/);
   expect(productRequests).toBe(1);
+});
+
+test('parcel input accepts token IDs and rejects links and non-integer values', async ({
+  page,
+}) => {
+  await openStudio(page);
+  await page.getByRole('button', { name: /Choose parcel/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Choose a Parcel' });
+  const input = page.getByRole('textbox', { name: 'Token ID', exact: true });
+  await expect(dialog.getByText('Find your Parcels', { exact: true })).toBeVisible();
+  for (const value of [
+    'https://opensea.io/item/ethereum/0x4e1f41613c9084fdb9e34e11fae9412427480e56/4795',
+    '',
+    '0',
+    '11105',
+    '1.5',
+    '1e3',
+    'abc4795',
+  ]) {
+    await input.fill(value);
+    await page.getByRole('button', { name: 'Open parcel', exact: true }).click();
+    await expect(dialog.getByRole('status')).toHaveText('Enter a token ID from 1 to 11104.');
+  }
+  await input.fill(' 11104 ');
+  await page.getByRole('button', { name: 'Open parcel', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Choose parcel/ })).toContainText('Parcel #11104');
 });
