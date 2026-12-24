@@ -94,7 +94,6 @@
   font-size: 12px;
   font-weight: 400;
   letter-spacing: 0.06em;
-  text-transform: none;
 }
 .product-selector button[aria-pressed='true'] {
   border-bottom-color: var(--ink);
@@ -154,7 +153,6 @@
   font: 400 11px var(--mono);
   letter-spacing: 0.035em;
   line-height: 1.4;
-  text-transform: none;
 }
 .primary > span:last-child {
   position: absolute;
@@ -179,7 +177,6 @@
   letter-spacing: 0.065em;
   margin-top: 28px;
   margin-bottom: 12px;
-  text-transform: none;
 }
 .frame-strip {
   display: flex;
@@ -346,7 +343,6 @@
 .print-sides button {
   flex: 1;
   font: 11px var(--mono);
-  text-transform: none;
 }
 .placement-slider {
   display: block;
