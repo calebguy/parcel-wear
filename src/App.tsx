@@ -795,9 +795,7 @@ export default function App() {
               </>
             ) : null}
             <div className="explore">
-              <div className="list-heading">
-                Explore a parcel<span>↙</span>
-              </div>
+              <div className="list-heading">Explore a parcel</div>
               <form onSubmit={openToken}>
                 <input
                   aria-label="Token ID"
