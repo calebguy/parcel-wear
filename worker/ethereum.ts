@@ -10,10 +10,21 @@ const abi = parseAbi([
   'function ownerOf(uint256) view returns (address)',
 ]);
 export const tokenIdSchema = z.coerce.number().int().min(1).max(MAX_TOKEN_ID);
+function requireAlchemyKey(env: Env) {
+  const apiKey = env.ALCHEMY_API_KEY?.trim();
+  if (!apiKey)
+    throw new HttpError(503, 'Artwork services are not configured yet. Please try again later.');
+  return apiKey;
+}
+
 export function ethereum(env: Env) {
+  const apiKey = requireAlchemyKey(env);
   return createPublicClient({
     chain: mainnet,
-    transport: http(env.ETH_RPC_URL, { timeout: 25_000, retryCount: 1 }),
+    transport: http(`https://eth-mainnet.g.alchemy.com/v2/${encodeURIComponent(apiKey)}`, {
+      timeout: 25_000,
+      retryCount: 1,
+    }),
   });
 }
 export async function assertOwnership(env: Env, input: { address: string; tokenId: number }) {
@@ -67,12 +78,7 @@ const nftPage = z.object({
 });
 
 export async function getOwnedParcels(env: Env, input: { address: string; cursor: string | null }) {
-  const apiKey = env.ALCHEMY_API_KEY?.trim();
-  if (!apiKey)
-    throw new HttpError(
-      503,
-      'Wallet browsing is not available yet. You can still open a Terraform by token number.',
-    );
+  const apiKey = requireAlchemyKey(env);
   const url = new URL(
     `https://eth-mainnet.g.alchemy.com/nft/v3/${encodeURIComponent(apiKey)}/getNFTsForOwner`,
   );

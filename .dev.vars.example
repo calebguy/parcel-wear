@@ -1,10 +1,8 @@
 # Copy to .dev.vars. Never commit the filled-in file.
-# Required for wallet gallery listings, thumbnails, and metadata. No onchain listing fallback.
+# Required: enable NFT API and Node API on Ethereum Mainnet in your Alchemy app.
 ALCHEMY_API_KEY=""
 FOURTHWALL_USERNAME=""
 FOURTHWALL_PASSWORD=""
-# Optional: override the public RPC with your own Ethereum mainnet endpoint.
-# ETH_RPC_URL="https://eth-mainnet.g.alchemy.com/v2/..."
 # Set the template ID and checkout domain here or in wrangler.jsonc.
 # FOURTHWALL_TEMPLATE_ID="pro_..."
 # FOURTHWALL_CHECKOUT_DOMAIN="your-store.fourthwall.com"

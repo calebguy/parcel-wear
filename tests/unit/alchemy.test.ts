@@ -1,8 +1,8 @@
 import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
-import { getOwnedParcels } from '../../worker/ethereum';
+import { ethereum, getArtwork, getOwnedParcels } from '../../worker/ethereum';
 import { TERRAFORMS } from '../../shared/types';
 
-const env = { ALCHEMY_API_KEY: 'test-key', ETH_RPC_URL: 'https://rpc.invalid' } as unknown as Env;
+const env = { ALCHEMY_API_KEY: 'test-key' } as unknown as Env;
 const input = { address: '0x0000000000000000000000000000000000000001', cursor: null };
 const fetchSpy = spyOn(globalThis, 'fetch');
 afterEach(() => fetchSpy.mockReset());
@@ -87,4 +87,30 @@ test('Alchemy network failure never falls back to the RPC', async () => {
   fetchSpy.mockRejectedValue(new Error('Network unavailable'));
   await getOwnedParcels(env, input).catch(() => undefined);
   expect(fetchSpy).toHaveBeenCalledTimes(1);
+});
+
+for (const apiKey of [undefined, '', '   ']) {
+  test(`missing Alchemy credentials (${JSON.stringify(apiKey)}) cannot use a default RPC`, async () => {
+    const result = await getArtwork({ ...env, ALCHEMY_API_KEY: apiKey } as Env, 1674).catch(
+      (error) => error,
+    );
+    expect({ status: result.status, calls: fetchSpy.mock.calls.length }).toEqual({
+      status: 503,
+      calls: 0,
+    });
+  });
+}
+
+test('contract reads derive the Alchemy mainnet RPC URL from the shared key', async () => {
+  fetchSpy.mockResolvedValue(Response.json({ jsonrpc: '2.0', id: 1, result: '0x123' }));
+  const block = await ethereum({ ...env, ALCHEMY_API_KEY: '  shared/key  ' }).getBlockNumber({
+    cacheTime: 0,
+  });
+  const request = fetchSpy.mock.calls[0][0];
+  const url = request instanceof Request ? request.url : String(request);
+  expect({ block, url, calls: fetchSpy.mock.calls.length }).toEqual({
+    block: 291n,
+    url: 'https://eth-mainnet.g.alchemy.com/v2/shared%2Fkey',
+    calls: 1,
+  });
 });

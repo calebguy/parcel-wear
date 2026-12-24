@@ -26,7 +26,6 @@
     { "binding": "PRODUCTS", "name": "terraform-shirts-products", "class_name": "ProductWorkflow" },
   ],
   "vars": {
-    "ETH_RPC_URL": "https://ethereum-rpc.publicnode.com",
     "FOURTHWALL_TEMPLATE_ID": "",
     "FOURTHWALL_CHECKOUT_DOMAIN": "",
     "FOURTHWALL_PROFIT_USD": "10",
