@@ -39,6 +39,45 @@
   padding: 12px 32px 0;
 }
 
+.parcel-entry {
+  display: flex;
+  align-items: center;
+  min-height: 560px;
+  max-width: 440px;
+  margin: auto;
+}
+.entry-panel {
+  width: 100%;
+}
+.entry-title {
+  font: 400 14px var(--mono);
+  letter-spacing: -0.025em;
+}
+.entry-connect {
+  width: 100%;
+}
+.entry-divider {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 24px 0;
+  color: var(--muted);
+  font: 11px var(--mono);
+}
+.entry-divider::before,
+.entry-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.entry-panel .explore {
+  margin-top: 0;
+}
+.entry-panel .parcel-card:last-of-type {
+  margin-bottom: 24px;
+}
+
 .studio {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -735,6 +774,9 @@ dialog p {
   }
 }
 @media (max-width: 1000px) {
+  .parcel-entry {
+    min-height: 440px;
+  }
   .resume-row {
     padding-inline: 24px;
   }
@@ -760,6 +802,10 @@ dialog p {
   }
 }
 @media (max-width: 700px) {
+  .parcel-entry {
+    min-height: 0;
+    padding: 20px 0;
+  }
   .resume-row {
     padding-inline: 18px;
   }

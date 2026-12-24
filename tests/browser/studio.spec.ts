@@ -2,13 +2,13 @@ import { COMFORT_COLORS_TEMPLATE_ID } from '../../shared/shirt-mockups';
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 const artwork = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 388 560"><foreignObject width="388" height="560"><div xmlns="http://www.w3.org/1999/xhtml"><style>.r{box-sizing:border-box;width:388px;height:560px;padding:24px;display:grid;grid-template-columns:repeat(32,1fr);grid-template-rows:repeat(32,16px);background:#35453c}.r p{margin:0;display:flex;align-items:center;justify-content:center;font:14px monospace;color:#b7daea;animation:color 2s linear infinite}@keyframes color{50%{color:#fcaed4}}</style><div class="r">${'<p>+</p>'.repeat(1024)}</div><script>let i=0;setInterval(()=>{document.querySelector('.r p').textContent=String(++i%10)},100)</script></div></foreignObject></svg>`;
-async function openStudio(page: Page) {
+async function openEntry(page: Page) {
   await page.route('**/api/tokens/*', (route) =>
     route.fulfill({
       json: {
-        id: 1674,
+        id: Number(route.request().url().split('/').at(-1)),
         html: artwork,
-        name: 'Terraform #1674',
+        name: `Terraform #${route.request().url().split('/').at(-1)}`,
         location: 'level 10 at {24, 3}',
         block: '123',
         owner: '0x0000000000000000000000000000000000000001',
@@ -20,8 +20,85 @@ async function openStudio(page: Page) {
   );
   await page.route('**/api/session', (route) => route.fulfill({ json: { address: null } }));
   await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Choose a parcel' })).toBeVisible();
+}
+async function enterParcel(page: Page, id: number) {
+  await page.getByRole('textbox', { name: 'Token ID', exact: true }).fill(String(id));
+  await page.getByRole('button', { name: 'Open parcel', exact: true }).click();
   await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
 }
+async function openStudio(page: Page) {
+  await openEntry(page);
+  await enterParcel(page, 1674);
+}
+test('starts with wallet or token entry and fetches only the parcel requested', async ({
+  page,
+}) => {
+  const artworkRequests: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/api/tokens/')) artworkRequests.push(path);
+  });
+  await openEntry(page);
+  await expect(
+    page.locator('.entry-panel').getByRole('button', { name: 'Connect wallet' }),
+  ).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'capture', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Product', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'preview', exact: true })).toBeDisabled();
+  await expect(page.locator('.shirt')).toBeVisible();
+  await expect(page.locator('iframe')).toHaveCount(0);
+  await page.getByRole('textbox', { name: 'Token ID', exact: true }).fill('0');
+  await page.getByRole('button', { name: 'Open parcel', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Enter a token ID from 1 to 11104.');
+  expect(artworkRequests).toEqual([]);
+  await page.getByRole('textbox', { name: 'Token ID', exact: true }).fill('4795');
+  await page.getByRole('textbox', { name: 'Token ID', exact: true }).press('Enter');
+  await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /Choose parcel, current #4795/ })).toBeVisible();
+  expect(artworkRequests).toEqual(['/api/tokens/4795']);
+});
+
+test('lists a connected wallet collection without automatically selecting a parcel', async ({
+  page,
+}) => {
+  await openEntry(page);
+  const address = '0x0000000000000000000000000000000000000001';
+  await page.route('**/api/session', (route) => route.fulfill({ json: { address } }));
+  await page.route('**/api/parcels*', (route) =>
+    route.fulfill({
+      json: {
+        parcels: [1674, 4795].map((id) => ({ id, name: `Parcel #${id}`, traits: [] })),
+        cursor: null,
+      },
+    }),
+  );
+  await page.reload();
+  await expect(page.locator('.parcel-card')).toHaveCount(2);
+  await expect(page.getByRole('heading', { name: 'Choose a parcel' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'capture', exact: true })).toHaveCount(0);
+  await page.locator('.parcel-card').filter({ hasText: '#4795' }).click();
+  await expect(page.getByRole('button', { name: /Choose parcel, current #4795/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
+});
+
+test('keeps token entry available for a wallet without parcels', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await openEntry(page);
+  const address = '0x0000000000000000000000000000000000000001';
+  await page.route('**/api/session', (route) => route.fulfill({ json: { address } }));
+  await page.route('**/api/parcels*', (route) =>
+    route.fulfill({ json: { parcels: [], cursor: null } }),
+  );
+  await page.reload();
+  await expect(
+    page.getByText('No parcels found in this wallet. Try another account.'),
+  ).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await enterParcel(page, 1674);
+  await expect(page.getByRole('button', { name: /Choose parcel, current #1674/ })).toBeVisible();
+});
+
 test('captures a printable frame and downloads it', async ({ page }) => {
   await openStudio(page);
   await expect(page.getByRole('button', { name: 'Download artwork' })).toHaveCount(0);
@@ -61,7 +138,7 @@ test('fits the mobile viewport', async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 test('explains wallet availability without a provider', async ({ page }) => {
-  await openStudio(page);
+  await openEntry(page);
   await page.getByRole('button', { name: 'Connect wallet', exact: false }).first().click();
   await expect(page.getByRole('dialog')).toContainText('wallet');
 });
@@ -223,6 +300,8 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
   await page.getByRole('button', { name: 'Connect wallet', exact: false }).first().click();
   await page.getByRole('button', { name: 'Browser wallet' }).click();
   await expect(page.getByTitle('Disconnect wallet')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'capture', exact: true })).toHaveCount(0);
+  await page.locator('.parcel-card').filter({ hasText: '#1674' }).click();
   await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'capture', exact: true }).click();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
@@ -296,7 +375,9 @@ test('restores only product photos for a prepared shirt on mobile', async ({ pag
     address,
   );
   await page.reload();
+  await expect(page.getByRole('heading', { name: 'Choose a parcel' })).toBeVisible();
   await page.getByRole('button', { name: 'Resume last design' }).click();
+  await expect(page.getByRole('button', { name: /Choose parcel, current #1674/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /View mockup / })).toHaveCount(14);
   await expect(page.getByRole('button', { name: 'Back', exact: true })).toHaveAttribute(
     'aria-pressed',
@@ -451,6 +532,7 @@ test('poster selection preserves captured background colors through preview, exp
     route.fulfill({ contentType: 'text/html', body: '<h1>Mock poster checkout</h1>' }),
   );
   await page.reload();
+  await enterParcel(page, 1674);
   await page.getByRole('button', { name: 'capture', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Select captured frame 1' })).toBeVisible();
   const nativeFrame = page.frames().find((frame) => frame.parentFrame())!;

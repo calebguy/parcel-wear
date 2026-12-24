@@ -61,7 +61,8 @@ export default function App() {
   const [cursor, setCursor] = useState<string | null>(null);
   const [galleryBusy, setGalleryBusy] = useState(false);
   const [galleryError, setGalleryError] = useState('');
-  const [tokenId, setTokenId] = useState(1674);
+  const [tokenId, setTokenId] = useState<number | null>(null);
+  const hasParcel = tokenId !== null;
   const [tokenInput, setTokenInput] = useState('');
   const [artwork, setArtwork] = useState<TokenArtwork | null>(null);
   const [artError, setArtError] = useState('');
@@ -159,12 +160,14 @@ export default function App() {
     setArtError('');
     setFrames([]);
     setSelected(null);
-    setDesign(null);
     setOrderError('');
     for (const item of frameResources.current) URL.revokeObjectURL(item.url);
     frameResources.current = [];
+    if (tokenId === null) return;
     api<TokenArtwork>(`/api/tokens/${tokenId}`, { signal: controller.signal })
-      .then(setArtwork)
+      .then((next) => {
+        if (!controller.signal.aborted) setArtwork(next);
+      })
       .catch((error) => {
         if (!controller.signal.aborted) setArtError(message(error));
       });
@@ -190,9 +193,9 @@ export default function App() {
     setParcels([]);
     api<{ parcels: Parcel[]; cursor: string | null }>('/api/parcels', { signal: controller.signal })
       .then((page) => {
+        if (controller.signal.aborted) return;
         setParcels(page.parcels);
         setCursor(page.cursor);
-        if (page.parcels[0]) setTokenId(page.parcels[0].id);
       })
       .catch((error) => {
         if (!controller.signal.aborted) setGalleryError(message(error));
@@ -382,6 +385,7 @@ export default function App() {
     setBusy(true);
     try {
       const restored = await api<Design>(`/api/designs/${id}`);
+      setTokenId(restored.token_id);
       setProductKind(restored.product_kind ?? 'shirt');
       setCheckoutIntent(null);
       setDesign(restored);
@@ -396,6 +400,15 @@ export default function App() {
       setBusy(false);
     }
   }
+  function selectParcel(id: number) {
+    setTokenId(id);
+    setDesign(null);
+    setCheckoutIntent(null);
+    setOrderError('');
+    setParcelPickerOpen(false);
+    setTokenInput('');
+    setGalleryError('');
+  }
   function openToken(event: React.FormEvent) {
     event.preventDefault();
     const input = tokenInput.trim();
@@ -404,11 +417,92 @@ export default function App() {
       setGalleryError(`Enter a token ID from 1 to ${MAX_TOKEN_ID}.`);
       return;
     }
-    setTokenId(value);
-    setParcelPickerOpen(false);
-    setTokenInput('');
-    setGalleryError('');
+    selectParcel(value);
   }
+  const parcelPicker = (
+    <div className="parcel-picker">
+      {!address ? (
+        <button
+          className={hasParcel ? 'connect-card' : 'primary entry-connect'}
+          onClick={() => {
+            setParcelPickerOpen(false);
+            setWalletOpen(true);
+          }}
+        >
+          {hasParcel ? (
+            <>
+              <strong>Find your Parcels</strong>
+              <span>Connect your wallet ↗</span>
+            </>
+          ) : (
+            <>
+              Connect wallet <span aria-hidden="true">↗</span>
+            </>
+          )}
+        </button>
+      ) : null}
+      {address ? (
+        <>
+          <div className="list-heading">
+            {galleryBusy ? 'Finding parcels…' : `${parcels.length} loaded`}
+          </div>
+          {parcels.map((parcel) => (
+            <button
+              className={`parcel-card ${tokenId === parcel.id ? 'selected' : ''}`}
+              key={parcel.id}
+              onClick={() => selectParcel(parcel.id)}
+              disabled={pending}
+            >
+              {parcel.image ? (
+                <img src={parcel.image} alt="" loading="lazy" referrerPolicy="no-referrer" />
+              ) : (
+                <span className="parcel-placeholder">✳</span>
+              )}
+              <span>
+                <strong>#{parcel.id}</strong>
+                <small>{parcel.name}</small>
+              </span>
+              <span aria-hidden="true">↗</span>
+            </button>
+          ))}
+          {!galleryBusy && !parcels.length && !galleryError ? (
+            <p className="empty-note">No parcels found in this wallet. Try another account.</p>
+          ) : null}
+          {cursor ? (
+            <button className="text-button" onClick={() => void loadMore()} disabled={galleryBusy}>
+              Load more
+            </button>
+          ) : null}
+        </>
+      ) : null}
+      {!hasParcel && !address ? (
+        <div className="entry-divider" aria-hidden="true">
+          or
+        </div>
+      ) : null}
+      <div className="explore">
+        {hasParcel ? <div className="list-heading">Explore a parcel</div> : null}
+        <form onSubmit={openToken}>
+          <input
+            aria-label="Token ID"
+            placeholder="Token ID"
+            inputMode="numeric"
+            value={tokenInput}
+            onChange={(event) => setTokenInput(event.target.value)}
+            disabled={pending}
+          />
+          <button aria-label="Open parcel" disabled={pending}>
+            ↗
+          </button>
+        </form>
+      </div>
+      {galleryError ? (
+        <p className="error" role="status">
+          {galleryError}
+        </p>
+      ) : null}
+    </div>
+  );
   return (
     <>
       <header className="masthead">
@@ -436,82 +530,111 @@ export default function App() {
       ) : null}
       <main className="studio">
         <section className="moment" aria-label="Choose an artwork frame">
-          <div className="moment-heading">
-            <button
-              className="parcel-selector"
-              disabled={pending}
-              onClick={() => setParcelPickerOpen(true)}
-              aria-label={`Choose parcel, current #${tokenId}`}
-              aria-haspopup="dialog"
-            >
-              Parcel #{tokenId} <span>⌄</span>
-            </button>
-            {artwork?.location ? <span className="parcel-location">{artwork.location}</span> : null}
-          </div>
-          {artwork ? (
-            <ArtworkPlayer
-              key={`${artwork.id}:${reload}`}
-              artwork={artwork}
-              onCapture={capture}
-              disabled={pending}
-            />
+          {!hasParcel ? (
+            <>
+              <div className="moment-heading">
+                <h1 className="entry-title">Choose a parcel</h1>
+              </div>
+              <div className="parcel-entry">
+                <div className="entry-panel">
+                  {parcelPicker}
+                  {artError ? (
+                    <p className="error" role="alert">
+                      {artError}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            </>
           ) : (
-            <div className="art-loading">
-              {artError ? (
-                <>
-                  <p role="alert">{artError}</p>
-                  <button onClick={() => setReload((value) => value + 1)}>Try again</button>
-                </>
-              ) : (
-                <>
-                  <span className="loading-glyph">✳</span>
-                  <span>Loading artwork…</span>
-                </>
-              )}
-            </div>
-          )}
-          <div className="frames-heading">
-            <span>YOUR FRAMES</span>
-            <div className="frame-actions">
-              {frame ? (
+            <>
+              <div className="moment-heading">
                 <button
-                  className="frame-download"
-                  aria-label="Download artwork"
-                  title="Download selected frame"
-                  onClick={() =>
-                    downloadFile(
-                      frame.blob,
-                      `terraform-${tokenId}-${Math.round(frame.elapsed)}ms.png`,
-                    )
-                  }
+                  className="parcel-selector"
+                  disabled={pending}
+                  onClick={() => setParcelPickerOpen(true)}
+                  aria-label={`Choose parcel, current #${tokenId}`}
+                  aria-haspopup="dialog"
                 >
-                  <span aria-hidden="true">↓</span>
+                  Parcel #{tokenId} <span>⌄</span>
                 </button>
-              ) : null}
-              <span>{frames.length} / 5</span>
-            </div>
-          </div>
-          <div className="frame-strip">
-            {frames.map((item, index) => (
-              <button
-                key={item.id}
-                className={selected === item.id ? 'selected' : ''}
-                onClick={() => {
-                  setSelected(item.id);
-                  setDesign(null);
-                }}
-                disabled={pending}
-                aria-label={`Select captured frame ${index + 1}`}
-                aria-pressed={selected === item.id}
-              >
-                <img
-                  src={item.url}
-                  alt={`Captured at ${(item.elapsed / 1000).toFixed(1)} seconds`}
+                {artwork?.location ? (
+                  <span className="parcel-location">{artwork.location}</span>
+                ) : null}
+              </div>
+              {artwork ? (
+                <ArtworkPlayer
+                  key={`${artwork.id}:${reload}`}
+                  artwork={artwork}
+                  onCapture={capture}
+                  disabled={pending}
                 />
-                <span>{(item.elapsed / 1000).toFixed(1)}s</span>
-              </button>
-            ))}
-          </div>
+              ) : (
+                <div className="art-loading">
+                  {artError ? (
+                    <>
+                      <p role="alert">{artError}</p>
+                      <button
+                        onClick={() => {
+                          setDesign(null);
+                          setReload((value) => value + 1);
+                        }}
+                      >
+                        Try again
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="loading-glyph">✳</span>
+                      <span>Loading artwork…</span>
+                    </>
+                  )}
+                </div>
+              )}
+              <div className="frames-heading">
+                <span>YOUR FRAMES</span>
+                <div className="frame-actions">
+                  {frame ? (
+                    <button
+                      className="frame-download"
+                      aria-label="Download artwork"
+                      title="Download selected frame"
+                      onClick={() =>
+                        downloadFile(
+                          frame.blob,
+                          `terraform-${tokenId}-${Math.round(frame.elapsed)}ms.png`,
+                        )
+                      }
+                    >
+                      <span aria-hidden="true">↓</span>
+                    </button>
+                  ) : null}
+                  <span>{frames.length} / 5</span>
+                </div>
+              </div>
+              <div className="frame-strip">
+                {frames.map((item, index) => (
+                  <button
+                    key={item.id}
+                    className={selected === item.id ? 'selected' : ''}
+                    onClick={() => {
+                      setSelected(item.id);
+                      setDesign(null);
+                    }}
+                    disabled={pending}
+                    aria-label={`Select captured frame ${index + 1}`}
+                    aria-pressed={selected === item.id}
+                  >
+                    <img
+                      src={item.url}
+                      alt={`Captured at ${(item.elapsed / 1000).toFixed(1)} seconds`}
+                    />
+                    <span>{(item.elapsed / 1000).toFixed(1)}s</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
         </section>
         <section className="garment" aria-label={`Preview your ${productKind}`}>
           <div className="product-selector" role="group" aria-label="Product">
@@ -679,7 +802,7 @@ export default function App() {
                   {isPoster ? 'Poster' : design.region?.startsWith('back') ? 'Back' : 'Front'} ·
                   Shipping and taxes at checkout.
                 </p>
-              ) : !frame ? (
+              ) : hasParcel && !frame ? (
                 <p className="small-note">Capture a frame to preview your {productKind}.</p>
               ) : null}
               {design?.error ? (
@@ -709,84 +832,7 @@ export default function App() {
       </footer>
       {parcelPickerOpen ? (
         <Modal title="Choose a Parcel" onClose={() => setParcelPickerOpen(false)}>
-          <div className="parcel-picker">
-            {!address ? (
-              <button
-                className="connect-card"
-                onClick={() => {
-                  setParcelPickerOpen(false);
-                  setWalletOpen(true);
-                }}
-              >
-                <strong>Find your Parcels</strong>
-                <span>Connect your wallet ↗</span>
-              </button>
-            ) : null}
-            {address ? (
-              <>
-                <div className="list-heading">
-                  {galleryBusy ? 'Finding parcels…' : `${parcels.length} loaded`}
-                </div>
-                {parcels.map((parcel) => (
-                  <button
-                    className={`parcel-card ${tokenId === parcel.id ? 'selected' : ''}`}
-                    key={parcel.id}
-                    onClick={() => {
-                      setTokenId(parcel.id);
-                      setParcelPickerOpen(false);
-                    }}
-                    disabled={pending}
-                  >
-                    {parcel.image ? (
-                      <img src={parcel.image} alt="" loading="lazy" referrerPolicy="no-referrer" />
-                    ) : (
-                      <span className="parcel-placeholder">✳</span>
-                    )}
-                    <span>
-                      <strong>#{parcel.id}</strong>
-                      <small>{parcel.name}</small>
-                    </span>
-                    <span aria-hidden="true">↗</span>
-                  </button>
-                ))}
-                {!galleryBusy && !parcels.length && !galleryError ? (
-                  <p className="empty-note">
-                    No parcels found in this wallet. Try another account.
-                  </p>
-                ) : null}
-                {cursor ? (
-                  <button
-                    className="text-button"
-                    onClick={() => void loadMore()}
-                    disabled={galleryBusy}
-                  >
-                    Load more
-                  </button>
-                ) : null}
-              </>
-            ) : null}
-            <div className="explore">
-              <div className="list-heading">Explore a parcel</div>
-              <form onSubmit={openToken}>
-                <input
-                  aria-label="Token ID"
-                  placeholder="Token ID"
-                  inputMode="numeric"
-                  value={tokenInput}
-                  onChange={(event) => setTokenInput(event.target.value)}
-                  disabled={pending}
-                />
-                <button aria-label="Open parcel" disabled={pending}>
-                  ↗
-                </button>
-              </form>
-            </div>
-            {galleryError ? (
-              <p className="error" role="status">
-                {galleryError}
-              </p>
-            ) : null}
-          </div>
+          {parcelPicker}
         </Modal>
       ) : null}
       {walletOpen ? (
