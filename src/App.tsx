@@ -432,10 +432,10 @@ export default function App() {
               className="parcel-selector"
               disabled={pending}
               onClick={() => setParcelPickerOpen(true)}
-              aria-label={`Choose Terraform, current #${tokenId}`}
+              aria-label={`Choose parcel, current #${tokenId}`}
               aria-haspopup="dialog"
             >
-              Terraform #{tokenId} <span>⌄</span>
+              Parcel #{tokenId} <span>⌄</span>
             </button>
           </div>
           {artwork ? (

@@ -324,7 +324,7 @@ test('parcel picker and optional controls stay hidden until requested', async ({
   await expect(page.getByRole('slider', { name: 'Horizontal position' })).not.toBeVisible();
   await expect(page.getByRole('button', { name: 'Download artwork' })).not.toBeVisible();
   await expect(page.getByRole('button', { name: 'White', exact: true })).not.toBeVisible();
-  const picker = page.getByRole('button', { name: /Choose Terraform/ });
+  const picker = page.getByRole('button', { name: /Choose parcel/ });
   await picker.click();
   await expect(page.getByRole('dialog', { name: 'Choose a Terraform' })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -333,7 +333,7 @@ test('parcel picker and optional controls stay hidden until requested', async ({
   await page.getByRole('textbox', { name: 'Token ID or OpenSea link' }).fill('4795');
   await page.getByRole('button', { name: 'Open Terraform', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Choose Terraform/ })).toContainText('#4795');
+  await expect(page.getByRole('button', { name: /Choose parcel/ })).toContainText('Parcel #4795');
   await page.locator('.color-picker summary').click();
   await page.getByRole('button', { name: 'White', exact: true }).click();
   await expect(page.locator('.color-picker summary')).toContainText('White');
