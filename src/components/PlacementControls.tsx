@@ -21,18 +21,26 @@ export function PlacementControls({
   return (
     <fieldset className="placement-controls" disabled={disabled}>
       <legend className="sr-only">Print placement</legend>
-      {regions.length > 1 ? (
-        <div className="print-sides" role="group" aria-label="Print side">
-          {regions.map((item) => (
-            <button
-              type="button"
-              key={item.id}
-              aria-pressed={region.id === item.id}
-              onClick={() => onRegion(item.id)}
-            >
-              {item.side === 'front' ? 'Front' : 'Back'}
-            </button>
-          ))}
+      {region.side !== 'print' ? (
+        <div className="print-side-control">
+          <p className="print-side-label">Print side</p>
+          {regions.length > 1 ? (
+            <div className="print-sides" role="group" aria-label="Print side">
+              {regions.map((item) => (
+                <button
+                  type="button"
+                  key={item.id}
+                  aria-pressed={region.id === item.id}
+                  onClick={() => onRegion(item.id)}
+                >
+                  {item.side === 'front' ? 'Front' : 'Back'}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <p className="print-side-note" aria-live="polite">
+            Printed on the {region.side} only
+          </p>
         </div>
       ) : null}
       <label className="placement-slider">

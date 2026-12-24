@@ -309,7 +309,9 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
   await page.locator('.parcel-card').filter({ hasText: '#1674' }).click();
   await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await expect(page.getByText('Printed on the front only', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.getByText('Printed on the back only', { exact: true })).toBeVisible();
   await page.getByRole('slider', { name: 'Size' }).fill('60');
   await page.getByText('Adjust placement', { exact: true }).click();
   await page.getByRole('slider', { name: 'Horizontal' }).fill('25');
@@ -399,6 +401,7 @@ test('restores only product photos for a prepared shirt on mobile', async ({ pag
   await page.locator('.design-card').click();
   await expect(page.getByRole('button', { name: /Choose parcel, current #1674/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /View mockup / })).toHaveCount(14);
+  await expect(page.locator('.mockup-view-label')).toHaveText('front · blank');
   await expect(page.getByRole('button', { name: 'Back', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -406,6 +409,7 @@ test('restores only product photos for a prepared shirt on mobile', async ({ pag
   await expect(page.getByRole('slider', { name: 'Size' })).toHaveValue('65');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'View mockup 14', exact: true }).click();
+  await expect(page.locator('.mockup-view-label')).toHaveText('back · printed');
   await expect(page.getByRole('img', { name: 'Fourthwall mockup 14' })).toBeVisible();
   await expect(page.getByRole('img', { name: 'Fourthwall mockup 14' })).toHaveAttribute(
     'src',
@@ -413,6 +417,7 @@ test('restores only product photos for a prepared shirt on mobile', async ({ pag
   );
   await page.getByRole('button', { name: 'Enlarge mockup' }).click();
   await expect(page.getByRole('dialog', { name: 'Shirt preview' })).toBeVisible();
+  await expect(page.locator('.enlarged-mockup-label')).toHaveText('back · printed');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByText('Adjust placement', { exact: true }).click();
@@ -574,6 +579,7 @@ test('poster selection preserves captured background colors through preview, exp
   ).toBeVisible();
   await expect(page.locator('.poster > rect').last()).toHaveCSS('fill', 'rgb(53, 69, 60)');
   await expect(page.getByRole('group', { name: 'Print side' })).toHaveCount(0);
+  await expect(page.locator('.print-side-control')).toHaveCount(0);
   await expect(page.locator('.color-picker')).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'Poster size' })).toContainText('5" x 7"');
   await page.setViewportSize({ width: 1600, height: 1100 });
@@ -817,6 +823,9 @@ test('reopens a previous design from the parcel picker without creating another 
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Choose parcel, current #4795/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeEnabled();
+  await expect(page.locator('.mockup-view-label')).toHaveText('front · printed');
+  await page.getByRole('button', { name: 'View mockup 9', exact: true }).click();
+  await expect(page.locator('.mockup-view-label')).toHaveText('back · blank');
   expect(writes).toEqual([]);
 });
 

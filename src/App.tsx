@@ -471,7 +471,9 @@ export default function App() {
               {parcel.image ? (
                 <img src={parcel.image} alt="" loading="lazy" referrerPolicy="no-referrer" />
               ) : (
-                <span className="parcel-placeholder">✳</span>
+                <span className="parcel-placeholder">
+                  <img src="/favicon.svg?v=braces" alt="" />
+                </span>
               )}
               <span>
                 <strong>#{parcel.id}</strong>
@@ -533,7 +535,11 @@ export default function App() {
         </a>
         <div className="header-actions">
           {address ? (
-            <button onClick={() => void disconnect()} title="Disconnect wallet">
+            <button
+              className="connected-wallet"
+              onClick={() => void disconnect()}
+              title="Disconnect wallet"
+            >
               {shortAddress(address)} <span>×</span>
             </button>
           ) : (
@@ -600,7 +606,12 @@ export default function App() {
                     </>
                   ) : (
                     <>
-                      <span className="loading-glyph">✳</span>
+                      <img
+                        className="loading-glyph"
+                        src="/favicon.svg?v=braces"
+                        alt=""
+                        aria-hidden="true"
+                      />
                       <span>Loading artwork…</span>
                     </>
                   )}
@@ -670,6 +681,9 @@ export default function App() {
               key={`${design?.id}:${design?.status}`}
               images={mockups}
               title={isPoster ? 'Poster preview' : 'Shirt preview'}
+              printedSide={
+                isPoster ? undefined : design?.region?.startsWith('back') ? 'back' : 'front'
+              }
             />
           ) : unavailableMockups ? (
             <div className="shirt-stage">

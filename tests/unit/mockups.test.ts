@@ -109,3 +109,31 @@ test('filters the live two-sided preview layout with interleaved front and back 
   }));
   expect(visible(images)).toEqual(urls([1, 2, 3, 4, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]));
 });
+
+test('legacy catalog views identify front and back independently of the printed side', () => {
+  const images = productOnlyShirtMockups(
+    catalog.map(({ url }) => ({ url })),
+    COMFORT_COLORS_TEMPLATE_ID,
+  );
+  expect(images.map((image) => image.viewSide)).toEqual([
+    ...Array(8).fill('front'),
+    ...Array(6).fill('back'),
+  ]);
+});
+test('side-priority sorting preserves the side of labeled product views', () => {
+  const images = [...catalog].sort(
+    (a, b) => Number(b.region!.startsWith('back')) - Number(a.region!.startsWith('back')),
+  );
+  const labeled = productOnlyShirtMockups(images, COMFORT_COLORS_TEMPLATE_ID);
+  expect(
+    labeled
+      .filter((image) => image.region === 'back' || image.region === 'label_outside')
+      .every((image) => image.viewSide === 'back'),
+  ).toBe(true);
+});
+test('ambiguous sleeve metadata in a combined gallery is not labeled as either side', () => {
+  const images = productOnlyShirtMockups(catalog, COMFORT_COLORS_TEMPLATE_ID);
+  expect(
+    images.filter((image) => image.region === 'sleeve_right').map((image) => image.viewSide),
+  ).toEqual([undefined, undefined, undefined, undefined]);
+});

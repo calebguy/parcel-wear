@@ -5,15 +5,23 @@ import type { Mockup } from '../../shared/types';
 export function MockupGallery({
   images,
   title = 'Shirt preview',
+  printedSide,
 }: {
   images: Mockup[];
   title?: string;
+  printedSide?: 'front' | 'back';
 }) {
   const [enlarged, setEnlarged] = useState(false);
   const [selected, setSelected] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
   const image = images[selected] ?? images[0];
   if (!image) return null;
+  function viewLabel(mockup: Mockup) {
+    if (!printedSide) return '';
+    if (!mockup.viewSide) return `shirt detail · ${printedSide} print only`;
+    return `${mockup.viewSide} · ${mockup.viewSide === printedSide ? 'printed' : 'blank'}`;
+  }
+  const label = viewLabel(image);
   return (
     <div className="mockup-gallery">
       <div className="mockup-main">
@@ -24,7 +32,7 @@ export function MockupGallery({
         >
           <img
             src={image.url}
-            alt={`Fourthwall mockup ${selected + 1}${image.region ? ` · ${image.region.replaceAll('_', ' ')}` : ''}`}
+            alt={`Fourthwall mockup ${selected + 1}${label ? ` · ${label}` : ''}`}
             onError={() => setFailed(image.url)}
           />
         </button>
@@ -38,6 +46,8 @@ export function MockupGallery({
             type="button"
             key={item.url}
             aria-label={`View mockup ${index + 1}`}
+            aria-description={viewLabel(item) || undefined}
+            title={viewLabel(item) || undefined}
             aria-pressed={selected === index}
             onClick={() => setSelected(index)}
           >
@@ -46,11 +56,19 @@ export function MockupGallery({
         ))}
       </div>
       <p className="mockup-caption">
-        {selected + 1} / {images.length}
+        {label ? <span className="mockup-view-label">{label}</span> : null}
+        <span>
+          {selected + 1} / {images.length}
+        </span>
       </p>
       {enlarged ? (
         <Modal title={title} onClose={() => setEnlarged(false)}>
-          <img className="enlarged-mockup" src={image.url} alt="Enlarged product mockup" />
+          <img
+            className="enlarged-mockup"
+            src={image.url}
+            alt={`Enlarged product mockup${label ? ` · ${label}` : ''}`}
+          />
+          {label ? <p className="enlarged-mockup-label">{label}</p> : null}
         </Modal>
       ) : null}
     </div>

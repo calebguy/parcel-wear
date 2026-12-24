@@ -60,15 +60,34 @@ export function productOnlyShirtMockups(
   if (templateId !== COMFORT_COLORS_TEMPLATE_ID) return [];
   // Older product reads omit region metadata and retain the catalog photo order.
   if (images.length === PRODUCT_IMAGE_COUNT && images.every((image) => !image.region))
-    return images.filter((_, index) => PRODUCT_ONLY_POSITIONS.has(index + 1));
-  if (!KNOWN_SIGNATURES.has(regionSignature(images))) return [];
+    return images.flatMap((image, index) =>
+      PRODUCT_ONLY_POSITIONS.has(index + 1)
+        ? [
+            {
+              ...image,
+              viewSide: index < FRONT_REGIONS.length ? ('front' as const) : ('back' as const),
+            },
+          ]
+        : [],
+    );
+  const signature = regionSignature(images);
+  if (!KNOWN_SIGNATURES.has(signature)) return [];
+  const frontOnly = signature === [...FRONT_REGIONS].sort().join(',');
+  const backOnly = signature === [...BACK_REGIONS].sort().join(',');
 
   // Side-priority sorting changes global positions but preserves order within a region.
   const occurrences = new Map<string, number>();
-  return images.filter((image) => {
+  return images.flatMap((image) => {
     const region = image.region ?? '';
     const occurrence = (occurrences.get(region) ?? 0) + 1;
     occurrences.set(region, occurrence);
-    return !MODEL_OCCURRENCES[region]?.includes(occurrence);
+    if (MODEL_OCCURRENCES[region]?.includes(occurrence)) return [];
+    const viewSide =
+      frontOnly || region.startsWith('front')
+        ? 'front'
+        : backOnly || region.startsWith('back') || region === 'label_outside'
+          ? 'back'
+          : undefined;
+    return [{ ...image, viewSide }];
   });
 }

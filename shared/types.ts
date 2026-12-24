@@ -24,7 +24,13 @@ export type PrintRegion = {
   height: number;
 };
 export type Placement = { scale: number; x: number; y: number };
-export type Mockup = { url: string; color?: string; region?: string; style?: string };
+export type Mockup = {
+  url: string;
+  color?: string;
+  region?: string;
+  style?: string;
+  viewSide?: 'front' | 'back';
+};
 export type PrintProduct = {
   kind: ProductKind;
   id: string;

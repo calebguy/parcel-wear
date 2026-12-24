@@ -1,4 +1,5 @@
 .masthead {
+  --header-type-size: 14px;
   min-height: 76px;
   display: flex;
   align-items: center;
@@ -11,7 +12,7 @@
 .wordmark {
   display: inline-block;
   color: var(--ink);
-  font: 400 14px var(--mono);
+  font: 400 var(--header-type-size) var(--mono);
   letter-spacing: -0.025em;
   line-height: 1;
   white-space: nowrap;
@@ -31,6 +32,14 @@
   padding: 10px 14px;
   font: 400 10px var(--mono);
   letter-spacing: 0.01em;
+}
+
+.header-actions .connected-wallet {
+  font-size: var(--header-type-size);
+}
+.parcel-placeholder img {
+  width: 24px;
+  height: 24px;
 }
 
 .parcel-entry {
@@ -284,8 +293,8 @@
   font-size: 12px;
 }
 .loading-glyph {
-  font-size: 52px;
-  color: #999;
+  width: 52px;
+  height: 52px;
 }
 .shirt-stage {
   position: relative;
@@ -401,10 +410,21 @@
   margin: 24px 0;
   min-width: 0;
 }
+.print-side-control {
+  margin-bottom: 20px;
+}
+.print-side-label {
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+.print-side-note {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 11px;
+}
 .print-sides {
   display: flex;
   gap: 8px;
-  margin-bottom: 20px;
 }
 .print-sides button {
   flex: 1;
@@ -577,9 +597,21 @@
 }
 .mockup-caption {
   grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 18px;
   color: #999;
   font: 10px var(--mono);
   text-align: center;
+}
+.mockup-view-label {
+  color: var(--ink);
+}
+.enlarged-mockup-label {
+  margin-top: 16px;
+  text-align: center;
+  font-size: 12px;
 }
 .enlarged-mockup {
   display: block;
@@ -798,13 +830,10 @@ dialog p {
 }
 @media (max-width: 700px) {
   .masthead {
+    --header-type-size: 13px;
     min-height: 76px;
     padding: 16px 18px;
     gap: 12px;
-  }
-  .wordmark {
-    font-size: 13px;
-    letter-spacing: -0.025em;
   }
   .header-actions button {
     padding: 11px 12px;
@@ -866,8 +895,8 @@ dialog p {
   }
 }
 @media (max-width: 360px) {
-  .wordmark {
-    font-size: 12px;
+  .masthead {
+    --header-type-size: 12px;
   }
   .header-actions button {
     font-size: 9px;
