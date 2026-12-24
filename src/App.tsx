@@ -9,7 +9,6 @@ import type { CapturedFrame } from './lib/print';
 import type { Wallet } from './lib/wallet';
 import './App.css';
 
-const STUDIES = [1674, 4795, 1679];
 const STUDY_COLORS = [
   { name: 'Ink', hex: '#222321', sizes: [] },
   { name: 'Natural', hex: '#e5e0d4', sizes: [] },
@@ -305,11 +304,6 @@ export default function App() {
             <span>01</span> YOUR PARCELS
           </div>
           <div className="collection-intro">
-            <h1>
-              A moment,
-              <br />
-              made wearable.
-            </h1>
             <p>
               Select your Terraform.
               <br />
@@ -369,18 +363,6 @@ export default function App() {
           <div className="explore">
             <div className="list-heading">
               Explore a parcel<span>↙</span>
-            </div>
-            <div className="study-links">
-              {STUDIES.map((id) => (
-                <button
-                  className={tokenId === id ? 'active' : ''}
-                  disabled={pending}
-                  key={id}
-                  onClick={() => setTokenId(id)}
-                >
-                  #{id}
-                </button>
-              ))}
             </div>
             <form onSubmit={openToken}>
               <input

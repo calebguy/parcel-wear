@@ -95,12 +95,6 @@ footer,
   padding-left: 32px;
   padding-right: 24px;
 }
-.collection-intro h1 {
-  font-size: 27px;
-  line-height: 1.15;
-  letter-spacing: -1px;
-  margin: 12px 0 16px;
-}
 .collection-intro p {
   color: #858a7c;
   font-size: 12px;
@@ -135,20 +129,6 @@ footer,
   justify-content: space-between;
   color: #7c8274;
   margin: 24px 0 14px;
-}
-.study-links {
-  display: flex;
-  gap: 4px;
-}
-.study-links button {
-  padding: 8px 7px;
-  font-family: 'DM Mono', monospace;
-  font-size: 10px;
-  border-color: transparent;
-}
-.study-links button.active {
-  background: #e8eddc;
-  border-color: #cdd6bd;
 }
 .explore form {
   display: flex;
@@ -599,9 +579,6 @@ dialog p {
   .masthead {
     padding: 0 24px;
   }
-  .collection-intro h1 {
-    font-size: 24px;
-  }
   .shirt-stage {
     min-height: 330px;
   }
@@ -710,12 +687,6 @@ dialog p {
   }
   .explore form {
     min-width: 150px;
-  }
-  .study-links {
-    gap: 0;
-  }
-  .study-links button {
-    padding: 7px 5px;
   }
   .connect-card {
     width: 100%;

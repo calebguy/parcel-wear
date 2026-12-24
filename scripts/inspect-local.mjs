@@ -8,7 +8,8 @@ page.on('console', (msg) => {
 await page.goto('http://127.0.0.1:5174');
 const tokenId = process.argv[2] || '1674';
 if (tokenId !== '1674') {
-  await page.getByRole('button', { name: `#${tokenId}`, exact: true }).click();
+  await page.getByRole('textbox', { name: 'Token ID or OpenSea link' }).fill(tokenId);
+  await page.getByRole('button', { name: 'Open Terraform', exact: true }).click();
 }
 await page.getByTitle(`Live artwork for Terraform ${tokenId}`).waitFor({ timeout: 90000 });
 await page.getByRole('button', { name: 'Capture this frame' }).waitFor({ timeout: 90000 });
