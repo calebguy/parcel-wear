@@ -1,22 +1,33 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers';
 import { getDesign } from './designs';
 import { assertOwnership } from './ethereum';
+import { customizationSchema, getPrintProduct, mockupGallery, selectedRegion } from './fourthwall';
+import { uploadArtwork, uploadBlankPreview } from './rendering';
 import {
-  customizationSchema,
-  fourthwall,
-  getPrintProduct,
-  mockupGallery,
-  selectedRegion,
-} from './fourthwall';
-import { ONCE, reserveRenderingSlot, uploadArtwork, uploadBlankPreview } from './rendering';
+  FourthwallScheduler,
+  recordJobFailure,
+  QUEUE_WAIT_MS,
+  type CommerceJob,
+} from './fourthwall-scheduler';
 import { COMFORT_COLORS_TEMPLATE_ID } from '../shared/shirt-mockups';
 import type { ProductParams } from './product-workflow';
 
 export class PreviewWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
   async run(event: WorkflowEvent<ProductParams>, step: WorkflowStep) {
     const { designId: id, address } = event.payload;
+    const design = await step.do('load-design', () => getDesign(this.env, { id, address }));
+    const job: CommerceJob = await step.do('initialize-job', async () => {
+      const runId = event.payload.runId ?? design.workflow_id ?? id;
+      const deadline = design.queue_deadline ?? Date.now() + QUEUE_WAIT_MS;
+      await this.env.DB.prepare(
+        'UPDATE designs SET workflow_id=?,queue_deadline=? WHERE id=? AND workflow_id IS NULL',
+      )
+        .bind(runId, deadline, id)
+        .run();
+      return { designId: id, runId, deadline, phase: 'preview' as const };
+    });
+    const scheduler = new FourthwallScheduler(this.env, step, job);
     try {
-      const design = await step.do('load-design', () => getDesign(this.env, { id, address }));
       const oppositeRegion = await step.do('check-selection', async () => {
         await assertOwnership(this.env, { address, tokenId: design.token_id });
         const garment = await getPrintProduct(
@@ -35,69 +46,57 @@ export class PreviewWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
         const oppositeSide = region.side === 'back' ? 'front' : 'back';
         return garment.regions.find((item) => item.side === oppositeSide)?.id ?? null;
       });
-      const imageId = await step.do('upload-artwork', ONCE, () => uploadArtwork(this.env, design));
+      const imageId = await uploadArtwork(this.env, scheduler, design);
       await step.do('save-image-reference', async () => {
         await this.env.DB.prepare('UPDATE designs SET image_id=? WHERE id=?')
           .bind(imageId, id)
           .run();
       });
-      const blankImageId = oppositeRegion
-        ? await step.do('upload-blank-preview', ONCE, () => uploadBlankPreview(this.env))
-        : null;
-      await reserveRenderingSlot(this.env, step);
-      const preview = await step.do('render-preview-once', ONCE, async () => {
-        const claimed = await this.env.DB.prepare(
-          "UPDATE designs SET status='rendering' WHERE id=? AND status='preview_queued' RETURNING id",
-        )
-          .bind(id)
-          .first();
-        if (!claimed) throw new Error('This preview was already attempted.');
-        await assertOwnership(this.env, { address, tokenId: design.token_id });
-        return customizationSchema.parse(
-          await fourthwall(this.env, {
-            path: '/customizations',
-            body: {
-              productTemplateId: design.template_id,
-              regions: [
-                { region: design.region, imageId, placementStrategy: 'FULL_REGION' },
-                ...(oppositeRegion && blankImageId
-                  ? [
-                      {
-                        region: oppositeRegion,
-                        imageId: blankImageId,
-                        placementStrategy: 'FULL_REGION',
-                      },
-                    ]
-                  : []),
-              ],
-              colors: [design.color],
-              sizes: [design.size],
-            },
-          }),
-        );
-      });
+      const blankImageId = oppositeRegion ? await uploadBlankPreview(this.env, scheduler) : null;
+      const preview = customizationSchema.parse(
+        await scheduler.request('render-preview', {
+          path: '/customizations',
+          body: {
+            productTemplateId: design.template_id,
+            regions: [
+              { region: design.region, imageId, placementStrategy: 'FULL_REGION' },
+              ...(oppositeRegion && blankImageId
+                ? [
+                    {
+                      region: oppositeRegion,
+                      imageId: blankImageId,
+                      placementStrategy: 'FULL_REGION',
+                    },
+                  ]
+                : []),
+            ],
+            colors: [design.color],
+            sizes: [design.size],
+          },
+          beforeSend: async () => {
+            await assertOwnership(this.env, { address, tokenId: design.token_id });
+            const claimed = await this.env.DB.prepare(
+              "UPDATE designs SET status='rendering',queue_reason=NULL WHERE id=? AND workflow_id=? AND status='preview_queued' RETURNING id",
+            )
+              .bind(id, job.runId)
+              .first();
+            if (!claimed) throw new Error('This preview was already attempted.');
+          },
+        }),
+      );
       await step.do('save-preview', async () => {
         const mockups = mockupGallery(preview.images, design.color, design.region ?? undefined);
         if (!mockups.length) throw new Error('No mockups were returned.');
         await this.env.DB.prepare(
-          "UPDATE designs SET status='preview_ready',customization_id=?,mockup_url=?,mockups_json=?,error=NULL WHERE id=?",
+          "UPDATE designs SET status='preview_ready',customization_id=?,mockup_url=?,mockups_json=?,error=NULL,queue_deadline=NULL,queue_reason=NULL WHERE id=?",
         )
           .bind(preview.customizationId, mockups[0].url, JSON.stringify(mockups), id)
           .run();
       });
       return { designId: id };
-    } catch {
-      await step.do('record-review-needed', async () => {
-        await this.env.DB.prepare(
-          "UPDATE designs SET status='review',error=? WHERE id=? AND status IN ('preview_queued','rendering')",
-        )
-          .bind(
-            'We could not finish generating the mockups. Your artwork is saved. Contact the shop with your design number before retrying.',
-            id,
-          )
-          .run();
-      });
-      return { designId: id, status: 'review' };
+    } catch (error) {
+      await step.do('record-job-failure', () => recordJobFailure(this.env, job, error));
+      return { designId: id, status: (await getDesign(this.env, { id, address })).status };
     }
   }
 }

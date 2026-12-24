@@ -57,7 +57,7 @@ describe('Fourthwall production constraints', () => {
         designId: 'abc12345',
         color: 'Black',
         size: 'M',
-        profit: 10,
+        profit: 3.5,
       }),
     ).toEqual({
       type: 'design',
@@ -66,7 +66,7 @@ describe('Fourthwall production constraints', () => {
       regions: [{ region: 'front', imageId: 'image-1', placementStrategy: 'FULL_REGION' }],
       colors: ['Black'],
       sizes: ['M'],
-      profitMargin: 10,
+      profitMargin: 3.5,
       publishOnCreate: false,
     }));
 });

@@ -351,8 +351,25 @@ export default function App() {
       setBusy(false);
     }
   }
+  async function retryPreview() {
+    if (!design || design.status !== 'preview_busy') return;
+    setBusy(true);
+    setOrderError('');
+    try {
+      setDesign(
+        await post<Design>(`/api/designs/${design.id}/preview`, {
+          color: design.color,
+          size: design.size,
+        }),
+      );
+    } catch (error) {
+      setOrderError(message(error));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function prepareCheckout() {
-    if (!design || design.status !== 'preview_ready') return;
+    if (!design || !['preview_ready', 'checkout_busy'].includes(design.status)) return;
     setBusy(true);
     setCheckoutIntent(design.id);
     setOrderError('');
@@ -831,27 +848,47 @@ export default function App() {
                     !config?.ordering ||
                     !garment ||
                     design?.status === 'review' ||
-                    (design?.status !== 'preview_ready' &&
+                    (!['preview_ready', 'preview_busy', 'checkout_busy'].includes(
+                      design?.status ?? '',
+                    ) &&
                       (!frame || (Boolean(address) && (!owned || !garment))))
                   }
                   onClick={() =>
-                    void (design?.status === 'preview_ready'
-                      ? prepareCheckout()
-                      : generatePreview())
+                    void (design?.status === 'preview_busy'
+                      ? retryPreview()
+                      : ['preview_ready', 'checkout_busy'].includes(design?.status ?? '')
+                        ? prepareCheckout()
+                        : generatePreview())
                   }
                 >
                   {pending
-                    ? design?.status === 'queued' ||
-                      design?.status === 'creating' ||
-                      checkoutIntent === design?.id
-                      ? 'Preparing checkout…'
-                      : 'Generating preview…'
-                    : design?.status === 'preview_ready'
-                      ? 'Checkout'
-                      : 'preview'}{' '}
+                    ? design?.status === 'queued'
+                      ? 'checkout queued…'
+                      : design?.status === 'preview_queued'
+                        ? 'preview queued…'
+                        : design?.status === 'creating' || checkoutIntent === design?.id
+                          ? 'preparing checkout…'
+                          : 'generating preview…'
+                    : design?.status === 'preview_busy'
+                      ? 'retry preview'
+                      : design?.status === 'checkout_busy'
+                        ? 'retry checkout'
+                        : design?.status === 'preview_ready'
+                          ? 'Checkout'
+                          : 'preview'}{' '}
                   <span aria-hidden="true">↗</span>
                 </button>
               )}
+              {design?.status === 'preview_queued' ||
+              design?.status === 'queued' ||
+              (pending && design?.queue_reason === 'rate_limit') ? (
+                <p className="small-note" role="status">
+                  {design.queue_reason === 'rate_limit'
+                    ? 'The print service is busy. We’ll retry automatically.'
+                    : 'Waiting for a print slot.'}{' '}
+                  Queue waits are limited to five minutes. Your design is saved.
+                </p>
+              ) : null}
               {config?.ordering === false ? (
                 <p className="small-note">
                   Ordering opens soon. You can still download your artwork.

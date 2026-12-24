@@ -900,3 +900,80 @@ test('rewinds JavaScript, random values, and CSS by 100ms and stops at zero', as
   }
   await expect(back).toBeDisabled();
 });
+
+for (const phase of ['preview', 'checkout'] as const) {
+  test(`${phase} shows queue progress and retries a saved busy design`, async ({ page }) => {
+    await openEntry(page);
+    const id = '11111111-1111-4111-8111-111111111111';
+    const queued = phase === 'preview' ? 'preview_queued' : 'queued';
+    let status = queued;
+    let reason: string | null = 'rate_limit';
+    const saved = () => ({
+      id,
+      token_id: 4795,
+      product_kind: 'shirt',
+      template_id: COMFORT_COLORS_TEMPLATE_ID,
+      color: 'Black',
+      size: 'M',
+      region: 'front_large',
+      status,
+      queue_reason: reason,
+      placement: { scale: 0.7, x: 0.5, y: 0.2 },
+      mockups: [],
+      checkout_url: null,
+      mockup_url: null,
+      error: status.endsWith('_busy')
+        ? 'The shop is busy. Your design is saved. Try again when you are ready.'
+        : null,
+    });
+    await page.route('**/api/session', (route) =>
+      route.fulfill({ json: { address: '0x0000000000000000000000000000000000000001' } }),
+    );
+    await page.route('**/api/parcels*', (route) =>
+      route.fulfill({ json: { parcels: [], cursor: null } }),
+    );
+    await page.route('**/api/config', (route) =>
+      route.fulfill({ json: { ordering: true, gallery: true } }),
+    );
+    await page.route('**/api/garment', (route) => route.fulfill({ json: catalogShirt }));
+    await page.route('**/api/designs', (route) =>
+      route.fulfill({
+        json: {
+          designs: [{ ...saved(), created_at: 1798110000000, thumbnail_url: null }],
+          cursor: null,
+        },
+      }),
+    );
+    await page.route(`**/api/designs/${id}`, (route) => route.fulfill({ json: saved() }));
+    const writes: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST') writes.push(new URL(request.url()).pathname);
+    });
+    const retryPath = `/api/designs/${id}/${phase === 'preview' ? 'preview' : 'product'}`;
+    await page.route(`**${retryPath}`, (route) => {
+      status = queued;
+      return route.fulfill({ json: saved() });
+    });
+    await page.reload();
+    await page.getByText('previous designs', { exact: true }).click();
+    await page.locator('.design-card').click();
+    await expect(
+      page.getByRole('button', { name: `${phase} queued…`, exact: true }),
+    ).toBeDisabled();
+    await expect(page.getByText(/The print service is busy/)).toBeVisible();
+    status = phase === 'preview' ? 'rendering' : 'creating';
+    reason = null;
+    await expect(
+      page.getByRole('button', {
+        name: phase === 'preview' ? 'generating preview…' : 'preparing checkout…',
+        exact: true,
+      }),
+    ).toBeDisabled();
+    status = phase === 'preview' ? 'preview_busy' : 'checkout_busy';
+    await page.getByRole('button', { name: `retry ${phase}`, exact: true }).click();
+    await expect(
+      page.getByRole('button', { name: `${phase} queued…`, exact: true }),
+    ).toBeDisabled();
+    expect(writes).toEqual([retryPath]);
+  });
+}

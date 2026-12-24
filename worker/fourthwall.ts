@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FourthwallRateLimit } from './fourthwall-errors';
 import type { PrintProduct, Mockup, PrintRegion } from '../shared/types';
 import { HttpError, httpsUrl } from './http';
 import { POSTER_TEMPLATE_ID, posterRegion } from '../shared/posters';
@@ -85,11 +86,9 @@ export async function fourthwall(env: Env, request: { path: string; body?: unkno
     body: request.body === undefined ? undefined : JSON.stringify(request.body),
     signal: AbortSignal.timeout(90_000),
   });
+  if (response.status === 429) throw new FourthwallRateLimit(response.headers.get('retry-after'));
   if (!response.ok)
-    throw new HttpError(
-      response.status === 429 ? 429 : 502,
-      `Fourthwall could not complete this step (${response.status}).`,
-    );
+    throw new HttpError(502, `Fourthwall could not complete this step (${response.status}).`);
   return response.json();
 }
 export function parseGarment(value: unknown): PrintProduct {

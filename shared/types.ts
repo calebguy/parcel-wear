@@ -55,7 +55,11 @@ export type Design = {
     | 'queued'
     | 'creating'
     | 'ready'
-    | 'review';
+    | 'review'
+    | 'preview_busy'
+    | 'checkout_busy';
+  queue_deadline?: number | null;
+  queue_reason?: 'rate_limit' | null;
   mockups?: Mockup[];
   placement?: Placement | null;
   region?: string | null;

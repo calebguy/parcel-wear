@@ -9,6 +9,7 @@ import {
   productMockups,
   mockupSchema,
 } from './fourthwall';
+import { QUEUE_WAIT_MS } from './fourthwall-scheduler';
 import type { Design } from '../shared/types';
 
 export const MAX_ARTWORK_BYTES = 16 * 1024 * 1024;
@@ -50,10 +51,11 @@ export function parsePlacement(value: string | null) {
     .parse(parsed);
 }
 export async function getDesign(env: Env, input: { id: string; address: string }) {
-  const design = await env.DB.prepare('SELECT * FROM designs WHERE id=? AND address=?')
+  let design = await env.DB.prepare('SELECT * FROM designs WHERE id=? AND address=?')
     .bind(input.id, input.address)
     .first<
       Design & {
+        workflow_id: string | null;
         address: string;
         artwork_key: string;
         width: number;
@@ -70,6 +72,24 @@ export async function getDesign(env: Env, input: { id: string; address: string }
       }
     >();
   if (!design) throw new HttpError(404, 'This design could not be found.');
+  if (
+    ['preview_queued', 'queued'].includes(design.status) &&
+    design.queue_deadline &&
+    design.queue_deadline <= Date.now()
+  ) {
+    const expired = await env.DB.prepare(
+      `UPDATE designs SET
+    status=CASE WHEN status='preview_queued' THEN 'preview_busy' ELSE 'checkout_busy' END,
+    queue_reason=NULL,queue_deadline=NULL,error='The shop is busy. Your design is saved. Try again when you are ready.'
+    WHERE id=? AND address=? AND status IN ('preview_queued','queued') AND queue_deadline<=?
+    AND product_id IS NULL AND NOT EXISTS (
+      SELECT 1 FROM fourthwall_queue WHERE run_id=designs.workflow_id AND state='running'
+    ) RETURNING *`,
+    )
+      .bind(input.id, input.address, Date.now())
+      .first<typeof design>();
+    if (expired) design = expired;
+  }
   return {
     ...design,
     product_kind: design.region === 'default' ? ('poster' as const) : ('shirt' as const),
@@ -139,7 +159,7 @@ export async function beginPreview(
     z.object({ color: z.string().min(1).max(80), size: z.string().min(1).max(40) }),
   );
   const design = await getDesign(env, input);
-  if (design.status !== 'saved') return Response.json(design);
+  if (!['saved', 'preview_busy'].includes(design.status)) return Response.json(design);
   const garment = await getPrintProduct(env, design.template_id ?? env.FOURTHWALL_TEMPLATE_ID);
   validateSelection(garment, selection);
   if (design.size && design.size !== selection.size)
@@ -152,16 +172,17 @@ export async function beginPreview(
   )
     throw new HttpError(400, 'Please prepare your print again using the current product template.');
   await assertOwnership(env, { address: input.address, tokenId: design.token_id });
+  const runId = crypto.randomUUID();
   const changed = await env.DB.prepare(
-    "UPDATE designs SET status='preview_queued',color=?,size=? WHERE id=? AND status='saved' RETURNING id",
+    "UPDATE designs SET status='preview_queued',color=?,size=?,workflow_id=?,queue_deadline=?,queue_reason=NULL,error=NULL WHERE id=? AND status IN ('saved','preview_busy') RETURNING id",
   )
-    .bind(selection.color, selection.size, input.id)
+    .bind(selection.color, selection.size, runId, Date.now() + QUEUE_WAIT_MS, input.id)
     .first();
   if (changed) {
     try {
       await env.PREVIEWS.create({
-        id: input.id,
-        params: { designId: input.id, address: input.address },
+        id: runId,
+        params: { designId: input.id, address: input.address, runId },
       });
     } catch {
       throw new HttpError(
@@ -190,7 +211,7 @@ export async function beginProduct(
   const design = await getDesign(env, input);
   if (design.status === 'saved')
     throw new HttpError(409, 'Generate and review the mockups before preparing checkout.');
-  if (design.status !== 'preview_ready') return Response.json(design);
+  if (!['preview_ready', 'checkout_busy'].includes(design.status)) return Response.json(design);
   const selection = await readJson(
     request,
     z.object({ color: z.string(), size: z.string(), region: z.string() }),
@@ -211,16 +232,17 @@ export async function beginProduct(
   if (garment.id !== design.template_id)
     throw new HttpError(409, 'The product template changed. Generate a new preview first.');
   await assertOwnership(env, { address: input.address, tokenId: design.token_id });
+  const runId = crypto.randomUUID();
   const changed = await env.DB.prepare(
-    "UPDATE designs SET status='queued' WHERE id=? AND status='preview_ready' RETURNING id",
+    "UPDATE designs SET status='queued',workflow_id=?,queue_deadline=?,queue_reason=NULL,error=NULL WHERE id=? AND status IN ('preview_ready','checkout_busy') RETURNING id",
   )
-    .bind(input.id)
+    .bind(runId, Date.now() + QUEUE_WAIT_MS, input.id)
     .first();
   if (changed) {
     try {
       await env.PRODUCTS.create({
-        id: input.id,
-        params: { designId: input.id, address: input.address },
+        id: runId,
+        params: { designId: input.id, address: input.address, runId },
       });
     } catch {
       throw new HttpError(

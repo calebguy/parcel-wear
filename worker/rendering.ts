@@ -1,17 +1,23 @@
-import type { WorkflowStep } from 'cloudflare:workers';
-import { fourthwall, uploadSchema, registeredImageSchema } from './fourthwall';
-import { takeRateSlot } from './http';
+import { uploadSchema, registeredImageSchema } from './fourthwall';
+import { FourthwallScheduler, ONCE } from './fourthwall-scheduler';
 import type { getDesign } from './designs';
 
-export const ONCE = { retries: { limit: 0, delay: '1 second' }, timeout: '2 minutes' } as const;
-export async function uploadArtwork(env: Env, design: Awaited<ReturnType<typeof getDesign>>) {
+export async function uploadArtwork(
+  env: Env,
+  scheduler: FourthwallScheduler,
+  design: Awaited<ReturnType<typeof getDesign>>,
+) {
   if (design.image_id) return design.image_id;
-  const file = await env.ARTWORK.get(design.artwork_key);
-  if (!file) throw new Error('Saved artwork is missing.');
-  return registerPng(env, {
+  const size = await scheduler.step.do('artwork-size', async () => {
+    const file = await env.ARTWORK.head(design.artwork_key);
+    if (!file) throw new Error('Saved artwork is missing.');
+    return file.size;
+  });
+  return registerPng(env, scheduler, {
+    operation: 'artwork',
     name: `terraform-${design.token_id}-${design.id}.png`,
-    size: file.size,
-    body: file.body,
+    size,
+    key: design.artwork_key,
     width: design.width,
     height: design.height,
   });
@@ -19,16 +25,19 @@ export async function uploadArtwork(env: Env, design: Awaited<ReturnType<typeof 
 
 async function registerPng(
   env: Env,
+  scheduler: FourthwallScheduler,
   file: {
+    operation: string;
     name: string;
     size: number;
-    body: ReadableStream | Uint8Array;
+    key?: string;
+    bytes?: Uint8Array;
     width: number;
     height: number;
   },
 ) {
   const upload = uploadSchema.parse(
-    await fourthwall(env, {
+    await scheduler.request(`${file.operation}-upload-url`, {
       path: '/media/upload-url',
       body: { fileName: file.name, contentType: 'image/png', size: file.size },
     }),
@@ -36,30 +45,23 @@ async function registerPng(
   const uploadUrl = new URL(upload.uploadUrl);
   if (uploadUrl.protocol !== 'https:' || uploadUrl.hostname !== 'storage.googleapis.com')
     throw new Error('Unexpected media upload host.');
-  const response = await fetch(uploadUrl, {
-    method: 'PUT',
-    body: file.body,
-    signal: AbortSignal.timeout(60_000),
-    headers: { 'content-type': 'image/png', 'x-goog-content-length-range': `0,${file.size}` },
+  await scheduler.step.do(`${file.operation}-upload-bytes`, ONCE, async () => {
+    const body = file.key ? (await env.ARTWORK.get(file.key))?.body : file.bytes;
+    if (!body) throw new Error('Saved artwork is missing.');
+    const response = await fetch(uploadUrl, {
+      method: 'PUT',
+      body,
+      signal: AbortSignal.timeout(60_000),
+      headers: { 'content-type': 'image/png', 'x-goog-content-length-range': `0,${file.size}` },
+    });
+    if (!response.ok) throw new Error('Artwork upload was not accepted.');
   });
-  if (!response.ok) throw new Error('Artwork upload was not accepted.');
   return registeredImageSchema.parse(
-    await fourthwall(env, {
+    await scheduler.request(`${file.operation}-register-image`, {
       path: '/media/images',
       body: { fileUrl: upload.fileUrl, width: file.width, height: file.height },
     }),
   ).id;
-}
-
-export async function reserveRenderingSlot(env: Env, step: WorkflowStep) {
-  for (let attempt = 0; attempt < 60; attempt++) {
-    const available = await step.do(`reserve-slot-${attempt}`, () =>
-      takeRateSlot(env.DB, { key: 'fourthwall-products', limit: 4, seconds: 60 }),
-    );
-    if (available) return;
-    if (attempt === 59) throw new Error('Rendering is busy.');
-    await step.sleep(`wait-for-slot-${attempt}`, '1 minute');
-  }
 }
 
 // A transparent image makes the preview renderer include the unprinted side.
@@ -69,19 +71,25 @@ const BLANK_PREVIEW_PNG =
 const BLANK_PREVIEW_SIZE = 100;
 const BLANK_PREVIEW_CACHE = 'system/blank-preview-image-v1.json';
 
-export async function uploadBlankPreview(env: Env) {
-  const cached = await env.ARTWORK.get(BLANK_PREVIEW_CACHE);
-  if (cached) return registeredImageSchema.parse(await cached.json()).id;
+export async function uploadBlankPreview(env: Env, scheduler: FourthwallScheduler) {
+  const cachedId = await scheduler.step.do('find-blank-image', async () => {
+    const cached = await env.ARTWORK.get(BLANK_PREVIEW_CACHE);
+    return cached ? registeredImageSchema.parse(await cached.json()).id : null;
+  });
+  if (cachedId) return cachedId;
   const bytes = Uint8Array.from(atob(BLANK_PREVIEW_PNG), (character) => character.charCodeAt(0));
-  const id = await registerPng(env, {
+  const id = await registerPng(env, scheduler, {
+    operation: 'blank',
     name: 'parcel-wear-blank-preview.png',
     size: bytes.byteLength,
-    body: bytes,
+    bytes,
     width: BLANK_PREVIEW_SIZE,
     height: BLANK_PREVIEW_SIZE,
   });
-  await env.ARTWORK.put(BLANK_PREVIEW_CACHE, JSON.stringify({ id }), {
-    httpMetadata: { contentType: 'application/json' },
-  });
+  await scheduler.step.do('cache-blank-image', () =>
+    env.ARTWORK.put(BLANK_PREVIEW_CACHE, JSON.stringify({ id }), {
+      httpMetadata: { contentType: 'application/json' },
+    }).then(() => undefined),
+  );
   return id;
 }
