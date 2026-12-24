@@ -12,6 +12,7 @@ import {
   selectedRegion,
 } from './fourthwall';
 import { uploadArtwork } from './rendering';
+import { storeProfit } from './pricing';
 import {
   FourthwallScheduler,
   recordJobFailure,
@@ -59,9 +60,7 @@ export class ProductWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
         return { ...current, region: region.id, width: region.width, height: region.height };
       });
       const imageId = await uploadArtwork(this.env, scheduler, design);
-      const profit = Number(this.env.FOURTHWALL_PROFIT_USD);
-      if (!Number.isFinite(profit) || profit < 0 || profit > 1000)
-        throw new Error('Invalid store pricing.');
+      const profit = storeProfit(this.env);
       const product = createdProductSchema.parse(
         await scheduler.request('create-product', {
           path: '/products',

@@ -1,4 +1,5 @@
 import { COMFORT_COLORS_TEMPLATE_ID } from '../../shared/shirt-mockups';
+import { POSTER_TEMPLATE_ID } from '../../shared/posters';
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 const artwork = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 388 560"><foreignObject width="388" height="560"><div xmlns="http://www.w3.org/1999/xhtml"><style>.r{box-sizing:border-box;width:388px;height:560px;padding:24px;display:grid;grid-template-columns:repeat(32,1fr);grid-template-rows:repeat(32,16px);background:#35453c}.r p{margin:0;display:flex;align-items:center;justify-content:center;font:14px monospace;color:#b7daea;animation:color 2s linear infinite}@keyframes color{50%{color:#fcaed4}}</style><div class="r">${'<p>+</p>'.repeat(1024)}</div><script>let i=0;setInterval(()=>{document.querySelector('.r p').textContent=String(++i%10)},100)</script></div></foreignObject></svg>`;
@@ -721,6 +722,77 @@ const catalogShirt = {
     { name: 'Neon Pink', hex: '#ff00aa', sizes: ['M', 'L'] },
   ],
 };
+test('shows variant pricing before capture and updates poster materials and estimates', async ({
+  page,
+}) => {
+  await openEntry(page);
+  const pricedShirt = {
+    ...catalogShirt,
+    prices: [
+      { color: 'Black', size: 'M', currency: 'USD', base: 15.45, margin: 3.5, total: 18.95 },
+      { color: 'Neon Pink', size: 'M', currency: 'USD', base: 16.45, margin: 3.5, total: 19.95 },
+      { color: 'Neon Pink', size: 'L', currency: 'USD', base: 17.45, margin: 3.5, total: 20.95 },
+    ],
+  };
+  const poster = {
+    kind: 'poster',
+    id: POSTER_TEMPLATE_ID,
+    name: 'Enhanced Matte Paper Poster',
+    region: 'default',
+    width: 1500,
+    height: 2100,
+    regions: [{ id: 'default', side: 'print', width: 1500, height: 2100 }],
+    colors: [{ name: 'Printed', hex: '#ffffff', sizes: ['5" x 7"', '12" x 18"', '18" x 24"'] }],
+    prices: [
+      { color: 'Printed', size: '5" x 7"', currency: 'USD', base: 5.5, margin: 3.5, total: 9 },
+      { color: 'Printed', size: '12" x 18"', currency: 'USD', base: 11.5, margin: 3.5, total: 15 },
+      { color: 'Printed', size: '18" x 24"', currency: 'USD', base: 13, margin: 3.5, total: 16.5 },
+    ],
+  };
+  await page.route('**/api/config', (route) =>
+    route.fulfill({ json: { ordering: true, gallery: true, posters: true } }),
+  );
+  await page.route('**/api/garment*', (route) =>
+    route.fulfill({
+      json: route.request().url().includes('product=poster') ? poster : pricedShirt,
+    }),
+  );
+  await page.reload();
+  const overview = page.getByRole('region', { name: 'Price overview' });
+  await expect(overview).toContainText('$18.95 usd');
+  await expect(page.getByRole('button', { name: 'preview', exact: true })).toBeDisabled();
+  await overview.getByText('price breakdown').click();
+  await expect(overview.locator('dl')).toContainText('product + printing$15.45');
+  await expect(overview.locator('dl')).toContainText('parcel wear margin$3.50');
+  await page.locator('.color-picker summary').click();
+  await page.getByRole('button', { name: 'Neon Pink', exact: true }).click();
+  await expect(overview).toContainText('$19.95 usd');
+  await page.getByRole('button', { name: 'L', exact: true }).click();
+  await expect(overview).toContainText('$20.95 usd');
+  await page.getByRole('button', { name: 'Poster', exact: true }).click();
+  await expect(overview).toContainText('$9.00 usd');
+  await expect(page.locator('.product-materials')).toContainText('189 g/m² matte paper');
+  await page.getByRole('button', { name: '12" x 18"', exact: true }).click();
+  await expect(overview).toContainText('$15.00 usd');
+  await page.getByRole('button', { name: '18" x 24"', exact: true }).click();
+  await expect(overview).toContainText('$16.50 usd');
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: '/tmp/parcelwear-price-overview-mobile.png', fullPage: true });
+});
+
+test('missing catalog pricing does not show a guessed estimate', async ({ page }) => {
+  await openEntry(page);
+  await page.route('**/api/config', (route) =>
+    route.fulfill({ json: { ordering: true, gallery: true } }),
+  );
+  await page.route('**/api/garment', (route) => route.fulfill({ json: catalogShirt }));
+  await page.reload();
+  await expect(
+    page.getByText('Price estimate unavailable. Final price at checkout.'),
+  ).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Price overview' })).toHaveCount(0);
+});
 test('loads real catalog colors even when wallet session restoration fails', async ({ page }) => {
   await openEntry(page);
   await page.route('**/api/config', (route) =>

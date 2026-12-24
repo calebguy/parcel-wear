@@ -332,6 +332,39 @@
   font-size: 11px;
   line-height: 1.7;
 }
+.price-overview {
+  margin-bottom: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.price-total,
+.price-breakdown dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.price-total {
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.price-breakdown {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.price-breakdown summary {
+  cursor: pointer;
+}
+.price-breakdown dl {
+  margin: 12px 0;
+}
+.price-breakdown dl > div + div {
+  margin-top: 8px;
+}
+.price-breakdown dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
 .color-picker {
   margin: 20px 0;
 }

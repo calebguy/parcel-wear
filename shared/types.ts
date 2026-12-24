@@ -31,6 +31,14 @@ export type Mockup = {
   style?: string;
   viewSide?: 'front' | 'back';
 };
+export type PriceEstimate = {
+  color: string;
+  size: string;
+  currency: 'USD';
+  base: number;
+  margin: number;
+  total: number;
+};
 export type PrintProduct = {
   kind: ProductKind;
   id: string;
@@ -41,6 +49,7 @@ export type PrintProduct = {
   regions: PrintRegion[];
   sizeRegions?: Record<string, PrintRegion>;
   colors: { name: string; hex: string; sizes: string[] }[];
+  prices?: PriceEstimate[];
 };
 export type Design = {
   template_id?: string | null;

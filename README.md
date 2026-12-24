@@ -56,6 +56,8 @@ After the Worker exists, enter secrets through Cloudflare's Worker Settings → 
 
 The checkout value is a hostname, without `https://` or a path. `FOURTHWALL_PROFIT_USD` defaults to 3.50 and is the added profit margin, not the retail price. Change it in `wrangler.jsonc` or override it locally. Final price, shipping, and tax appear at Fourthwall checkout.
 
+The studio shows a USD estimate before preview: the selected color/size's current Fourthwall catalog cost plus the configured margin. An expandable breakdown shows both amounts. Shipping and taxes are calculated at checkout. Missing or non-USD catalog prices are shown as unavailable. Already-created designs keep their original Fourthwall price; the studio does not replace that price with today's estimate. Poster material details use Fourthwall's [Enhanced Matte Paper Poster specifications](https://products.fourthwall.com/enhanced-matte-paper-poster-printed): 189 g/m² matte paper, 0.26 mm thick, with water-based printing.
+
 The studio starts with wallet connection and token-ID entry in the left column and a blank product preview with options in the right column. No parcel is preselected or fetched. Connecting a wallet lists its parcels for selection; manual token entry works without a wallet. Artwork and capture controls appear only after a selection, and **Resume last design** can reopen a saved design directly from the initial view.
 
 Choose **Shirt** or **Poster** above the product preview. Switching products keeps your captured frames and clears the previous mockups/checkout. Posters have centered artwork with margins filled from the captured frame’s background color, with scale and position controls; shirt colors and front/back controls are hidden.
