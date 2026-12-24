@@ -443,12 +443,13 @@
   padding: 12px 0;
 }
 .placement-reset {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
   width: 36px;
   height: 36px;
   margin-top: 8px;
+  margin-left: auto;
   padding: 0;
   border: 0;
   background: transparent;
