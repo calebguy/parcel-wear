@@ -76,11 +76,24 @@ export function PlacementControls({
           </label>
         ))}
         <button
-          className="text-button"
+          className="placement-reset"
           type="button"
+          aria-label="Reset placement"
+          title="Reset placement"
           onClick={() => onPlacement({ ...defaultPlacement })}
         >
-          Reset placement
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            aria-hidden="true"
+          >
+            <path d="M3 4v6h6" />
+            <path d="M3 10a9 9 0 1 1 2.5 8.5" />
+          </svg>
         </button>
       </details>
     </fieldset>

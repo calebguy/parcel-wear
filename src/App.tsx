@@ -552,10 +552,6 @@ export default function App() {
                   side={region.side === 'back' ? 'back' : 'front'}
                 />
               )}
-              <span className="preview-label">
-                {isPoster ? 'Poster' : region.side === 'back' ? 'Back' : 'Front'} · placement
-                preview
-              </span>
             </div>
           )}
           <div className="shirt-controls">
@@ -569,7 +565,18 @@ export default function App() {
                 <summary>
                   <i style={{ background: chosenColor?.hex }} />
                   {chosenColor?.name}
-                  <span>⌄</span>
+                  <svg
+                    className="color-chevron"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    aria-hidden="true"
+                  >
+                    <path d="m4 6 4 4 4-4" />
+                  </svg>
                 </summary>
                 <div className="color-row">
                   <div className="swatches" role="group" aria-label="Shirt color">

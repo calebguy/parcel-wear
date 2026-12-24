@@ -274,15 +274,6 @@
   margin: 40px auto 50px;
   box-shadow: 0 8px 28px #0005;
 }
-.preview-label {
-  position: absolute;
-  bottom: 16px;
-  left: 12px;
-  right: 12px;
-  text-align: center;
-  color: #999;
-  font: 9px var(--mono);
-}
 .shirt-controls {
   max-width: 440px;
   margin: 0;
@@ -315,8 +306,12 @@
   border: 1px solid #ffffff30;
   border-radius: 50%;
 }
-.color-picker > summary > span {
+.color-chevron {
   margin-left: auto;
+  flex-shrink: 0;
+}
+.color-picker[open] .color-chevron {
+  transform: rotate(180deg);
 }
 .color-row {
   padding: 12px;
@@ -446,6 +441,18 @@
 .placement-details > summary {
   cursor: pointer;
   padding: 12px 0;
+}
+.placement-reset {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
 }
 .text-button {
   padding: 10px 0;
