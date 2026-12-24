@@ -111,3 +111,9 @@ Live site: **https://parcelwear.com** (also available at https://terraform-shirt
 The Cloudflare Vite plugin is pinned to the Wrangler-compatible 1.x series. Its 2.x series uses another configuration system; do not upgrade it independently of build/deploy configuration.
 
 Artwork terms and implementation references are in [research](docs/research.md). This is an independent tool, not an official Mathcastles project.
+
+## License
+
+Parcel Wear's original source code is available under the [MIT License](LICENSE).
+
+This license does not grant rights to Terraforms artwork, Fourthwall product images, or other third-party assets and dependencies. Those remain subject to their respective licenses and terms. It also does not grant trademark rights to the Parcel Wear or Mathcastles names and branding.
