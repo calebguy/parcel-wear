@@ -24,6 +24,7 @@ test('captures a printable frame and downloads it', async ({ page }) => {
   await openStudio(page);
   await page.getByRole('button', { name: 'Capture this frame' }).click();
   await expect(page.getByRole('button', { name: 'Select captured frame 1' })).toBeVisible();
+  await page.getByText('More options', { exact: true }).click();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download artwork' }).click();
   expect((await download).suggestedFilename()).toMatch(/^terraform-1674-\d+ms.png$/);
@@ -211,14 +212,15 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
   await page.goto('/');
   await page.getByRole('button', { name: 'Connect wallet', exact: false }).first().click();
   await page.getByRole('button', { name: 'Browser wallet' }).click();
-  await expect(page.getByText('Your parcel', { exact: true })).toBeVisible();
+  await expect(page.getByTitle('Disconnect wallet')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Capture this frame' })).toBeEnabled();
   await page.getByRole('button', { name: 'Capture this frame' }).click();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.getByRole('slider', { name: 'Artwork size' }).fill('60');
+  await page.getByText('Adjust placement', { exact: true }).click();
   await page.getByRole('slider', { name: 'Horizontal position' }).fill('25');
   await page.getByRole('slider', { name: 'Vertical position' }).fill('75');
-  await page.getByRole('button', { name: 'Generate mockups' }).click();
+  await page.getByRole('button', { name: 'Preview shirt' }).click();
   await expect(page.getByRole('button', { name: 'View mockup 2' })).toBeVisible();
   expect(productRequests).toBe(0);
   expect(savedPlacement).toEqual({ scale: 0.6, x: 0.25, y: 0.75 });
@@ -229,19 +231,17 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
   );
   await page.getByRole('slider', { name: 'Artwork size' }).fill('70');
   await expect(page.getByRole('group', { name: 'Mockup views' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Use this design' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Generate mockups' }).click();
-  await expect(page.getByRole('button', { name: 'Use this design' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Preview shirt' }).click();
+  await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeVisible();
   expect(new Set(submittedIds).size).toBe(2);
-  await page.getByRole('button', { name: 'Use this design' }).click();
-  await expect(page.getByRole('link', { name: 'Continue to Fourthwall' })).toHaveAttribute(
-    'href',
-    /example\.fourthwall\.com\/cart\/checkout\?products=/,
+  await page.route('https://example.fourthwall.com/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<h1>Mock checkout</h1>' }),
   );
+  await page.getByRole('button', { name: 'Checkout', exact: true }).click();
+  await expect(page).toHaveURL(/example\.fourthwall\.com\/cart\/checkout\?products=/);
   expect(uploadedSize).toEqual({ width: 1200, height: 1500 });
   expect(productRequests).toBe(1);
-  await page.getByRole('button', { name: 'Front', exact: true }).click();
-  await expect(page.getByRole('link', { name: 'Continue to Fourthwall' })).toHaveCount(0);
 });
 
 test('restores the full gallery for a prepared shirt on mobile', async ({ page }) => {
@@ -280,6 +280,7 @@ test('restores the full gallery for a prepared shirt on mobile', async ({ page }
     (address) => sessionStorage.setItem(`terraform-shirts:design:${address}`, 'restored-design'),
     address,
   );
+  await page.getByText('More options', { exact: true }).click();
   await page.getByRole('button', { name: 'Restore last prepared shirt' }).click();
   await expect(page.getByRole('button', { name: /View mockup / })).toHaveCount(22);
   await expect(page.getByRole('button', { name: 'Back', exact: true })).toHaveAttribute(
@@ -290,6 +291,33 @@ test('restores the full gallery for a prepared shirt on mobile', async ({ page }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'View mockup 22', exact: true }).click();
   await expect(page.getByRole('img', { name: 'Fourthwall mockup 22' })).toBeVisible();
+  await page.getByRole('button', { name: 'Enlarge mockup' }).click();
+  await expect(page.getByRole('dialog', { name: 'Shirt preview' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByText('Adjust placement', { exact: true }).click();
   await page.getByRole('slider', { name: 'Vertical position' }).fill('50');
-  await expect(page.getByRole('link', { name: 'Continue to Fourthwall' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Checkout', exact: true })).toHaveCount(0);
+});
+
+test('parcel picker and optional controls stay hidden until requested', async ({ page }) => {
+  await openStudio(page);
+  await expect(page.getByRole('textbox', { name: 'Token ID or OpenSea link' })).toHaveCount(0);
+  await expect(page.getByRole('slider', { name: 'Horizontal position' })).not.toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download artwork' })).not.toBeVisible();
+  await expect(page.getByRole('button', { name: 'White', exact: true })).not.toBeVisible();
+  const picker = page.getByRole('button', { name: /Choose Terraform/ });
+  await picker.click();
+  await expect(page.getByRole('dialog', { name: 'Choose a Terraform' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeFocused();
+  await picker.click();
+  await page.getByRole('textbox', { name: 'Token ID or OpenSea link' }).fill('4795');
+  await page.getByRole('button', { name: 'Open Terraform', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Choose Terraform/ })).toContainText('#4795');
+  await page.locator('.color-picker summary').click();
+  await page.getByRole('button', { name: 'White', exact: true }).click();
+  await expect(page.locator('.color-picker summary')).toContainText('White');
+  await expect(page.getByRole('button', { name: 'White', exact: true })).not.toBeVisible();
 });

@@ -18,7 +18,7 @@ export function PlacementControls({
 }) {
   return (
     <fieldset className="placement-controls" disabled={disabled}>
-      <legend>Print placement</legend>
+      <legend className="sr-only">Print placement</legend>
       <div className="print-sides" role="group" aria-label="Print side">
         {regions.map((item) => (
           <button
@@ -31,37 +31,54 @@ export function PlacementControls({
           </button>
         ))}
       </div>
-      {(
-        [
-          { key: 'scale', label: 'Artwork size', min: 20 },
-          { key: 'x', label: 'Horizontal position', min: 0 },
-          { key: 'y', label: 'Vertical position', min: 0 },
-        ] as const
-      ).map((control) => (
-        <label className="placement-slider" key={control.key}>
-          <span>
-            {control.label}
-            <span>{Math.round(placement[control.key] * 100)}%</span>
-          </span>
-          <input
-            type="range"
-            min={control.min}
-            max="100"
-            step="1"
-            value={Math.round(placement[control.key] * 100)}
-            onChange={(event) =>
-              onPlacement({ ...placement, [control.key]: Number(event.target.value) / 100 })
-            }
-          />
-        </label>
-      ))}
-      <button
-        className="text-button"
-        type="button"
-        onClick={() => onPlacement({ ...DEFAULT_PLACEMENT })}
-      >
-        Reset placement
-      </button>
+      <label className="placement-slider">
+        <span>
+          Artwork size<span>{Math.round(placement.scale * 100)}%</span>
+        </span>
+        <input
+          type="range"
+          min="20"
+          max="100"
+          step="1"
+          value={Math.round(placement.scale * 100)}
+          onChange={(event) =>
+            onPlacement({ ...placement, scale: Number(event.target.value) / 100 })
+          }
+        />
+      </label>
+      <details className="placement-details">
+        <summary>Adjust placement</summary>
+        {(
+          [
+            { key: 'x', label: 'Horizontal position', min: 0 },
+            { key: 'y', label: 'Vertical position', min: 0 },
+          ] as const
+        ).map((control) => (
+          <label className="placement-slider" key={control.key}>
+            <span>
+              {control.label}
+              <span>{Math.round(placement[control.key] * 100)}%</span>
+            </span>
+            <input
+              type="range"
+              min={control.min}
+              max="100"
+              step="1"
+              value={Math.round(placement[control.key] * 100)}
+              onChange={(event) =>
+                onPlacement({ ...placement, [control.key]: Number(event.target.value) / 100 })
+              }
+            />
+          </label>
+        ))}
+        <button
+          className="text-button"
+          type="button"
+          onClick={() => onPlacement({ ...DEFAULT_PLACEMENT })}
+        >
+          Reset placement
+        </button>
+      </details>
     </fieldset>
   );
 }

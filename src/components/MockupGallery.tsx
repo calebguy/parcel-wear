@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { Modal } from './Modal';
 import type { Mockup } from '../../shared/types';
 
 export function MockupGallery({ images }: { images: Mockup[] }) {
+  const [enlarged, setEnlarged] = useState(false);
   const [selected, setSelected] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
   const image = images[selected] ?? images[0];
@@ -9,17 +11,20 @@ export function MockupGallery({ images }: { images: Mockup[] }) {
   return (
     <div className="mockup-gallery">
       <div className="mockup-main">
-        <img
-          src={image.url}
-          alt={`Fourthwall mockup ${selected + 1}${image.region ? ` · ${image.region.replaceAll('_', ' ')}` : ''}`}
-          onError={() => setFailed(image.url)}
-        />
+        <button
+          className="mockup-zoom"
+          aria-label="Enlarge mockup"
+          onClick={() => setEnlarged(true)}
+        >
+          <img
+            src={image.url}
+            alt={`Fourthwall mockup ${selected + 1}${image.region ? ` · ${image.region.replaceAll('_', ' ')}` : ''}`}
+            onError={() => setFailed(image.url)}
+          />
+        </button>
         {failed === image.url ? (
-          <p role="status">This image could not load. Choose another view or retry.</p>
+          <p role="status">This image could not load. Choose another view.</p>
         ) : null}
-        <a href={image.url} target="_blank" rel="noreferrer" className="mockup-enlarge">
-          Open full size ↗
-        </a>
       </div>
       <div className="mockup-thumbnails" role="group" aria-label="Mockup views">
         {images.map((item, index) => (
@@ -35,8 +40,13 @@ export function MockupGallery({ images }: { images: Mockup[] }) {
         ))}
       </div>
       <p className="mockup-caption">
-        Fourthwall mockup · {selected + 1} / {images.length}
+        {selected + 1} / {images.length}
       </p>
+      {enlarged ? (
+        <Modal title="Shirt preview" onClose={() => setEnlarged(false)}>
+          <img className="enlarged-mockup" src={image.url} alt="Enlarged shirt mockup" />
+        </Modal>
+      ) : null}
     </div>
   );
 }

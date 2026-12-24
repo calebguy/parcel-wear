@@ -9,6 +9,7 @@ import type {
   ShopConfig,
   TokenArtwork,
 } from '../shared/types';
+import { Modal } from './components/Modal';
 import { ArtworkPlayer } from './components/ArtworkPlayer';
 import { ShirtPreview } from './components/ShirtPreview';
 import { PlacementControls } from './components/PlacementControls';
@@ -41,6 +42,8 @@ export default function App() {
   const [address, setAddress] = useState<string | null>(null);
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [walletOpen, setWalletOpen] = useState(false);
+  const [parcelPickerOpen, setParcelPickerOpen] = useState(false);
+  const [checkoutIntent, setCheckoutIntent] = useState<string | null>(null);
   const [parcels, setParcels] = useState<Parcel[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [galleryBusy, setGalleryBusy] = useState(false);
@@ -77,6 +80,16 @@ export default function App() {
     : design?.mockup_url
       ? [{ url: design.mockup_url }]
       : [];
+
+  useEffect(() => {
+    if (
+      address &&
+      design?.status === 'ready' &&
+      design.id === checkoutIntent &&
+      design.checkout_url
+    )
+      window.location.assign(design.checkout_url);
+  }, [address, design, checkoutIntent]);
 
   useEffect(() => {
     let active = true;
@@ -290,6 +303,7 @@ export default function App() {
   async function prepareCheckout() {
     if (!design || design.status !== 'preview_ready') return;
     setBusy(true);
+    setCheckoutIntent(design.id);
     setOrderError('');
     try {
       setDesign(
@@ -300,6 +314,7 @@ export default function App() {
         }),
       );
     } catch (error) {
+      setCheckoutIntent(null);
       setOrderError(message(error));
     } finally {
       setBusy(false);
@@ -338,6 +353,7 @@ export default function App() {
       return;
     }
     setTokenId(value);
+    setParcelPickerOpen(false);
     setTokenInput('');
     setGalleryError('');
   }
@@ -348,104 +364,29 @@ export default function App() {
           parcel<span>wear</span>
         </a>
         <div className="header-actions">
-          <span className="network">
-            <i /> Ethereum
-          </span>
           {address ? (
             <button onClick={() => void disconnect()} title="Disconnect wallet">
               {shortAddress(address)} <span>×</span>
             </button>
           ) : (
             <button onClick={() => setWalletOpen(true)}>
-              Connect wallet <span>↗</span>
+              Connect wallet <span aria-hidden="true">↗</span>
             </button>
           )}
         </div>
       </header>
       <main className="studio">
-        <aside className="collection">
-          {!address ? (
-            <button className="connect-card" onClick={() => setWalletOpen(true)}>
-              <span className="wallet-mark" aria-hidden="true">
-                ⌑
-              </span>
-              <strong>Find your Terraforms</strong>
-              <span>Connect your wallet ↗</span>
-            </button>
-          ) : null}
-          {address ? (
-            <>
-              <div className="list-heading">
-                {galleryBusy ? 'Finding parcels…' : `${parcels.length} loaded`}
-                <span>ETH</span>
-              </div>
-              {parcels.map((parcel) => (
-                <button
-                  className={`parcel-card ${tokenId === parcel.id ? 'selected' : ''}`}
-                  key={parcel.id}
-                  onClick={() => setTokenId(parcel.id)}
-                  disabled={pending}
-                >
-                  {parcel.image ? (
-                    <img src={parcel.image} alt="" loading="lazy" referrerPolicy="no-referrer" />
-                  ) : (
-                    <span className="parcel-placeholder">✳</span>
-                  )}
-                  <span>
-                    <strong>#{parcel.id}</strong>
-                    <small>{parcel.name}</small>
-                  </span>
-                  <span>↗</span>
-                </button>
-              ))}
-              {!galleryBusy && !parcels.length && !galleryError ? (
-                <p className="empty-note">
-                  No Terraforms found in this wallet. Try another account.
-                </p>
-              ) : null}
-              {cursor ? (
-                <button
-                  className="text-button"
-                  onClick={() => void loadMore()}
-                  disabled={galleryBusy}
-                >
-                  Load more
-                </button>
-              ) : null}
-            </>
-          ) : null}
-          <div className="explore">
-            <div className="list-heading">
-              Explore a parcel<span>↙</span>
-            </div>
-            <form onSubmit={openToken}>
-              <input
-                aria-label="Token ID or OpenSea link"
-                placeholder="Token ID or OpenSea link"
-                value={tokenInput}
-                onChange={(event) => setTokenInput(event.target.value)}
-                disabled={pending}
-              />
-              <button aria-label="Open Terraform" disabled={pending}>
-                ↗
-              </button>
-            </form>
-          </div>
-          {galleryError ? (
-            <p className="error" role="status">
-              {galleryError}
-            </p>
-          ) : null}
-          <div className="collection-footnote">
-            Art by Mathcastles.
-            <br />
-            An independent print studio.
-          </div>
-        </aside>
         <section className="moment" aria-label="Choose an artwork frame">
           <div className="moment-heading">
-            <h2>Terraform #{tokenId}</h2>
-            <span>{owned ? 'Your parcel' : 'Exploring'}</span>
+            <button
+              className="parcel-selector"
+              disabled={pending}
+              onClick={() => setParcelPickerOpen(true)}
+              aria-label={`Choose Terraform, current #${tokenId}`}
+              aria-haspopup="dialog"
+            >
+              Terraform #{tokenId} <span>⌄</span>
+            </button>
           </div>
           {artwork ? (
             <ArtworkPlayer
@@ -464,7 +405,7 @@ export default function App() {
               ) : (
                 <>
                   <span className="loading-glyph">✳</span>
-                  <span>Reading the artwork from Ethereum…</span>
+                  <span>Loading artwork…</span>
                 </>
               )}
             </div>
@@ -501,11 +442,6 @@ export default function App() {
               </p>
             ) : null}
           </div>
-          {artwork ? (
-            <div className="provenance">
-              Block {artwork.block} <span>Native artwork</span>
-            </div>
-          ) : null}
         </section>
         <section className="garment" aria-label="Preview your shirt">
           {mockups.length ? (
@@ -527,35 +463,35 @@ export default function App() {
           <div className="shirt-controls">
             <div className="shirt-name">
               <h2>{garment?.name ?? 'Terraform tee'}</h2>
-              <span>
-                {design
-                  ? `Terraform #${design.token_id}`
-                  : frame
-                    ? `Frame ${(frame.elapsed / 1000).toFixed(1)}s`
-                    : 'Choose a frame'}
-              </span>
             </div>
-            <div className="color-row">
-              <div className="swatches" role="group" aria-label="Shirt color">
-                {colors.map((item) => (
-                  <button
-                    key={item.name}
-                    className={chosenColor?.name === item.name ? 'selected' : ''}
-                    disabled={pending}
-                    onClick={() => {
-                      setColor(item.name);
-                      setSize(item.sizes.includes(size) ? size : (item.sizes[0] ?? ''));
-                      setDesign(null);
-                    }}
-                    aria-label={item.name}
-                    aria-pressed={chosenColor?.name === item.name}
-                  >
-                    <i style={{ background: item.hex }} />
-                  </button>
-                ))}
+            <details className="color-picker">
+              <summary>
+                <i style={{ background: chosenColor?.hex }} />
+                {chosenColor?.name}
+                <span>⌄</span>
+              </summary>
+              <div className="color-row">
+                <div className="swatches" role="group" aria-label="Shirt color">
+                  {colors.map((item) => (
+                    <button
+                      key={item.name}
+                      className={chosenColor?.name === item.name ? 'selected' : ''}
+                      disabled={pending}
+                      onClick={(event) => {
+                        event.currentTarget.closest('details')?.removeAttribute('open');
+                        setColor(item.name);
+                        setSize(item.sizes.includes(size) ? size : (item.sizes[0] ?? ''));
+                        setDesign(null);
+                      }}
+                      aria-label={item.name}
+                      aria-pressed={chosenColor?.name === item.name}
+                    >
+                      <i style={{ background: item.hex }} />
+                    </button>
+                  ))}
+                </div>
               </div>
-              <span>{chosenColor?.name}</span>
-            </div>
+            </details>
             {garment ? (
               <div className="sizes" role="group" aria-label="Shirt size">
                 {chosenColor?.sizes.map((value) => (
@@ -586,42 +522,58 @@ export default function App() {
               }}
               onPlacement={changePlacement}
             />
-            <button
-              className="primary"
-              disabled={!frame}
-              onClick={() =>
-                frame &&
-                downloadFile(frame.blob, `terraform-${tokenId}-${Math.round(frame.elapsed)}ms.png`)
-              }
-            >
-              Download artwork <span>↓</span>
-            </button>
-            {config.ordering ? (
-              <button
-                className="secondary"
-                disabled={
-                  !frame ||
-                  pending ||
-                  (Boolean(address) && !owned) ||
-                  (Boolean(address) && !garment) ||
-                  Boolean(design && design.status !== 'saved')
-                }
-                onClick={() => void generatePreview()}
-              >
-                {pending
-                  ? design?.status === 'queued' || design?.status === 'creating'
-                    ? 'Preparing checkout…'
-                    : 'Generating mockups…'
-                  : address
-                    ? 'Generate mockups'
-                    : 'Connect to make this shirt'}
-                <span>↗</span>
-              </button>
-            ) : (
-              <div className="coming-soon">
-                <i /> Ordering opens soon. Preview and export now.
-              </div>
-            )}
+            <div className="shirt-action" aria-live="polite">
+              {design?.status === 'ready' && design.checkout_url ? (
+                <a className="primary" href={design.checkout_url}>
+                  Checkout <span aria-hidden="true">↗</span>
+                </a>
+              ) : (
+                <button
+                  className="primary"
+                  disabled={
+                    pending ||
+                    !config.ordering ||
+                    design?.status === 'review' ||
+                    (design?.status !== 'preview_ready' &&
+                      (!frame || (Boolean(address) && (!owned || !garment))))
+                  }
+                  onClick={() =>
+                    void (design?.status === 'preview_ready'
+                      ? prepareCheckout()
+                      : generatePreview())
+                  }
+                >
+                  {pending
+                    ? design?.status === 'queued' ||
+                      design?.status === 'creating' ||
+                      checkoutIntent === design?.id
+                      ? 'Preparing checkout…'
+                      : 'Generating preview…'
+                    : design?.status === 'preview_ready'
+                      ? 'Checkout'
+                      : 'Preview shirt'}{' '}
+                  <span aria-hidden="true">↗</span>
+                </button>
+              )}
+              {!config.ordering ? (
+                <p className="small-note">
+                  Ordering opens soon. You can still download your artwork.
+                </p>
+              ) : design?.status === 'preview_ready' || design?.status === 'ready' ? (
+                <p className="small-note">
+                  {design.color} · {design.size} ·{' '}
+                  {design.region?.startsWith('back') ? 'Back' : 'Front'} · Shipping and taxes at
+                  checkout.
+                </p>
+              ) : !frame ? (
+                <p className="small-note">Capture a frame to preview your shirt.</p>
+              ) : null}
+              {design?.error ? (
+                <p className="error" role="alert">
+                  {design.error}
+                </p>
+              ) : null}
+            </div>
             {address && artwork && !owned ? (
               <p className="small-note">Connect the wallet that owns this parcel to order it.</p>
             ) : null}
@@ -630,90 +582,163 @@ export default function App() {
                 {orderError}
               </p>
             ) : null}
-            {design ? (
-              <div className="order-result" aria-live="polite">
-                <p>
-                  Design {design.id.slice(0, 8)} · Terraform #{design.token_id}
-                </p>
-                <p>
-                  {design.color} · {design.size} ·{' '}
-                  {design.region?.startsWith('back') ? 'Back print' : 'Front print'}
-                </p>
-                {design.status === 'preview_ready' ? (
-                  <>
-                    <p>Review these mockups before preparing checkout.</p>
-                    <button
-                      className="primary"
-                      disabled={pending}
-                      onClick={() => void prepareCheckout()}
-                    >
-                      Use this design · prepare checkout <span>↗</span>
-                    </button>
-                  </>
-                ) : design.status === 'ready' && design.checkout_url ? (
-                  <>
-                    <p>Check the final print placement before ordering.</p>
-                    <a
-                      className="primary"
-                      href={design.checkout_url}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Continue to Fourthwall <span>↗</span>
-                    </a>
-                    <p className="small-note">Final price, shipping, and taxes at checkout.</p>
-                  </>
-                ) : (
-                  <p>{design.error || 'Your artwork is saved. Preparing your shirt…'}</p>
-                )}
-              </div>
-            ) : null}
-            {address ? (
+            <details className="studio-tools">
+              <summary>More options</summary>
               <button
                 className="text-button"
-                disabled={pending}
-                onClick={() => void restoreDesign()}
-              >
-                Restore last prepared shirt
-              </button>
-            ) : null}
-            {frame && artwork ? (
-              <button
-                className="text-button"
+                disabled={!frame}
                 onClick={() =>
+                  frame &&
                   downloadFile(
-                    new Blob(
-                      [
-                        JSON.stringify(
-                          {
-                            tokenId,
-                            block: artwork.block,
-                            capturedAt: frame.capturedAt,
-                            source: artwork.html,
-                            frame: frame.recipe,
-                          },
-                          null,
-                          2,
-                        ),
-                      ],
-                      { type: 'application/json' },
-                    ),
-                    `terraform-${tokenId}-frame.json`,
+                    frame.blob,
+                    `terraform-${tokenId}-${Math.round(frame.elapsed)}ms.png`,
                   )
                 }
               >
-                Save frame details
+                Download artwork <span>↓</span>
               </button>
-            ) : null}
+              {artwork ? (
+                <div className="provenance">
+                  Block {artwork.block} <span>Native artwork</span>
+                </div>
+              ) : null}
+              {address ? (
+                <button
+                  className="text-button"
+                  disabled={pending}
+                  onClick={() => void restoreDesign()}
+                >
+                  Restore last prepared shirt
+                </button>
+              ) : null}
+              {frame && artwork ? (
+                <button
+                  className="text-button"
+                  onClick={() =>
+                    downloadFile(
+                      new Blob(
+                        [
+                          JSON.stringify(
+                            {
+                              tokenId,
+                              block: artwork.block,
+                              capturedAt: frame.capturedAt,
+                              source: artwork.html,
+                              frame: frame.recipe,
+                            },
+                            null,
+                            2,
+                          ),
+                        ],
+                        { type: 'application/json' },
+                      ),
+                      `terraform-${tokenId}-frame.json`,
+                    )
+                  }
+                >
+                  Save frame details
+                </button>
+              ) : null}
+              {design ? (
+                <p className="small-note">
+                  Design {design.id.slice(0, 8)} · Terraform #{design.token_id}
+                </p>
+              ) : null}
+            </details>
           </div>
         </section>
       </main>
       <footer>
-        <span>ONCHAIN ART → OFFLINE OBJECT</span>
         <a href="https://mathcastles.xyz" target="_blank" rel="noreferrer">
           Terraforms by Mathcastles ↗
         </a>
       </footer>
+      {parcelPickerOpen ? (
+        <Modal title="Choose a Terraform" onClose={() => setParcelPickerOpen(false)}>
+          <div className="parcel-picker">
+            {!address ? (
+              <button
+                className="connect-card"
+                onClick={() => {
+                  setParcelPickerOpen(false);
+                  setWalletOpen(true);
+                }}
+              >
+                <span className="wallet-mark" aria-hidden="true">
+                  ⌑
+                </span>
+                <strong>Find your Terraforms</strong>
+                <span>Connect your wallet ↗</span>
+              </button>
+            ) : null}
+            {address ? (
+              <>
+                <div className="list-heading">
+                  {galleryBusy ? 'Finding parcels…' : `${parcels.length} loaded`}
+                </div>
+                {parcels.map((parcel) => (
+                  <button
+                    className={`parcel-card ${tokenId === parcel.id ? 'selected' : ''}`}
+                    key={parcel.id}
+                    onClick={() => {
+                      setTokenId(parcel.id);
+                      setParcelPickerOpen(false);
+                    }}
+                    disabled={pending}
+                  >
+                    {parcel.image ? (
+                      <img src={parcel.image} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                    ) : (
+                      <span className="parcel-placeholder">✳</span>
+                    )}
+                    <span>
+                      <strong>#{parcel.id}</strong>
+                      <small>{parcel.name}</small>
+                    </span>
+                    <span aria-hidden="true">↗</span>
+                  </button>
+                ))}
+                {!galleryBusy && !parcels.length && !galleryError ? (
+                  <p className="empty-note">
+                    No Terraforms found in this wallet. Try another account.
+                  </p>
+                ) : null}
+                {cursor ? (
+                  <button
+                    className="text-button"
+                    onClick={() => void loadMore()}
+                    disabled={galleryBusy}
+                  >
+                    Load more
+                  </button>
+                ) : null}
+              </>
+            ) : null}
+            <div className="explore">
+              <div className="list-heading">
+                Explore a parcel<span>↙</span>
+              </div>
+              <form onSubmit={openToken}>
+                <input
+                  aria-label="Token ID or OpenSea link"
+                  placeholder="Token ID or OpenSea link"
+                  value={tokenInput}
+                  onChange={(event) => setTokenInput(event.target.value)}
+                  disabled={pending}
+                />
+                <button aria-label="Open Terraform" disabled={pending}>
+                  ↗
+                </button>
+              </form>
+            </div>
+            {galleryError ? (
+              <p className="error" role="status">
+                {galleryError}
+              </p>
+            ) : null}
+          </div>
+        </Modal>
+      ) : null}
       {walletOpen ? (
         <WalletDialog
           onClose={() => setWalletOpen(false)}

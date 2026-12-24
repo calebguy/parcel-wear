@@ -29,7 +29,6 @@
   gap: 18px;
   background: #fff;
 }
-.network,
 .list-heading,
 .frames-heading,
 .provenance,
@@ -39,13 +38,6 @@ footer,
   font-size: 10px;
   letter-spacing: 0.05em;
 }
-.network {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #72776b;
-}
-.network i,
 .coming-soon i {
   width: 6px;
   height: 6px;
@@ -55,25 +47,17 @@ footer,
 }
 .studio {
   display: grid;
-  grid-template-columns: 240px minmax(350px, 1fr) minmax(400px, 1.18fr);
-  max-width: 1600px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  max-width: 1240px;
   min-height: calc(100vh - 150px);
   margin: auto;
 }
-.collection,
 .moment,
 .garment {
   padding: 26px 28px;
 }
-.collection,
 .moment {
   border-right: 1px solid #dcded6;
-}
-.collection {
-  display: flex;
-  flex-direction: column;
-  padding-left: 32px;
-  padding-right: 24px;
 }
 .connect-card {
   margin: 28px 0 10px;
@@ -119,13 +103,7 @@ footer,
   padding: 8px;
   border-radius: 0 3px 3px 0;
 }
-.collection-footnote {
-  font-size: 10px;
-  color: #929786;
-  line-height: 1.8;
-  margin-top: auto;
-  padding-top: 60px;
-}
+
 .parcel-card {
   display: flex;
   align-items: center;
@@ -461,16 +439,7 @@ footer,
   color: #78836a;
   background: none;
 }
-.order-result {
-  padding: 18px 0;
-  border-top: 1px solid #d9dfce;
-  margin-top: 20px;
-  font-size: 11px;
-  line-height: 1.8;
-}
-.order-result .primary {
-  margin-top: 15px;
-}
+
 footer {
   display: flex;
   justify-content: space-between;
@@ -538,9 +507,8 @@ dialog p {
 }
 @media (max-width: 1150px) {
   .studio {
-    grid-template-columns: 190px minmax(300px, 1fr) minmax(320px, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
-  .collection,
   .moment,
   .garment {
     padding: 22px 20px;
@@ -563,16 +531,7 @@ dialog p {
   .studio {
     grid-template-columns: 1fr 1fr;
   }
-  .collection {
-    grid-column: 1/-1;
-    display: block;
-    border-right: none;
-    border-bottom: 1px solid #dcded6;
-    padding: 18px 24px;
-  }
-  .collection-footnote {
-    display: none;
-  }
+
   .connect-card {
     min-height: auto;
     margin: 0 0 14px;
@@ -604,18 +563,13 @@ dialog p {
     vertical-align: top;
     margin-right: 12px;
   }
-  .collection > .list-heading {
-    margin: 0 0 12px;
-  }
+
   .moment,
   .garment {
     padding: 24px;
   }
   .header-actions {
     gap: 14px;
-  }
-  .network {
-    display: none;
   }
 }
 @media (max-width: 640px) {
@@ -633,9 +587,6 @@ dialog p {
   }
   .studio {
     display: block;
-  }
-  .collection {
-    padding: 16px 18px;
   }
   .explore {
     flex-wrap: wrap;
@@ -749,7 +700,7 @@ dialog p {
   border: 1px solid #dfe3d7;
   text-align: center;
 }
-.mockup-main > img {
+.mockup-zoom > img {
   display: block;
   width: 100%;
   height: 520px;
@@ -759,12 +710,7 @@ dialog p {
   padding: 15px;
   font-size: 12px;
 }
-.mockup-enlarge {
-  display: inline-block;
-  padding: 10px 14px;
-  font-size: 11px;
-  color: #555e4b;
-}
+
 .mockup-thumbnails {
   display: flex;
   gap: 8px;
@@ -794,7 +740,161 @@ dialog p {
   text-align: center;
 }
 @media (max-width: 600px) {
-  .mockup-main > img {
+  .mockup-zoom > img {
     height: 390px;
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.parcel-selector {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border: 0;
+  padding: 4px 0;
+  background: transparent;
+  font-size: 16px;
+  font-weight: 500;
+}
+.studio-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(640px, calc(100vw - 32px));
+  max-height: 85dvh;
+  margin: auto;
+  padding: 24px;
+  border: 1px solid #dcded6;
+  border-radius: 8px;
+  background: #f8f8f4;
+  color: #2c3327;
+  overflow: auto;
+}
+.studio-dialog::backdrop {
+  background: #20271b70;
+}
+.dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.dialog-heading h2 {
+  font-size: 17px;
+  font-weight: 500;
+  margin: 0;
+}
+.dialog-heading button {
+  padding: 7px 12px;
+  background: transparent;
+  font-size: 22px;
+}
+.parcel-picker .explore {
+  display: block;
+}
+.parcel-picker .parcel-card {
+  width: 100%;
+  margin: 8px 0;
+}
+.parcel-picker .connect-card {
+  width: 100%;
+  min-height: auto;
+  margin: 0 0 20px;
+}
+.parcel-picker .explore .list-heading {
+  margin-bottom: 12px;
+}
+.color-picker {
+  position: relative;
+  margin: 16px 0;
+}
+.color-picker > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  list-style: none;
+  padding: 10px 12px;
+  border: 1px solid #d5dace;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.color-picker > summary::-webkit-details-marker {
+  display: none;
+}
+.color-picker > summary > i {
+  width: 18px;
+  height: 18px;
+  border: 1px solid #0002;
+  border-radius: 50%;
+}
+.color-picker > summary > span {
+  margin-left: auto;
+}
+.color-picker .color-row {
+  padding: 12px;
+  border: 1px solid #d5dace;
+  border-top: 0;
+  margin: 0;
+}
+.placement-details,
+.studio-tools {
+  font-size: 11px;
+  color: #6b7462;
+}
+.placement-details > summary,
+.studio-tools > summary {
+  cursor: pointer;
+  padding: 10px 0;
+}
+.studio-tools {
+  margin-top: 18px;
+  border-top: 1px solid #dcded6;
+}
+.studio-tools .text-button {
+  display: block;
+}
+.shirt-action .primary {
+  width: 100%;
+}
+.mockup-zoom {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+.enlarged-mockup {
+  display: block;
+  width: 100%;
+  max-height: 68dvh;
+  object-fit: contain;
+}
+footer {
+  justify-content: center;
+}
+@media (max-width: 700px) {
+  .studio {
+    display: flex;
+    flex-direction: column;
+  }
+  .moment {
+    border-right: 0;
+    border-bottom: 1px solid #dcded6;
+  }
+  .moment,
+  .garment {
+    padding: 24px 18px;
   }
 }

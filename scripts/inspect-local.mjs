@@ -8,6 +8,7 @@ page.on('console', (msg) => {
 await page.goto('http://127.0.0.1:5174');
 const tokenId = process.argv[2] || '1674';
 if (tokenId !== '1674') {
+  await page.getByRole('button', { name: /Choose Terraform/ }).click();
   await page.getByRole('textbox', { name: 'Token ID or OpenSea link' }).fill(tokenId);
   await page.getByRole('button', { name: 'Open Terraform', exact: true }).click();
 }
@@ -16,6 +17,7 @@ await page.getByRole('button', { name: 'Capture this frame' }).waitFor({ timeout
 await page.getByRole('button', { name: 'Capture this frame' }).click({ timeout: 30000 });
 await page.getByRole('button', { name: 'Select captured frame 1' }).waitFor({ timeout: 30000 });
 await page.screenshot({ path: '/tmp/terraform-studio-desktop.png', fullPage: true });
+await page.getByText('More options', { exact: true }).click();
 const download = page.waitForEvent('download');
 await page.getByRole('button', { name: 'Download artwork' }).click();
 await (await download).saveAs('/tmp/terraform-capture.png');

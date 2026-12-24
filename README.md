@@ -52,11 +52,11 @@ After the Worker exists, enter secrets through Cloudflare's Worker Settings → 
 
 The checkout value is a hostname, without `https://` or a path. `FOURTHWALL_PROFIT_USD` defaults to 10 and is the added profit margin, not the retail price. Change it in `wrangler.jsonc` or override it locally. Final price, shipping, and tax appear at Fourthwall checkout.
 
-Choose **Front** or **Back**, then adjust artwork size and horizontal/vertical position. Placement preserves the artwork's proportions and stays within the selected region. The selected Comfort Colors tee supports `front_large` and `back_large`, both 2250 × 2700 pixels (15 × 18 inches).
+Use the Terraform selector above the artwork to switch parcels or open a token link. Choose **Front** or **Back**, then adjust artwork size. Horizontal/vertical positioning lives under **Adjust placement**, and the color palette opens from the selected-color control. Downloads, provenance, and restoring a previous shirt live under **More options**. Placement preserves the artwork's proportions and stays within the selected region. The selected Comfort Colors tee supports `front_large` and `back_large`, both 2250 × 2700 pixels (15 × 18 inches).
 
-**Generate mockups** saves the composed PNG and runs a preview Workflow using Fourthwall's customization API. It does not create a purchasable product. The main preview shows the returned image gallery, with thumbnails and full-size image links. Rendering happens on demand, not on every slider movement.
+**Preview shirt** saves the composed PNG and runs a preview Workflow using Fourthwall's customization API. It does not create a purchasable product. The main preview shows the returned image gallery, with thumbnails and full-size image links. Rendering happens on demand, not on every slider movement.
 
-After reviewing the gallery, **Use this design · prepare checkout** creates a hidden product using the same uploaded image, region, color, and size. Scale and position are baked into transparent margins in the PNG with `FULL_REGION`. Changing the frame or any shirt/placement setting invalidates the preview and checkout link. Product creation has no automatic retries.
+After reviewing the gallery, **Checkout** creates a hidden product using the same uploaded image, region, color, and size, then takes you to Fourthwall automatically. Click the large mockup to enlarge it. Scale and position are baked into transparent margins in the PNG with `FULL_REGION`. Changing the frame or any shirt/placement setting invalidates the preview and checkout link. Product creation has no automatic retries.
 
 Restoring an older prepared shirt retrieves and caches its complete product image gallery. Local frame exploration and placement editing do not call Fourthwall.
 
