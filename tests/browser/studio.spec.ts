@@ -19,11 +19,11 @@ async function openStudio(page: Page) {
   );
   await page.route('**/api/session', (route) => route.fulfill({ json: { address: null } }));
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Capture this frame' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'capture' })).toBeEnabled();
 }
 test('captures a printable frame and downloads it', async ({ page }) => {
   await openStudio(page);
-  await page.getByRole('button', { name: 'Capture this frame' }).click();
+  await page.getByRole('button', { name: 'capture' }).click();
   await expect(page.getByRole('button', { name: 'Select captured frame 1' })).toBeVisible();
   await page.getByText('More options', { exact: true }).click();
   const download = page.waitForEvent('download');
@@ -67,8 +67,8 @@ test('explains wallet availability without a provider', async ({ page }) => {
 test('limits saved frames to five', async ({ page }) => {
   await openStudio(page);
   for (let count = 0; count < 6; count++) {
-    await page.getByRole('button', { name: 'Capture this frame' }).click();
-    await expect(page.getByRole('button', { name: 'Capture this frame' })).toBeEnabled();
+    await page.getByRole('button', { name: 'capture' }).click();
+    await expect(page.getByRole('button', { name: 'capture' })).toBeEnabled();
   }
   await expect(page.getByRole('button', { name: /Select captured frame/ })).toHaveCount(5);
 });
@@ -222,8 +222,8 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
   await page.getByRole('button', { name: 'Connect wallet', exact: false }).first().click();
   await page.getByRole('button', { name: 'Browser wallet' }).click();
   await expect(page.getByTitle('Disconnect wallet')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Capture this frame' })).toBeEnabled();
-  await page.getByRole('button', { name: 'Capture this frame' }).click();
+  await expect(page.getByRole('button', { name: 'capture' })).toBeEnabled();
+  await page.getByRole('button', { name: 'capture' }).click();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.getByRole('slider', { name: 'Artwork size' }).fill('60');
   await page.getByText('Adjust placement', { exact: true }).click();
@@ -447,7 +447,7 @@ test('poster selection preserves captured background colors through preview, exp
     route.fulfill({ contentType: 'text/html', body: '<h1>Mock poster checkout</h1>' }),
   );
   await page.reload();
-  await page.getByRole('button', { name: 'Capture this frame' }).click();
+  await page.getByRole('button', { name: 'capture' }).click();
   await expect(page.getByRole('button', { name: 'Select captured frame 1' })).toBeVisible();
   const nativeFrame = page.frames().find((frame) => frame.parentFrame())!;
   await nativeFrame.locator('.r').evaluate((root) => {
