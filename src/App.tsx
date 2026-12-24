@@ -278,7 +278,7 @@ export default function App() {
     <>
       <header className="masthead">
         <a className="wordmark" href="/">
-          terraform<span>shirts</span>
+          parcel<span>wear</span>
           <span className="wordmark-symbol" aria-hidden="true">
             ✳
           </span>

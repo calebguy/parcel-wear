@@ -1,4 +1,4 @@
-# Terraform Shirts
+# Parcel Wear
 
 Use Bun. Read README.md and docs/operations.md before changing commerce or deployment. This is separate from shirt-everyday.
 

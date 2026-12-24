@@ -1,6 +1,10 @@
-# Terraform Shirts
+# Parcel Wear
 
-An independent Terraforms print studio. Connect an Ethereum wallet, browse its parcels, play the native artwork, capture a moment, and prepare that frame for a shirt.
+An independent Terraforms print studio.
+
+Local project: `~/Documents/projects/parcel-wear` · [GitHub](https://github.com/calebguy/parcel-wear).
+
+Connect an Ethereum wallet, browse its parcels, play the native artwork, capture a moment, and prepare that frame for a shirt.
 
 A separate project from `shirt-everyday`: React + TypeScript + Vite, with a Cloudflare Worker, D1, R2, and Workflows. No contract writes, token approvals, or gas payments are requested.
 

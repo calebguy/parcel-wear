@@ -2,6 +2,8 @@
 
 ## Deployment
 
+The application is named Parcel Wear. Existing Cloudflare resource identifiers and the current workers.dev address retain the original `terraform-shirts` name; they refer to the deployed resources, not the package or local folder.
+
 Deployed December 23, 2026: https://terraform-shirts.calebgcarithers.workers.dev
 
 D1 `terraform-shirts` is migrated, R2 `terraform-shirts-artwork` is provisioned, Workflow `terraform-shirts-products` is bound, and hourly session cleanup is scheduled. Account and database IDs are pinned in `wrangler.jsonc`. Ordering is disabled pending Fourthwall credentials and garment configuration.
