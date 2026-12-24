@@ -477,6 +477,8 @@
 }
 footer {
   display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
   align-items: center;
   justify-content: center;
   min-height: 60px;

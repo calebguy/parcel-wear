@@ -727,6 +727,9 @@ export default function App() {
         </section>
       </main>
       <footer>
+        <a href="https://terraforms.art/terraforms" target="_blank" rel="noreferrer">
+          explore parcels ↗
+        </a>
         <a href="https://mathcastles.xyz" target="_blank" rel="noreferrer">
           Terraforms by Mathcastles ↗
         </a>
