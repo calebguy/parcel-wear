@@ -8,8 +8,6 @@ import { HttpError, httpsUrl } from './http';
 const abi = parseAbi([
   'function tokenHTML(uint256) view returns (string)',
   'function ownerOf(uint256) view returns (address)',
-  'function balanceOf(address) view returns (uint256)',
-  'function tokenOfOwnerByIndex(address,uint256) view returns (uint256)',
 ]);
 export const tokenIdSchema = z.coerce.number().int().min(1).max(MAX_TOKEN_ID);
 export function ethereum(env: Env) {
@@ -69,9 +67,14 @@ const nftPage = z.object({
 });
 
 export async function getOwnedParcels(env: Env, input: { address: string; cursor: string | null }) {
-  if (!env.ALCHEMY_API_KEY) return getOnchainParcels(env, input);
+  const apiKey = env.ALCHEMY_API_KEY?.trim();
+  if (!apiKey)
+    throw new HttpError(
+      503,
+      'Wallet browsing is not available yet. You can still open a Terraform by token number.',
+    );
   const url = new URL(
-    `https://eth-mainnet.g.alchemy.com/nft/v3/${encodeURIComponent(env.ALCHEMY_API_KEY)}/getNFTsForOwner`,
+    `https://eth-mainnet.g.alchemy.com/nft/v3/${encodeURIComponent(apiKey)}/getNFTsForOwner`,
   );
   url.searchParams.set('owner', input.address);
   url.searchParams.set('contractAddresses[]', TERRAFORMS);
@@ -94,43 +97,4 @@ export async function getOwnedParcels(env: Env, input: { address: string; cursor
       })),
     }));
   return { parcels, cursor: page.pageKey || null };
-}
-
-export async function getOnchainParcels(
-  env: Env,
-  input: { address: string; cursor: string | null },
-) {
-  const client = ethereum(env);
-  const cursor = input.cursor?.match(/^(\d{1,12}):(\d{1,5})$/);
-  if (input.cursor && !cursor) throw new HttpError(400, 'Invalid gallery page.');
-  const blockNumber = cursor ? BigInt(cursor[1]) : await client.getBlockNumber();
-  const offset = cursor ? Number(cursor[2]) : 0;
-  const owner = getAddress(input.address);
-  const count = Number(
-    await client.readContract({
-      address: TERRAFORMS,
-      abi,
-      functionName: 'balanceOf',
-      args: [owner],
-      blockNumber,
-    }),
-  );
-  const end = Math.min(offset + 20, count);
-  if (offset > count || count > MAX_TOKEN_ID) throw new HttpError(400, 'Invalid gallery page.');
-  const parcels: Parcel[] = [];
-  for (let start = offset; start < end; start += 5) {
-    const ids = await Promise.all(
-      Array.from({ length: Math.min(5, end - start) }, (_, index) =>
-        client.readContract({
-          address: TERRAFORMS,
-          abi,
-          functionName: 'tokenOfOwnerByIndex',
-          args: [owner, BigInt(start + index)],
-          blockNumber,
-        }),
-      ),
-    );
-    parcels.push(...ids.map((id) => ({ id: Number(id), name: `Terraform #${id}`, traits: [] })));
-  }
-  return { parcels, cursor: end < count ? `${blockNumber}:${end}` : null };
 }

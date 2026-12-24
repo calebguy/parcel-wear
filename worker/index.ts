@@ -21,7 +21,11 @@ async function route(request: Request, env: Env) {
     if (!allowed) throw new HttpError(429, 'Please wait a moment before trying again.');
   }
   if (request.method === 'GET') {
-    if (path === '/api/config') return Response.json({ ordering: shopReady(env), gallery: true });
+    if (path === '/api/config')
+      return Response.json({
+        ordering: shopReady(env),
+        gallery: Boolean(env.ALCHEMY_API_KEY?.trim()),
+      });
     if (path === '/api/session')
       return Response.json({ address: await sessionAddress(request, env) });
     if (path === '/api/garment') return Response.json(await getGarment(env));

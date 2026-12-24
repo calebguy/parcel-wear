@@ -1,5 +1,5 @@
 # Copy to .dev.vars. Never commit the filled-in file.
-# Optional: indexed thumbnails/metadata; onchain wallet browsing works without this.
+# Required for wallet gallery listings, thumbnails, and metadata. No onchain listing fallback.
 ALCHEMY_API_KEY=""
 FOURTHWALL_USERNAME=""
 FOURTHWALL_PASSWORD=""

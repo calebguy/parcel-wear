@@ -9,7 +9,7 @@ D1 `terraform-shirts` is migrated, R2 `terraform-shirts-artwork` is provisioned,
 For a fresh account:
 
 1. Create D1 database `terraform-shirts` and R2 bucket `terraform-shirts-artwork` in the intended account; put the D1 database ID in `wrangler.jsonc`.
-2. Set the mainnet RPC, template ID, checkout hostname, and margin. Use Cloudflare secrets for API username/password and optional Alchemy key. Never commit credentials. Workflow and hourly session cleanup are declared in Wrangler configuration.
+2. Set the mainnet RPC, template ID, checkout hostname, and margin. Use Cloudflare secrets for API username/password and Alchemy NFT API key. Never commit credentials. Workflow and hourly session cleanup are declared in Wrangler configuration.
 3. Apply `migrations/` to the remote database, then build/deploy with Wrangler against the correct account. `bun run db:local` only migrates local state; `bun run deploy` builds before deployment.
 4. Confirm bindings, HTTPS sign-in, and RPC access. Validate one owner-generated design in the real store, then sample its checkout and physical print before public sales.
 
@@ -43,6 +43,6 @@ The local shirt drawing illustrates placement. Fourthwall's real mockup is the r
 
 The server validates ownership, PNG header/dimensions, and size limits. It does not independently render/attest every uploaded pixel. The browser creates the print, so this is not an artwork-authenticity certificate.
 
-Use a reliable RPC in production. Onchain wallet pages read at most 20 indices in batches of five at one block. The exporter supports compatible 32×32 HTML glyph grids; test later renderers and non-Terrain modes before advertising support. QR wallet pairing is not included.
+Use a reliable RPC in production for native artwork and ownership verification. Wallet pages use only Alchemy’s NFT API, with up to 100 results per page. Set `ALCHEMY_API_KEY` as a Worker secret; missing credentials or upstream errors never fall back to onchain enumeration. The exporter supports compatible 32×32 HTML glyph grids; test later renderers and non-Terrain modes before advertising support. QR wallet pairing is not included.
 
 Resolve current Mathcastles terms for the owner/fulfillment arrangement before commercial launch. The research note records the license encountered; ownership checks alone do not establish unrestricted commercial rights.

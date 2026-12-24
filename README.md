@@ -14,11 +14,11 @@ cp .dev.vars.example .dev.vars
 bun run dev
 ```
 
-Open http://127.0.0.1:5174. Startup applies pending migrations to the local database before starting Vite, including after a database binding changes. No credentials are required to explore tokens, capture/download frames, or connect a browser wallet and list its Terraforms. Ethereum reads use a public RPC by default. Set `ETH_RPC_URL` in `.dev.vars` to use your own mainnet endpoint.
+Open http://127.0.0.1:5174. Startup applies pending migrations to the local database before starting Vite, including after a database binding changes. No credentials are required to explore tokens by number, capture/download frames, or sign in with a browser wallet. Listing a wallet’s Terraforms requires `ALCHEMY_API_KEY`. Ethereum reads use a public RPC by default. Set `ETH_RPC_URL` in `.dev.vars` to use your own mainnet endpoint.
 
 Wallet connection supports injected Ethereum wallets and EIP-6963 discovery, including wallet browsers. WalletConnect QR pairing is not included. Signing in creates a 12-hour session without initiating a transaction. Ownership is checked again before saving a print and creating a product.
 
-Wallet enumeration uses `balanceOf` and `tokenOfOwnerByIndex` at a pinned block, 20 parcels per page. An optional `ALCHEMY_API_KEY` switches browsing to indexed metadata and thumbnails. The source artwork always comes from the mainnet contract's `tokenHTML`; purchases use fresh `ownerOf` reads.
+Wallet listings exclusively use Alchemy’s NFT API (`getNFTsForOwner`), filtered to the Terraforms collection, with metadata, thumbnails, and 100 parcels per page. `ALCHEMY_API_KEY` is required for this gallery; a missing key or Alchemy failure does not trigger an onchain fallback. The source artwork always comes from the mainnet contract's `tokenHTML`; purchases use fresh `ownerOf` reads.
 
 ## Connect the new Fourthwall store
 
@@ -37,13 +37,13 @@ FOURTHWALL_CHECKOUT_DOMAIN="your-shop.fourthwall.com"
 
 Local settings live in `.dev.vars`; they are **not uploaded** when deploying. For production:
 
-| Setting                                                | Where it belongs                        | Needed now?                          |
-| ------------------------------------------------------ | --------------------------------------- | ------------------------------------ |
-| `FOURTHWALL_USERNAME`, `FOURTHWALL_PASSWORD`           | Cloudflare Worker secrets               | Only for ordering                    |
-| `FOURTHWALL_TEMPLATE_ID`, `FOURTHWALL_CHECKOUT_DOMAIN` | `vars` in `wrangler.jsonc`, then deploy | Only for ordering                    |
-| `FOURTHWALL_PROFIT_USD`                                | `vars` in `wrangler.jsonc`              | Defaults to `10`                     |
-| `ALCHEMY_API_KEY`                                      | Optional Worker secret                  | No; wallet enumeration works onchain |
-| `ETH_RPC_URL`                                          | Public default already in configuration | No additional setup                  |
+| Setting                                                | Where it belongs                        | Needed now?                  |
+| ------------------------------------------------------ | --------------------------------------- | ---------------------------- |
+| `FOURTHWALL_USERNAME`, `FOURTHWALL_PASSWORD`           | Cloudflare Worker secrets               | Only for ordering            |
+| `FOURTHWALL_TEMPLATE_ID`, `FOURTHWALL_CHECKOUT_DOMAIN` | `vars` in `wrangler.jsonc`, then deploy | Only for ordering            |
+| `FOURTHWALL_PROFIT_USD`                                | `vars` in `wrangler.jsonc`              | Defaults to `10`             |
+| `ALCHEMY_API_KEY`                                      | Worker secret                           | Required for wallet listings |
+| `ETH_RPC_URL`                                          | Public default already in configuration | No additional setup          |
 
 After the Worker exists, enter secrets through Cloudflare's Worker Settings → Variables and Secrets, or use `bunx wrangler secret put FOURTHWALL_USERNAME` and `bunx wrangler secret put FOURTHWALL_PASSWORD`. These commands prompt for the value; never put credentials in command arguments or Git. Keep ordinary configuration in `wrangler.jsonc`, because deployment replaces plain variables with the configured values. A private RPC URL containing a key should be a secret, with the same-named plain variable removed first.
 

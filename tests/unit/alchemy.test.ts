@@ -1,0 +1,90 @@
+import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
+import { getOwnedParcels } from '../../worker/ethereum';
+import { TERRAFORMS } from '../../shared/types';
+
+const env = { ALCHEMY_API_KEY: 'test-key', ETH_RPC_URL: 'https://rpc.invalid' } as unknown as Env;
+const input = { address: '0x0000000000000000000000000000000000000001', cursor: null };
+const fetchSpy = spyOn(globalThis, 'fetch');
+afterEach(() => fetchSpy.mockReset());
+afterAll(() => fetchSpy.mockRestore());
+
+for (const apiKey of [undefined, '', '   ']) {
+  test(`missing Alchemy credentials (${JSON.stringify(apiKey)}) fail without network calls`, async () => {
+    const result = await getOwnedParcels({ ...env, ALCHEMY_API_KEY: apiKey } as Env, input).catch(
+      (error) => error,
+    );
+    expect({ status: result.status, calls: fetchSpy.mock.calls.length }).toEqual({
+      status: 503,
+      calls: 0,
+    });
+  });
+}
+
+test('wallet listings call only Alchemy with the collection filter and page cursor', async () => {
+  fetchSpy.mockResolvedValue(Response.json({ ownedNfts: [], pageKey: 'next-page' }));
+  await getOwnedParcels(env, { ...input, cursor: 'current-page' });
+  const url = new URL(String(fetchSpy.mock.calls[0][0]));
+  expect({
+    origin: url.origin,
+    path: url.pathname,
+    params: Object.fromEntries(url.searchParams),
+    calls: fetchSpy.mock.calls.length,
+  }).toEqual({
+    origin: 'https://eth-mainnet.g.alchemy.com',
+    path: '/nft/v3/test-key/getNFTsForOwner',
+    params: {
+      owner: input.address,
+      'contractAddresses[]': TERRAFORMS,
+      withMetadata: 'true',
+      pageSize: '100',
+      pageKey: 'current-page',
+    },
+    calls: 1,
+  });
+});
+
+test('maps metadata and ignores NFTs outside the Terraforms collection', async () => {
+  fetchSpy.mockResolvedValue(
+    Response.json({
+      ownedNfts: [
+        {
+          tokenId: '0x68a',
+          contract: { address: TERRAFORMS.toUpperCase() },
+          name: 'My Terraform',
+          image: { thumbnailUrl: 'https://example.com/art.png' },
+          raw: { metadata: { attributes: [{ trait_type: 'Level', value: 10 }] } },
+        },
+        { tokenId: '1', contract: { address: input.address } },
+      ],
+      pageKey: 'next-page',
+    }),
+  );
+  expect(await getOwnedParcels(env, input)).toEqual({
+    parcels: [
+      {
+        id: 1674,
+        name: 'My Terraform',
+        image: 'https://example.com/art.png',
+        traits: [{ name: 'Level', value: '10' }],
+      },
+    ],
+    cursor: 'next-page',
+  });
+});
+
+for (const status of [401, 429, 500]) {
+  test(`Alchemy HTTP ${status} never falls back to the RPC`, async () => {
+    fetchSpy.mockResolvedValue(new Response(null, { status }));
+    const result = await getOwnedParcels(env, input).catch((error) => error);
+    expect({ status: result.status, calls: fetchSpy.mock.calls.length }).toEqual({
+      status: 502,
+      calls: 1,
+    });
+  });
+}
+
+test('Alchemy network failure never falls back to the RPC', async () => {
+  fetchSpy.mockRejectedValue(new Error('Network unavailable'));
+  await getOwnedParcels(env, input).catch(() => undefined);
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
+});

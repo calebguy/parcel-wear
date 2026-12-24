@@ -116,3 +116,7 @@ The new repository adds live validation beyond the earlier research pass. Mainne
 The live Fourthwall catalog showed available regions named `front_large`, with a legacy `front` marked unavailable. The parser uses the available region's actual ID/dimensions and excludes embroidery-only fronts. Catalog pagination is `/product-templates/page/{page}` (1-indexed), not a limit query parameter.
 
 Deployed-contract reference: https://etherscan.io/address/0x4E1f41613c9084FdB9E34E11fAE9412427480e56#code
+
+## Wallet listing implementation update
+
+At the owner’s request, wallet listings now use Alchemy’s NFT API exclusively. The earlier onchain enumeration implementation and its ABI methods have been removed. `ALCHEMY_API_KEY` is required for the gallery. Native artwork reads and fresh ownership verification still use the contract.
