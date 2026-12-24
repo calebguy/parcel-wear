@@ -100,7 +100,9 @@ This loads real Ethereum artwork and writes inspection images to `/tmp/terraform
 
 ## Deployment
 
-Live site: **https://terraform-shirts.calebgcarithers.workers.dev**. Deployed to Cloudflare Workers with D1, R2, the product Workflow, and hourly session cleanup. Ordering requires configured Fourthwall credentials, template, and checkout hostname. `bun run deploy` builds, applies pending remote D1 migrations, and deploys both Workflows. See [operations](docs/operations.md) for resources, secrets, job recovery, and launch checks. Credentials remain server-side; never put them in `VITE_` variables. Secrets, build output, and local database state are ignored by Git.
+Social previews use `public/og-image-v1.png`, the approved 1200 × 630 wordmark image. Open Graph and Twitter card metadata are included directly in `index.html`, so crawlers do not need JavaScript. The absolute sharing URLs use `https://parcelwear.com`; update `og:url`, `og:image`, and `twitter:image` together if the canonical domain changes. Use a new image filename for future revisions to avoid stale cached previews.
+
+Live site: **https://parcelwear.com** (also available at https://terraform-shirts.calebgcarithers.workers.dev). Deployed to Cloudflare Workers with D1, R2, the product Workflow, and hourly session cleanup. Ordering requires configured Fourthwall credentials, template, and checkout hostname. `bun run deploy` builds, applies pending remote D1 migrations, and deploys both Workflows. See [operations](docs/operations.md) for resources, secrets, job recovery, and launch checks. Credentials remain server-side; never put them in `VITE_` variables. Secrets, build output, and local database state are ignored by Git.
 
 The Cloudflare Vite plugin is pinned to the Wrangler-compatible 1.x series. Its 2.x series uses another configuration system; do not upgrade it independently of build/deploy configuration.
 
