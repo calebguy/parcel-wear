@@ -33,6 +33,12 @@
   letter-spacing: 0.01em;
 }
 
+.resume-row {
+  max-width: 1184px;
+  margin: auto;
+  padding: 12px 32px 0;
+}
+
 .studio {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -185,6 +191,24 @@
   margin-top: 28px;
   margin-bottom: 12px;
 }
+.frames-heading {
+  align-items: center;
+  min-height: 32px;
+}
+.frame-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.frame-download {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 18px var(--mono);
+}
 .frame-strip {
   display: flex;
   align-items: flex-start;
@@ -261,7 +285,7 @@
 }
 .shirt-controls {
   max-width: 440px;
-  margin: auto;
+  margin: 0;
   padding-top: 28px;
 }
 .shirt-name h2 {
@@ -415,22 +439,13 @@
   cursor: default;
 }
 
-.placement-details,
-.studio-tools {
+.placement-details {
   font-size: 12px;
   color: #aaa;
 }
-.placement-details > summary,
-.studio-tools > summary {
+.placement-details > summary {
   cursor: pointer;
   padding: 12px 0;
-}
-.studio-tools {
-  margin-top: 24px;
-  border-top: 1px solid var(--line);
-}
-.studio-tools .text-button {
-  display: block;
 }
 .text-button {
   padding: 10px 0;
@@ -712,6 +727,9 @@ dialog p {
   }
 }
 @media (max-width: 1000px) {
+  .resume-row {
+    padding-inline: 24px;
+  }
   .studio {
     gap: 32px;
     padding: 28px 24px 48px;
@@ -734,6 +752,9 @@ dialog p {
   }
 }
 @media (max-width: 700px) {
+  .resume-row {
+    padding-inline: 18px;
+  }
   .masthead {
     min-height: 76px;
     padding: 16px 18px;

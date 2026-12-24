@@ -92,6 +92,7 @@ export default function App() {
     regions.find((item) => item.id === regionId) ||
     regions[0];
   const owned = address && artwork?.owner.toLowerCase() === address.toLowerCase();
+  const savedDesignId = address ? sessionStorage.getItem(designStorage(address)) : null;
   const designId = design?.id;
   const designStatus = design?.status;
   const pending =
@@ -426,6 +427,13 @@ export default function App() {
           )}
         </div>
       </header>
+      {savedDesignId && savedDesignId !== designId ? (
+        <div className="resume-row">
+          <button className="text-button" disabled={pending} onClick={() => void restoreDesign()}>
+            Resume last design
+          </button>
+        </div>
+      ) : null}
       <main className="studio">
         <section className="moment" aria-label="Choose an artwork frame">
           <div className="moment-heading">
@@ -464,7 +472,24 @@ export default function App() {
           )}
           <div className="frames-heading">
             <span>YOUR FRAMES</span>
-            <span>{frames.length} / 5</span>
+            <div className="frame-actions">
+              {frame ? (
+                <button
+                  className="frame-download"
+                  aria-label="Download artwork"
+                  title="Download selected frame"
+                  onClick={() =>
+                    downloadFile(
+                      frame.blob,
+                      `terraform-${tokenId}-${Math.round(frame.elapsed)}ms.png`,
+                    )
+                  }
+                >
+                  <span aria-hidden="true">↓</span>
+                </button>
+              ) : null}
+              <span>{frames.length} / 5</span>
+            </div>
           </div>
           <div className="frame-strip">
             {frames.map((item, index) => (
@@ -664,64 +689,6 @@ export default function App() {
                 {orderError || productErrors[productKind]}
               </p>
             ) : null}
-            <details className="studio-tools">
-              <summary>More options</summary>
-              <button
-                className="text-button"
-                disabled={!frame}
-                onClick={() =>
-                  frame &&
-                  downloadFile(
-                    frame.blob,
-                    `terraform-${tokenId}-${Math.round(frame.elapsed)}ms.png`,
-                  )
-                }
-              >
-                Download artwork <span>↓</span>
-              </button>
-              {address ? (
-                <button
-                  className="text-button"
-                  disabled={pending}
-                  onClick={() => void restoreDesign()}
-                >
-                  Restore last prepared design
-                </button>
-              ) : null}
-              {frame && artwork ? (
-                <button
-                  className="text-button"
-                  onClick={() =>
-                    downloadFile(
-                      new Blob(
-                        [
-                          JSON.stringify(
-                            {
-                              tokenId,
-                              block: artwork.block,
-                              capturedAt: frame.capturedAt,
-                              source: artwork.html,
-                              frame: frame.recipe,
-                            },
-                            null,
-                            2,
-                          ),
-                        ],
-                        { type: 'application/json' },
-                      ),
-                      `terraform-${tokenId}-frame.json`,
-                    )
-                  }
-                >
-                  Save frame details
-                </button>
-              ) : null}
-              {design ? (
-                <p className="small-note">
-                  Design {design.id.slice(0, 8)} · Terraform #{design.token_id}
-                </p>
-              ) : null}
-            </details>
           </div>
         </section>
       </main>

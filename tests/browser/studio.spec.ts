@@ -24,9 +24,9 @@ async function openStudio(page: Page) {
 }
 test('captures a printable frame and downloads it', async ({ page }) => {
   await openStudio(page);
+  await expect(page.getByRole('button', { name: 'Download artwork' })).toHaveCount(0);
   await page.getByRole('button', { name: 'capture', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Select captured frame 1' })).toBeVisible();
-  await page.getByText('More options', { exact: true }).click();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download artwork' }).click();
   expect((await download).suggestedFilename()).toMatch(/^terraform-1674-\d+ms.png$/);
@@ -295,8 +295,8 @@ test('restores only product photos for a prepared shirt on mobile', async ({ pag
     (address) => sessionStorage.setItem(`terraform-shirts:design:${address}`, 'restored-design'),
     address,
   );
-  await page.getByText('More options', { exact: true }).click();
-  await page.getByRole('button', { name: 'Restore last prepared design' }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Resume last design' }).click();
   await expect(page.getByRole('button', { name: /View mockup / })).toHaveCount(14);
   await expect(page.getByRole('button', { name: 'Back', exact: true })).toHaveAttribute(
     'aria-pressed',
@@ -323,7 +323,10 @@ test('parcel picker and optional controls stay hidden until requested', async ({
   await openStudio(page);
   await expect(page.getByRole('textbox', { name: 'Token ID' })).toHaveCount(0);
   await expect(page.getByRole('slider', { name: 'Horizontal' })).not.toBeVisible();
-  await expect(page.getByRole('button', { name: 'Download artwork' })).not.toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download artwork' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Resume last design' })).toHaveCount(0);
+  await expect(page.getByText('More options', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Save frame details' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'White', exact: true })).not.toBeVisible();
   const picker = page.getByRole('button', { name: /Choose parcel/ });
   await picker.click();
@@ -526,8 +529,7 @@ test('poster selection preserves captured background colors through preview, exp
   });
   expect(new Set(ids).size).toBe(2);
   await page.getByRole('button', { name: 'Shirt', exact: true }).click();
-  await page.getByText('More options', { exact: true }).click();
-  await page.getByRole('button', { name: 'Restore last prepared design' }).click();
+  await page.getByRole('button', { name: 'Resume last design' }).click();
   await expect(page.getByRole('button', { name: 'Poster', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
