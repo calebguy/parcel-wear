@@ -8,7 +8,8 @@ import {
   mockupGallery,
   selectedRegion,
 } from './fourthwall';
-import { ONCE, reserveRenderingSlot, uploadArtwork } from './rendering';
+import { ONCE, reserveRenderingSlot, uploadArtwork, uploadBlankPreview } from './rendering';
+import { COMFORT_COLORS_TEMPLATE_ID } from '../shared/shirt-mockups';
 import type { ProductParams } from './product-workflow';
 
 export class PreviewWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
@@ -16,7 +17,7 @@ export class PreviewWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
     const { designId: id, address } = event.payload;
     try {
       const design = await step.do('load-design', () => getDesign(this.env, { id, address }));
-      await step.do('check-selection', async () => {
+      const oppositeRegion = await step.do('check-selection', async () => {
         await assertOwnership(this.env, { address, tokenId: design.token_id });
         const garment = await getPrintProduct(
           this.env,
@@ -30,6 +31,9 @@ export class PreviewWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
           !garment.colors.find((color) => color.name === design.color)?.sizes.includes(design.size)
         )
           throw new Error('This selection is no longer available.');
+        if (garment.id !== COMFORT_COLORS_TEMPLATE_ID) return null;
+        const oppositeSide = region.side === 'back' ? 'front' : 'back';
+        return garment.regions.find((item) => item.side === oppositeSide)?.id ?? null;
       });
       const imageId = await step.do('upload-artwork', ONCE, () => uploadArtwork(this.env, design));
       await step.do('save-image-reference', async () => {
@@ -37,6 +41,9 @@ export class PreviewWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
           .bind(imageId, id)
           .run();
       });
+      const blankImageId = oppositeRegion
+        ? await step.do('upload-blank-preview', ONCE, () => uploadBlankPreview(this.env))
+        : null;
       await reserveRenderingSlot(this.env, step);
       const preview = await step.do('render-preview-once', ONCE, async () => {
         const claimed = await this.env.DB.prepare(
@@ -51,7 +58,18 @@ export class PreviewWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
             path: '/customizations',
             body: {
               productTemplateId: design.template_id,
-              regions: [{ region: design.region, imageId, placementStrategy: 'FULL_REGION' }],
+              regions: [
+                { region: design.region, imageId, placementStrategy: 'FULL_REGION' },
+                ...(oppositeRegion && blankImageId
+                  ? [
+                      {
+                        region: oppositeRegion,
+                        imageId: blankImageId,
+                        placementStrategy: 'FULL_REGION',
+                      },
+                    ]
+                  : []),
+              ],
               colors: [design.color],
               sizes: [design.size],
             },

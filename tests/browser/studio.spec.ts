@@ -1,3 +1,4 @@
+import { COMFORT_COLORS_TEMPLATE_ID } from '../../shared/shirt-mockups';
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 const artwork = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 388 560"><foreignObject width="388" height="560"><div xmlns="http://www.w3.org/1999/xhtml"><style>.r{box-sizing:border-box;width:388px;height:560px;padding:24px;display:grid;grid-template-columns:repeat(32,1fr);grid-template-rows:repeat(32,16px);background:#35453c}.r p{margin:0;display:flex;align-items:center;justify-content:center;font:14px monospace;color:#b7daea;animation:color 2s linear infinite}@keyframes color{50%{color:#fcaed4}}</style><div class="r">${'<p>+</p>'.repeat(1024)}</div><script>let i=0;setInterval(()=>{document.querySelector('.r p').textContent=String(++i%10)},100)</script></div></foreignObject></svg>`;
@@ -104,7 +105,7 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
   await page.route('**/api/garment', (route) =>
     route.fulfill({
       json: {
-        id: 'test-shirt',
+        id: COMFORT_COLORS_TEMPLATE_ID,
         name: 'Test tee',
         region: 'front_large',
         width: 1000,
@@ -141,9 +142,17 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
   let savedPlacement: unknown;
   const submittedIds: string[] = [];
   const mockups = [
-    { url: 'https://example.com/front.png' },
-    { url: 'https://example.com/back.png' },
-  ];
+    'back',
+    'back',
+    'back',
+    'back_large',
+    'back_large',
+    'sleeve_right',
+    'label_outside',
+    'label_outside',
+    'label_outside',
+    'label_outside',
+  ].map((region, index) => ({ url: `https://example.com/back-${index}.png`, region }));
   await page.route('https://example.com/*.png', (route) =>
     route.fulfill({
       contentType: 'image/svg+xml',
@@ -222,12 +231,16 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
   await page.getByRole('slider', { name: 'Vertical position' }).fill('75');
   await page.getByRole('button', { name: 'Preview shirt' }).click();
   await expect(page.getByRole('button', { name: 'View mockup 2' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /View mockup / })).toHaveCount(6);
+  await expect(
+    page.locator('.mockup-gallery img[src="https://example.com/back-0.png"]'),
+  ).toHaveCount(0);
   expect(productRequests).toBe(0);
   expect(savedPlacement).toEqual({ scale: 0.6, x: 0.25, y: 0.75 });
   await page.getByRole('button', { name: 'View mockup 2' }).click();
   await expect(page.getByRole('img', { name: 'Fourthwall mockup 2' })).toHaveAttribute(
     'src',
-    mockups[1].url,
+    mockups[2].url,
   );
   await page.getByRole('slider', { name: 'Artwork size' }).fill('70');
   await expect(page.getByRole('group', { name: 'Mockup views' })).toHaveCount(0);
@@ -244,7 +257,7 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
   expect(productRequests).toBe(1);
 });
 
-test('restores the full gallery for a prepared shirt on mobile', async ({ page }) => {
+test('restores only product photos for a prepared shirt on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openStudio(page);
   const address = '0x0000000000000000000000000000000000000001';
@@ -256,6 +269,7 @@ test('restores the full gallery for a prepared shirt on mobile', async ({ page }
     route.fulfill({
       json: {
         id: 'restored-design',
+        template_id: COMFORT_COLORS_TEMPLATE_ID,
         token_id: 1674,
         status: 'ready',
         color: 'White',
@@ -282,15 +296,19 @@ test('restores the full gallery for a prepared shirt on mobile', async ({ page }
   );
   await page.getByText('More options', { exact: true }).click();
   await page.getByRole('button', { name: 'Restore last prepared design' }).click();
-  await expect(page.getByRole('button', { name: /View mockup / })).toHaveCount(22);
+  await expect(page.getByRole('button', { name: /View mockup / })).toHaveCount(14);
   await expect(page.getByRole('button', { name: 'Back', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
   await expect(page.getByRole('slider', { name: 'Artwork size' })).toHaveValue('65');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.getByRole('button', { name: 'View mockup 22', exact: true }).click();
-  await expect(page.getByRole('img', { name: 'Fourthwall mockup 22' })).toBeVisible();
+  await page.getByRole('button', { name: 'View mockup 14', exact: true }).click();
+  await expect(page.getByRole('img', { name: 'Fourthwall mockup 14' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Fourthwall mockup 14' })).toHaveAttribute(
+    'src',
+    'https://example.com/view-19.png',
+  );
   await page.getByRole('button', { name: 'Enlarge mockup' }).click();
   await expect(page.getByRole('dialog', { name: 'Shirt preview' })).toBeVisible();
   await page.keyboard.press('Escape');

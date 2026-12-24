@@ -19,6 +19,7 @@ import { PlacementControls } from './components/PlacementControls';
 import { MockupGallery } from './components/MockupGallery';
 import { WalletDialog } from './components/WalletDialog';
 import { api, message, post } from './lib/api';
+import { productOnlyShirtMockups } from '../shared/shirt-mockups';
 import {
   capturedBackground,
   composePrint,
@@ -94,11 +95,15 @@ export default function App() {
   const designStatus = design?.status;
   const pending =
     busy || ['preview_queued', 'rendering', 'queued', 'creating'].includes(design?.status ?? '');
-  const mockups = design?.mockups?.length
+  const savedMockups = design?.mockups?.length
     ? design.mockups
     : design?.mockup_url
       ? [{ url: design.mockup_url }]
       : [];
+  const mockups = isPoster
+    ? savedMockups
+    : productOnlyShirtMockups(savedMockups, design?.template_id ?? garment?.id);
+  const unavailableMockups = savedMockups.length > 0 && mockups.length === 0;
 
   useEffect(() => {
     if (
@@ -501,6 +506,12 @@ export default function App() {
               images={mockups}
               title={isPoster ? 'Poster preview' : 'Shirt preview'}
             />
+          ) : unavailableMockups ? (
+            <div className="shirt-stage">
+              <p className="small-note" role="status">
+                Product-only previews are unavailable for this design.
+              </p>
+            </div>
           ) : (
             <div className="shirt-stage">
               {isPoster ? (
@@ -594,7 +605,7 @@ export default function App() {
               defaultPlacement={isPoster ? POSTER_PLACEMENT : DEFAULT_PLACEMENT}
             />
             <div className="shirt-action" aria-live="polite">
-              {design?.status === 'ready' && design.checkout_url ? (
+              {unavailableMockups ? null : design?.status === 'ready' && design.checkout_url ? (
                 <a className="primary" href={design.checkout_url}>
                   Checkout <span aria-hidden="true">↗</span>
                 </a>

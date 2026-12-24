@@ -3,6 +3,8 @@ import posterTemplate from '../fixtures/poster-template.json';
 import { Database } from 'bun:sqlite';
 import type { WorkflowEvent, WorkflowStep } from 'cloudflare:workers';
 import { beginPreview, beginProduct, getDesign, saveDesign } from '../../worker/designs';
+import { COMFORT_COLORS_TEMPLATE_ID } from '../../shared/shirt-mockups';
+import { uploadBlankPreview } from '../../worker/rendering';
 import type { ProductParams } from '../../worker/product-workflow';
 
 mock.module('cloudflare:workers', () => ({
@@ -48,6 +50,7 @@ let starts: string[];
 let failProduct: boolean;
 let failPreview: boolean;
 let failQueue: boolean;
+let storedObjects: Map<string, string>;
 let commerceSelection = selection;
 let commerceImages = images;
 const workflowOptions: unknown[] = [];
@@ -77,6 +80,7 @@ beforeEach(async () => {
   commerceSelection = selection;
   commerceImages = images;
   calls = [];
+  storedObjects = new Map();
   starts = [];
   failProduct = false;
   failPreview = false;
@@ -102,8 +106,14 @@ beforeEach(async () => {
       }),
     },
     ARTWORK: {
-      get: async () => ({ size: 33, body: new Uint8Array(33) }),
-      put: async () => undefined,
+      get: async (key: string) => {
+        if (!key.startsWith('system/')) return { size: 33, body: new Uint8Array(33) };
+        const value = storedObjects.get(key);
+        return value ? { json: async () => JSON.parse(value) } : null;
+      },
+      put: async (key: string, value: unknown) => {
+        if (typeof value === 'string') storedObjects.set(key, value);
+      },
       delete: async () => undefined,
     },
     PREVIEWS: {
@@ -130,14 +140,16 @@ beforeEach(async () => {
     calls.push({ path, method: options?.method ?? 'GET', body });
     if (path.endsWith('/product-templates/' + posterTemplate.productId))
       return Response.json(posterTemplate);
-    if (path.includes('/product-templates/')) return Response.json(template);
+    if (path.includes('/product-templates/'))
+      return Response.json({ ...template, productId: env.FOURTHWALL_TEMPLATE_ID });
     if (path.endsWith('/media/upload-url'))
       return Response.json({
         uploadUrl: 'https://storage.googleapis.com/upload',
         fileUrl: 'https://example.com/print.png',
       });
     if (path === '/upload') return new Response(null, { status: 200 });
-    if (path.endsWith('/media/images')) return Response.json({ id: 'image' });
+    if (path.endsWith('/media/images'))
+      return Response.json({ id: body.width === 100 ? 'blank-image' : 'image' });
     if (path.endsWith('/customizations')) {
       if (failPreview) throw new Error('ambiguous rendering timeout');
       return Response.json({ customizationId: 'customization', images: commerceImages });
@@ -397,4 +409,39 @@ test('legacy small saved posters cannot be silently enlarged by a preview reques
   await expect(
     beginPreview(request({ ...commerceSelection, size: '12" x 18"' }), env, input),
   ).rejects.toThrow('current product template');
+});
+
+for (const side of ['front_large', 'back_large']) {
+  test(`Comfort Colors ${side} preview includes a blank opposite side without adding a print`, async () => {
+    env.FOURTHWALL_TEMPLATE_ID = COMFORT_COLORS_TEMPLATE_ID;
+    sqlite
+      .query("UPDATE designs SET template_id=?,region=? WHERE id='design'")
+      .run(COMFORT_COLORS_TEMPLATE_ID, side);
+    const selected = { ...selection, region: side };
+    await beginPreview(request(selected), env, input);
+    await new PreviewWorkflow({} as ExecutionContext, env).run(event, step);
+    await beginProduct(request(selected), env, input);
+    await new ProductWorkflow({} as ExecutionContext, env).run(event, step);
+    expect({
+      previewRegions: calls.find((call) => call.path.endsWith('/customizations'))?.body.regions,
+      productRegions: calls.find((call) => call.path.endsWith('/products'))?.body.regions,
+      status: (await getDesign(env, input)).status,
+    }).toEqual({
+      previewRegions: [
+        { region: side, imageId: 'image', placementStrategy: 'FULL_REGION' },
+        {
+          region: side === 'front_large' ? 'back_large' : 'front_large',
+          imageId: 'blank-image',
+          placementStrategy: 'FULL_REGION',
+        },
+      ],
+      productRegions: [{ region: side, imageId: 'image', placementStrategy: 'FULL_REGION' }],
+      status: 'ready',
+    });
+  });
+}
+test('reuses registered blank preview media across designs', async () => {
+  await uploadBlankPreview(env);
+  await uploadBlankPreview(env);
+  expect(calls.filter((call) => call.path.endsWith('/media/images'))).toHaveLength(1);
 });
