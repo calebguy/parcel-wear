@@ -59,3 +59,10 @@ export type Design = {
   mockup_url: string | null;
   error: string | null;
 };
+
+export type DesignSummary = Pick<Design, 'id' | 'token_id' | 'status' | 'color' | 'size'> & {
+  product_kind: ProductKind;
+  created_at: number;
+  thumbnail_url: string | null;
+};
+export type DesignHistoryPage = { designs: DesignSummary[]; cursor: string | null };

@@ -39,3 +39,8 @@ test('signs in, rejects nonce replay, and invalidates the session on logout', as
   await request.post('/api/auth/logout', { headers: { origin }, data: {} });
   expect(await (await request.get('/api/session')).json()).toEqual({ address: null });
 });
+
+test('requires a session to read previous designs', async ({ request }) => {
+  const response = await request.get('/api/designs');
+  expect(response.status()).toBe(401);
+});

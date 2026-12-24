@@ -19,6 +19,9 @@ async function openEntry(page: Page) {
     route.fulfill({ json: { ordering: false, gallery: true } }),
   );
   await page.route('**/api/session', (route) => route.fulfill({ json: { address: null } }));
+  await page.route('**/api/designs', (route) =>
+    route.fulfill({ json: { designs: [], cursor: null } }),
+  );
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Choose a parcel' })).toBeVisible();
 }
@@ -238,6 +241,8 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
     }),
   );
   await page.route('**/api/designs', (route) => {
+    if (route.request().method() === 'GET')
+      return route.fulfill({ json: { designs: [], cursor: null } });
     const body = route.request().postDataBuffer()!;
     uploadedSize = { width: body.readUInt32BE(16), height: body.readUInt32BE(20) };
     designId = route.request().headers()['x-design-id'];
@@ -369,14 +374,29 @@ test('restores only product photos for a prepared shirt on mobile', async ({ pag
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"/>',
     }),
   );
-  await page.reload();
-  await page.evaluate(
-    (address) => sessionStorage.setItem(`terraform-shirts:design:${address}`, 'restored-design'),
-    address,
+  await page.route('**/api/designs', (route) =>
+    route.fulfill({
+      json: {
+        designs: [
+          {
+            id: 'restored-design',
+            token_id: 1674,
+            product_kind: 'shirt',
+            color: 'White',
+            size: 'M',
+            status: 'ready',
+            created_at: 1798110000000,
+            thumbnail_url: null,
+          },
+        ],
+        cursor: null,
+      },
+    }),
   );
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Choose a parcel' })).toBeVisible();
-  await page.getByRole('button', { name: 'Resume last design' }).click();
+  await page.locator('.previous-designs summary').click();
+  await page.locator('.design-card').click();
   await expect(page.getByRole('button', { name: /Choose parcel, current #1674/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /View mockup / })).toHaveCount(14);
   await expect(page.getByRole('button', { name: 'Back', exact: true })).toHaveAttribute(
@@ -482,6 +502,15 @@ test('poster selection preserves captured background colors through preview, exp
     }),
   );
   await page.route('**/api/designs', (route) => {
+    if (route.request().method() === 'GET')
+      return route.fulfill({
+        json: {
+          designs: currentDesign.id
+            ? [{ ...currentDesign, created_at: 1798110000000, thumbnail_url: null }]
+            : [],
+          cursor: null,
+        },
+      });
     const headers = route.request().headers();
     expect(headers['x-template-id']).toBe('test-poster');
     expect(headers['x-region-id']).toBe('default');
@@ -611,7 +640,9 @@ test('poster selection preserves captured background colors through preview, exp
   });
   expect(new Set(ids).size).toBe(2);
   await page.getByRole('button', { name: 'Shirt', exact: true }).click();
-  await page.getByRole('button', { name: 'Resume last design' }).click();
+  await page.getByRole('button', { name: /Choose parcel, current/ }).click();
+  await page.locator('.previous-designs summary').click();
+  await page.locator('.design-card').click();
   await expect(page.getByRole('button', { name: 'Poster', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -669,4 +700,122 @@ test('shows parcel coordinates and keeps technical sliders keyboard accessible',
   await expect(horizontal).toHaveValue('100');
   await page.setViewportSize({ width: 320, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+const catalogShirt = {
+  kind: 'shirt',
+  id: COMFORT_COLORS_TEMPLATE_ID,
+  name: 'Comfort Colors shirt',
+  region: 'front_large',
+  width: 2250,
+  height: 2700,
+  regions: [{ id: 'front_large', side: 'front', width: 2250, height: 2700 }],
+  colors: [
+    { name: 'Black', hex: '#000000', sizes: ['M'] },
+    { name: 'Neon Pink', hex: '#ff00aa', sizes: ['M', 'L'] },
+  ],
+};
+test('loads real catalog colors even when wallet session restoration fails', async ({ page }) => {
+  await openEntry(page);
+  await page.route('**/api/config', (route) =>
+    route.fulfill({ json: { ordering: true, gallery: true } }),
+  );
+  await page.route('**/api/session', (route) =>
+    route.fulfill({ status: 502, json: { error: 'unavailable' } }),
+  );
+  await page.route('**/api/garment', (route) => route.fulfill({ json: catalogShirt }));
+  await page.reload();
+  await expect(page.getByRole('heading', { name: catalogShirt.name })).toBeVisible();
+  await page.locator('.color-picker summary').click();
+  await expect(page.getByRole('button', { name: 'Neon Pink', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ink', exact: true })).toHaveCount(0);
+});
+test('catalog failure offers a retry instead of substitute colors', async ({ page }) => {
+  await openEntry(page);
+  await page.route('**/api/config', (route) =>
+    route.fulfill({ json: { ordering: true, gallery: true } }),
+  );
+  await page.route('**/api/garment', (route) =>
+    route.fulfill({ status: 502, json: { error: 'unavailable' } }),
+  );
+  await page.reload();
+  await expect(page.getByText('Could not load product options.')).toBeVisible();
+  await expect(page.locator('.color-picker')).toHaveCount(0);
+  await page.route('**/api/garment', (route) => route.fulfill({ json: catalogShirt }));
+  await page.getByRole('button', { name: 'Retry product options' }).click();
+  await expect(page.getByRole('heading', { name: catalogShirt.name })).toBeVisible();
+});
+test('reopens a previous design from the parcel picker without creating another product', async ({
+  page,
+}) => {
+  await openEntry(page);
+  const id = '11111111-1111-4111-8111-111111111111';
+  const address = '0x0000000000000000000000000000000000000001';
+  await page.route('**/api/session', (route) => route.fulfill({ json: { address } }));
+  await page.route('**/api/parcels*', (route) =>
+    route.fulfill({ json: { parcels: [], cursor: null } }),
+  );
+  await page.route('**/api/config', (route) =>
+    route.fulfill({ json: { ordering: true, gallery: true } }),
+  );
+  await page.route('**/api/garment', (route) => route.fulfill({ json: catalogShirt }));
+  await page.route('**/api/designs', (route) =>
+    route.fulfill({
+      json: {
+        designs: [
+          {
+            id,
+            token_id: 4795,
+            product_kind: 'shirt',
+            color: 'Black',
+            size: 'M',
+            status: 'preview_ready',
+            created_at: 1798110000000,
+            thumbnail_url: null,
+          },
+        ],
+        cursor: null,
+      },
+    }),
+  );
+  await page.route(`**/api/designs/${id}`, (route) =>
+    route.fulfill({
+      json: {
+        id,
+        token_id: 4795,
+        product_kind: 'shirt',
+        template_id: COMFORT_COLORS_TEMPLATE_ID,
+        color: 'Black',
+        size: 'M',
+        region: 'front_large',
+        status: 'preview_ready',
+        placement: { scale: 0.7, x: 0.5, y: 0.2 },
+        mockups: Array.from({ length: 22 }, (_, index) => ({
+          url: `https://example.com/history-${index}.png`,
+        })),
+        checkout_url: null,
+        mockup_url: null,
+        error: null,
+      },
+    }),
+  );
+  await page.route('https://example.com/history-*.png', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"/>',
+    }),
+  );
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST') writes.push(request.url());
+  });
+  await page.reload();
+  await enterParcel(page, 1674);
+  await page.getByRole('button', { name: /Choose parcel, current/ }).click();
+  await page.locator('.previous-designs summary').click();
+  await page.locator('.design-card').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Choose parcel, current #4795/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeEnabled();
+  expect(writes).toEqual([]);
 });

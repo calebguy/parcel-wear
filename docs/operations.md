@@ -35,7 +35,7 @@ The product name includes the first eight characters of the design UUID. To inve
 
 A design can stay `preview_queued` or `queued` if starting its Workflow returned an ambiguous failure. Check whether its same-ID Workflow exists; start it with the original ID/parameters only if absent. Do not turn a lost response into a new design.
 
-The UI restores the latest prepared design recorded in this browser's session storage. General order history and automatic reconciliation are not implemented. D1/Workflow inspection is the operator recovery path.
+The parcel picker lists previous designs for the signed-in wallet, newest first, with 20 designs per page. It reads existing D1 records across browser sessions and reopens the saved preview or checkout; browsing history does not create products. Captured frames that have never been submitted for preview remain browser-only and are not in this history. Purchase history and automatic reconciliation are not implemented. D1/Workflow inspection is the operator recovery path.
 
 ## Launch boundaries
 
@@ -68,3 +68,7 @@ This is a template-specific photo mapping, not image recognition. Unknown templa
 New Comfort Colors customizations include a transparent PNG on the opposite region to make Fourthwall render the blank side. The 100 × 100 transparent PNG is registered once and its media ID is cached in R2 at `system/blank-preview-image-v1.json`. Delete that cache object if switching Fourthwall stores or if the registered media is removed. Only customization previews receive this extra region; product creation still sends exactly the selected artwork region, so this does not add a second print charge or change the ordered design. Posters retain their single-region rendering. Existing prepared previews are immutable; generate a new preview to include the opposite side.
 
 A live two-sided preview (`cud_5zapDa_AQTiPhHgF4bt8fw`) was checked on December 24, 2026: 22 images returned, including correctly blank back views; the curated gallery retains 14 product-only images. The check created media and a customization, with no product or order.
+
+## Database migrations during deployment
+
+Deployments must apply remote D1 migrations before publishing Worker code. `bun run deploy` performs both steps; a plain `wrangler deploy` does not apply migrations. Cloudflare Git builds should use `bun run deploy` as their deploy command. Missing `0002_previews.sql` columns cause design uploads to fail with HTTP 502 even when catalog and artwork reads succeed. Check with `bunx wrangler d1 migrations list terraform-shirts --remote` and apply pending migrations with `bunx wrangler d1 migrations apply terraform-shirts --remote`.

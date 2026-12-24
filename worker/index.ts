@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { listDesigns } from './design-history';
 import { challenge, verify, logout, sessionAddress, requireSession } from './auth';
 import { getArtwork, getOwnedParcels, tokenIdSchema } from './ethereum';
 import { HttpError, requireSameOrigin, takeRateSlot } from './http';
@@ -39,6 +40,12 @@ async function route(request: Request, env: Env) {
           env,
           product === 'poster' ? env.FOURTHWALL_POSTER_TEMPLATE_ID : env.FOURTHWALL_TEMPLATE_ID,
         ),
+      );
+    }
+    if (path === '/api/designs') {
+      const address = await requireSession(request, env);
+      return Response.json(
+        await listDesigns(env, { address, cursor: url.searchParams.get('cursor') }),
       );
     }
     if (path === '/api/parcels') {

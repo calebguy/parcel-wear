@@ -33,18 +33,12 @@
   letter-spacing: 0.01em;
 }
 
-.resume-row {
-  max-width: 1184px;
-  margin: auto;
-  padding: 12px 32px 0;
-}
-
 .parcel-entry {
-  display: flex;
-  align-items: center;
-  min-height: 560px;
   max-width: 440px;
   margin: auto;
+}
+.entry-panel .list-heading:first-child {
+  margin-top: 0;
 }
 .entry-panel {
   width: 100%;
@@ -774,12 +768,6 @@ dialog p {
   }
 }
 @media (max-width: 1000px) {
-  .parcel-entry {
-    min-height: 440px;
-  }
-  .resume-row {
-    padding-inline: 24px;
-  }
   .studio {
     gap: 32px;
     padding: 28px 24px 48px;
@@ -802,13 +790,6 @@ dialog p {
   }
 }
 @media (max-width: 700px) {
-  .parcel-entry {
-    min-height: 0;
-    padding: 20px 0;
-  }
-  .resume-row {
-    padding-inline: 18px;
-  }
   .masthead {
     min-height: 76px;
     padding: 16px 18px;
@@ -885,4 +866,55 @@ dialog p {
     font-size: 9px;
     padding: 10px;
   }
+}
+
+.previous-designs {
+  margin-top: 28px;
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+.previous-designs summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+}
+.previous-designs[open] > summary {
+  margin-bottom: 12px;
+}
+.design-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  padding: 16px 12px;
+}
+.design-card > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+}
+.design-card img,
+.design-placeholder {
+  width: 56px;
+  height: 72px;
+  flex-shrink: 0;
+  object-fit: contain;
+  background: var(--surface);
+}
+.design-placeholder {
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+}
+.design-card strong {
+  font-size: 12px;
+  font-weight: 400;
+}
+.design-card small {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 10px;
 }
