@@ -34,27 +34,12 @@ export function ShirtPreview({
         frame ? 'Shirt placement preview using your captured frame' : 'Blank shirt preview'
       }
     >
-      <defs>
-        <linearGradient id="fabric" x1="0" x2="1">
-          <stop stopColor="#000" stopOpacity=".1" />
-          <stop offset=".25" stopColor="#fff" stopOpacity=".06" />
-          <stop offset=".65" stopColor="#fff" stopOpacity="0" />
-          <stop offset="1" stopColor="#000" stopOpacity=".17" />
-        </linearGradient>
-        <filter id="shadow">
-          <feDropShadow dx="0" dy="20" stdDeviation="18" floodOpacity=".12" />
-        </filter>
-      </defs>
-      <g filter="url(#shadow)">
+      <g>
         <path
           d="M222 105 Q300 139 378 105 L455 143 554 242 480 321 428 278 436 603 Q300 626 164 603 L172 278 120 321 46 242 145 143Z"
           fill={color}
           stroke="#000"
           strokeOpacity=".12"
-        />
-        <path
-          d="M222 105 Q300 139 378 105 L455 143 554 242 480 321 428 278 436 603 Q300 626 164 603 L172 278 120 321 46 242 145 143Z"
-          fill="url(#fabric)"
         />
         {side === 'front' ? (
           <path d="M226 109 Q300 190 374 109 Q300 141 226 109Z" fill="#000" opacity=".18" />
