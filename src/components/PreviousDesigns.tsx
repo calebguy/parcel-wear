@@ -4,13 +4,15 @@ import { api, message } from '../lib/api';
 
 const DESIGN_STATUS_LABELS = {
   saved: 'saved',
-  preview_queued: 'preparing preview',
+  preview_queued: 'preview queued',
   rendering: 'preparing preview',
   preview_ready: 'preview ready',
-  queued: 'preparing checkout',
+  queued: 'checkout queued',
   creating: 'preparing checkout',
   ready: 'ready to order',
   review: 'needs attention',
+  preview_busy: 'preview busy · retry available',
+  checkout_busy: 'checkout busy · retry available',
 };
 
 type Props = { disabled: boolean; onSelect: (id: string) => void };

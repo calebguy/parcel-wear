@@ -1,7 +1,9 @@
 import { z } from 'zod';
+import { FourthwallRateLimit } from './fourthwall-errors';
 import type { PrintProduct, Mockup, PrintRegion } from '../shared/types';
 import { HttpError, httpsUrl } from './http';
 import { POSTER_TEMPLATE_ID, posterRegion } from '../shared/posters';
+import { priceEstimates, storeProfit } from './pricing';
 
 const API = 'https://api.fourthwall.com/open-api/v1.0';
 const externalId = z.string().min(1).max(180);
@@ -85,11 +87,9 @@ export async function fourthwall(env: Env, request: { path: string; body?: unkno
     body: request.body === undefined ? undefined : JSON.stringify(request.body),
     signal: AbortSignal.timeout(90_000),
   });
+  if (response.status === 429) throw new FourthwallRateLimit(response.headers.get('retry-after'));
   if (!response.ok)
-    throw new HttpError(
-      response.status === 429 ? 429 : 502,
-      `Fourthwall could not complete this step (${response.status}).`,
-    );
+    throw new HttpError(502, `Fourthwall could not complete this step (${response.status}).`);
   return response.json();
 }
 export function parseGarment(value: unknown): PrintProduct {
@@ -214,13 +214,14 @@ export async function getPrintProduct(env: Env, templateId: string = env.FOURTHW
     signal: AbortSignal.timeout(20_000),
   });
   if (!response.ok) throw new HttpError(502, 'Product options are temporarily unavailable.');
+  const template: unknown = await response.json();
   const product =
     templateId === env.FOURTHWALL_POSTER_TEMPLATE_ID
-      ? parsePoster(await response.json())
-      : parseGarment(await response.json());
+      ? parsePoster(template)
+      : parseGarment(template);
   if (product.id !== templateId)
     throw new HttpError(502, 'Fourthwall returned a different product.');
-  return product;
+  return { ...product, prices: priceEstimates({ template, product, margin: storeProfit(env) }) };
 }
 export function designProductBody(input: {
   garment: PrintProduct;

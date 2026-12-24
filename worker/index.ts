@@ -98,6 +98,8 @@ async function route(request: Request, env: Env) {
   throw new HttpError(404, 'This page could not be found.');
 }
 
+const SCHEDULER_HISTORY_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
 export default {
   async fetch(request, env) {
     try {
@@ -130,6 +132,9 @@ export default {
       env.DB.prepare('DELETE FROM sessions WHERE expires<?').bind(Date.now()),
       env.DB.prepare('DELETE FROM nonces WHERE expires<?').bind(Date.now()),
       env.DB.prepare('DELETE FROM rate_limits WHERE expires<?').bind(Date.now()),
+      env.DB.prepare(
+        "DELETE FROM fourthwall_queue WHERE state IN ('done','expired') AND deadline<?",
+      ).bind(Date.now() - SCHEDULER_HISTORY_RETENTION_MS),
     ]);
   },
 } satisfies ExportedHandler<Env>;

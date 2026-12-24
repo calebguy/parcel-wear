@@ -4,7 +4,7 @@ Use Bun. Read README.md and docs/operations.md before changing commerce or deplo
 
 Keep native artwork isolated. Never add contract writes, token approvals, production signing keys, or browser-visible Fourthwall credentials. Wallet signing is SIWE authentication only.
 
-Preserve design UUID reuse, ownership checks, the D1 claim, and no automatic retry for the Fourthwall product POST. Reconcile ambiguous jobs before replaying creation.
+Preserve design UUID reuse, ownership checks, the D1 claim, and no automatic retry for ambiguous Fourthwall product POST failures. Only an explicit HTTP 429 rejection may be retried automatically, through the shared scheduler. Reconcile ambiguous jobs before replaying creation.
 
 Use the template's available region ID, dimensions, colors, and sizes. Show the real production mockup before checkout. Never substitute a marketplace thumbnail for the captured native animation.
 

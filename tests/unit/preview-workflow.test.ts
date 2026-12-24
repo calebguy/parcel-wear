@@ -5,6 +5,8 @@ import type { WorkflowEvent, WorkflowStep } from 'cloudflare:workers';
 import { beginPreview, beginProduct, getDesign, saveDesign } from '../../worker/designs';
 import { COMFORT_COLORS_TEMPLATE_ID } from '../../shared/shirt-mockups';
 import { uploadBlankPreview } from '../../worker/rendering';
+import { FourthwallScheduler } from '../../worker/fourthwall-scheduler';
+import { migrateTestDatabase, testDatabase } from '../helpers/database';
 import type { ProductParams } from '../../worker/product-workflow';
 
 mock.module('cloudflare:workers', () => ({
@@ -43,6 +45,8 @@ const template = {
   })),
 };
 let sqlite: Database;
+let now: number;
+let clock: ReturnType<typeof spyOn<typeof Date, 'now'>>;
 let env: Env;
 let fetchSpy: ReturnType<typeof spyOn<typeof globalThis, 'fetch'>>;
 let calls: { path: string; method: string; body: Record<string, unknown> }[];
@@ -50,6 +54,10 @@ let starts: string[];
 let failProduct: boolean;
 let failPreview: boolean;
 let failQueue: boolean;
+let limitedPath: string | null;
+let remainingRateLimits: number;
+let retryAfter: string;
+let productDurationMs: number;
 let storedObjects: Map<string, string>;
 let commerceSelection = selection;
 let commerceImages = images;
@@ -59,7 +67,9 @@ const step = {
     if (args.length === 2) workflowOptions.push(args[0]);
     return (args.at(-1) as () => Promise<unknown>)();
   },
-  sleep: async () => undefined,
+  sleepUntil: async (_name: string, timestamp: number) => {
+    now = Math.max(now, timestamp);
+  },
 } as unknown as WorkflowStep;
 const event = { payload: { designId: 'design', address: owner } } as WorkflowEvent<ProductParams>;
 const request = (body = selection) =>
@@ -68,10 +78,9 @@ const input = { id: 'design', address: owner };
 
 beforeEach(async () => {
   sqlite = new Database(':memory:');
-  sqlite.exec(await Bun.file(new URL('../../migrations/0001_initial.sql', import.meta.url)).text());
-  sqlite.exec(
-    await Bun.file(new URL('../../migrations/0002_previews.sql', import.meta.url)).text(),
-  );
+  await migrateTestDatabase(sqlite);
+  now = Date.now();
+  clock = spyOn(Date, 'now').mockImplementation(() => now);
   sqlite
     .query(
       "INSERT INTO designs(id,address,token_id,artwork_key,width,height,captured_at,created_at,template_id,region) VALUES('design',?,1674,'artwork',2250,2700,'2026-01-01',1,'template','back_large')",
@@ -85,6 +94,10 @@ beforeEach(async () => {
   failProduct = false;
   failPreview = false;
   failQueue = false;
+  limitedPath = null;
+  remainingRateLimits = 0;
+  retryAfter = '45';
+  productDurationMs = 0;
   workflowOptions.length = 0;
   env = {
     FOURTHWALL_USERNAME: 'test',
@@ -92,20 +105,11 @@ beforeEach(async () => {
     FOURTHWALL_TEMPLATE_ID: 'template',
     FOURTHWALL_POSTER_TEMPLATE_ID: posterTemplate.productId,
     FOURTHWALL_CHECKOUT_DOMAIN: 'example.fourthwall.com',
-    FOURTHWALL_PROFIT_USD: '10',
+    FOURTHWALL_PROFIT_USD: '3.50',
     ALCHEMY_API_KEY: 'test',
-    DB: {
-      prepare: (sql: string) => ({
-        bind: (...args: (string | number | null)[]) => ({
-          first: async () => sqlite.query(sql).get(...args) ?? null,
-          run: async () => {
-            sqlite.query(sql).run(...args);
-            return { success: true };
-          },
-        }),
-      }),
-    },
+    DB: testDatabase(sqlite),
     ARTWORK: {
+      head: async () => ({ size: 33 }),
       get: async (key: string) => {
         if (!key.startsWith('system/')) return { size: 33, body: new Uint8Array(33) };
         const value = storedObjects.get(key);
@@ -138,6 +142,9 @@ beforeEach(async () => {
         result: `0x${owner.slice(2).padStart(64, '0')}`,
       });
     calls.push({ path, method: options?.method ?? 'GET', body });
+    if (limitedPath && path.endsWith(limitedPath) && remainingRateLimits-- > 0) {
+      return new Response(null, { status: 429, headers: { 'Retry-After': retryAfter } });
+    }
     if (path.endsWith('/product-templates/' + posterTemplate.productId))
       return Response.json(posterTemplate);
     if (path.includes('/product-templates/'))
@@ -155,6 +162,7 @@ beforeEach(async () => {
       return Response.json({ customizationId: 'customization', images: commerceImages });
     }
     if (path.endsWith('/products')) {
+      now += productDurationMs;
       if (failProduct) throw new Error('ambiguous product timeout');
       return Response.json({ productId: 'product', images: commerceImages });
     }
@@ -177,6 +185,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   fetchSpy.mockRestore();
+  clock.mockRestore();
   sqlite.close();
 });
 async function renderPreview() {
@@ -214,11 +223,13 @@ test('reviewed checkout reuses the uploaded artwork and retains every image', as
     images: design.mockups.length,
     uploads: calls.filter((c) => c.path.endsWith('/media/upload-url')).length,
     regions: calls.find((c) => c.path.endsWith('/products'))?.body.regions,
+    profit: calls.find((c) => c.path.endsWith('/products'))?.body.profitMargin,
   }).toEqual({
     status: 'ready',
     images: 2,
     uploads: 1,
     regions: [{ region: 'back_large', imageId: 'image', placementStrategy: 'FULL_REGION' }],
+    profit: 3.5,
   });
 });
 test('checkout cannot skip preview review', async () => {
@@ -253,8 +264,10 @@ test('render timeout goes to review without checkout or automatic retry', async 
     status: design.status,
     checkout: design.checkout_url,
     calls: calls.filter((c) => c.path.endsWith('/customizations')).length,
-    retries: workflowOptions.map((o) => (o as { retries: { limit: number } }).retries.limit),
-  }).toEqual({ status: 'review', checkout: null, calls: 1, retries: [0, 0] });
+    retriesDisabled: workflowOptions.every(
+      (o) => (o as { retries: { limit: number } }).retries.limit === 0,
+    ),
+  }).toEqual({ status: 'review', checkout: null, calls: 1, retriesDisabled: true });
 });
 test('ambiguous product creation cannot be retried by another checkout request', async () => {
   await renderPreview();
@@ -441,7 +454,133 @@ for (const side of ['front_large', 'back_large']) {
   });
 }
 test('reuses registered blank preview media across designs', async () => {
-  await uploadBlankPreview(env);
-  await uploadBlankPreview(env);
+  sqlite.query("UPDATE designs SET workflow_id='blank-test',status='preview_queued'").run();
+  const scheduler = new FourthwallScheduler(env, step, {
+    designId: 'design',
+    runId: 'blank-test',
+    phase: 'preview',
+    deadline: now + 300_000,
+  });
+  await uploadBlankPreview(env, scheduler);
+  await uploadBlankPreview(env, scheduler);
   expect(calls.filter((call) => call.path.endsWith('/media/images'))).toHaveLength(1);
+});
+
+for (const path of ['/media/upload-url', '/media/images', '/customizations']) {
+  test(`preview recovers automatically from an explicit 429 at ${path}`, async () => {
+    limitedPath = path;
+    remainingRateLimits = 1;
+    const start = now;
+    await renderPreview();
+    expect({
+      status: (await getDesign(env, input)).status,
+      attempts: calls.filter((call) => call.path.endsWith(path)).length,
+      waited: now - start >= 45_000,
+      starts,
+    }).toEqual({ status: 'preview_ready', attempts: 2, waited: true, starts: ['preview'] });
+  });
+}
+test('an explicit product 429 retries the same design and completes checkout', async () => {
+  await renderPreview();
+  limitedPath = '/products';
+  remainingRateLimits = 1;
+  await beginProduct(request(), env, input);
+  await new ProductWorkflow({} as ExecutionContext, env).run(event, step);
+  expect({
+    status: (await getDesign(env, input)).status,
+    products: calls.filter((call) => call.path.endsWith('/products')).length,
+    starts,
+  }).toEqual({ status: 'ready', products: 2, starts: ['preview', 'product'] });
+});
+test('a queue timeout can retry the same saved preview without another upload', async () => {
+  sqlite.query("UPDATE fourthwall_limits SET next_at=? WHERE bucket='render'").run(now + 600_000);
+  await renderPreview();
+  const expired = await getDesign(env, input);
+  sqlite.query("UPDATE fourthwall_limits SET next_at=0 WHERE bucket='render'").run();
+  await Promise.all([beginPreview(request(), env, input), beginPreview(request(), env, input)]);
+  const retry = await getDesign(env, input);
+  await new PreviewWorkflow({} as ExecutionContext, env).run(event, step);
+  expect({
+    expired: expired.status,
+    saved: retry.id === expired.id,
+    newRun: retry.workflow_id !== expired.workflow_id,
+    status: (await getDesign(env, input)).status,
+    uploads: calls.filter((call) => call.path.endsWith('/media/upload-url')).length,
+    starts,
+  }).toEqual({
+    expired: 'preview_busy',
+    saved: true,
+    newRun: true,
+    status: 'preview_ready',
+    uploads: 1,
+    starts: ['preview', 'preview'],
+  });
+});
+test('repeated product 429s allow an explicit retry without changing the design', async () => {
+  await renderPreview();
+  limitedPath = '/products';
+  remainingRateLimits = 100;
+  retryAfter = '600';
+  await beginProduct(request(), env, input);
+  await new ProductWorkflow({} as ExecutionContext, env).run(event, step);
+  const expired = await getDesign(env, input);
+  remainingRateLimits = 0;
+  now += 600_000;
+  await Promise.all([beginProduct(request(), env, input), beginProduct(request(), env, input)]);
+  await new ProductWorkflow({} as ExecutionContext, env).run(event, step);
+  expect({
+    expired: expired.status,
+    productBeforeRetry: expired.product_id,
+    status: (await getDesign(env, input)).status,
+    products: calls.filter((call) => call.path.endsWith('/products')).length,
+    starts,
+  }).toEqual({
+    expired: 'checkout_busy',
+    productBeforeRetry: null,
+    status: 'ready',
+    products: 2,
+    starts: ['preview', 'product', 'product'],
+  });
+});
+test('an accepted product is never made retryable when fetching its details stays rate limited', async () => {
+  await renderPreview();
+  limitedPath = '/products/product';
+  remainingRateLimits = 100;
+  retryAfter = '600';
+  await beginProduct(request(), env, input);
+  await new ProductWorkflow({} as ExecutionContext, env).run(event, step);
+  await beginProduct(request(), env, input);
+  const design = await getDesign(env, input);
+  expect({
+    status: design.status,
+    product: design.product_id,
+    products: calls.filter((call) => call.path.endsWith('/products')).length,
+    starts,
+  }).toEqual({ status: 'review', product: 'product', products: 1, starts: ['preview', 'product'] });
+});
+test('a workflow that never starts becomes retryable after its queue deadline', async () => {
+  failQueue = true;
+  await expect(beginPreview(request(), env, input)).rejects.toThrow('status check');
+  now += 300_000;
+  expect((await getDesign(env, input)).status).toBe('preview_busy');
+});
+test('queue expiry never makes an in-flight request retryable', async () => {
+  await beginPreview(request(), env, input);
+  const design = await getDesign(env, input);
+  sqlite
+    .query(
+      "INSERT INTO fourthwall_queue(id,design_id,run_id,bucket,priority,queued_at,deadline,state) VALUES('inflight','design',?,'upload',0,?,?,'running')",
+    )
+    .run(design.workflow_id, now, now + 300_000);
+  now += 300_000;
+  expect((await getDesign(env, input)).status).toBe('preview_queued');
+});
+
+test('a product accepted near the queue deadline can still finish checkout', async () => {
+  await renderPreview();
+  sqlite.query("UPDATE fourthwall_limits SET next_at=? WHERE bucket='render'").run(now + 270_000);
+  productDurationMs = 60_000;
+  await beginProduct(request(), env, input);
+  await new ProductWorkflow({} as ExecutionContext, env).run(event, step);
+  expect((await getDesign(env, input)).status).toBe('ready');
 });

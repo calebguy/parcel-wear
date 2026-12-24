@@ -11,13 +11,14 @@ import type {
   TokenArtwork,
 } from '../shared/types';
 import { MAX_TOKEN_ID } from '../shared/types';
-import { posterRegion } from '../shared/posters';
+import { POSTER_TEMPLATE_ID, posterRegion } from '../shared/posters';
 import { Modal } from './components/Modal';
 import { PreviousDesigns } from './components/PreviousDesigns';
 import { ArtworkPlayer } from './components/ArtworkPlayer';
 import { PosterPreview } from './components/PosterPreview';
 import { ShirtPreview } from './components/ShirtPreview';
 import { PlacementControls } from './components/PlacementControls';
+import { PriceOverview } from './components/PriceOverview';
 import { MockupGallery } from './components/MockupGallery';
 import { WalletDialog } from './components/WalletDialog';
 import { api, message, post } from './lib/api';
@@ -351,8 +352,25 @@ export default function App() {
       setBusy(false);
     }
   }
+  async function retryPreview() {
+    if (!design || design.status !== 'preview_busy') return;
+    setBusy(true);
+    setOrderError('');
+    try {
+      setDesign(
+        await post<Design>(`/api/designs/${design.id}/preview`, {
+          color: design.color,
+          size: design.size,
+        }),
+      );
+    } catch (error) {
+      setOrderError(message(error));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function prepareCheckout() {
-    if (!design || design.status !== 'preview_ready') return;
+    if (!design || !['preview_ready', 'checkout_busy'].includes(design.status)) return;
     setBusy(true);
     setCheckoutIntent(design.id);
     setOrderError('');
@@ -719,6 +737,11 @@ export default function App() {
                       feel, with a relaxed fit.
                     </p>
                   ) : null}
+                  {garment?.id === POSTER_TEMPLATE_ID ? (
+                    <p className="product-materials">
+                      189 g/m² matte paper · 0.26 mm thick. Printed with water-based inks.
+                    </p>
+                  ) : null}
                 </div>
                 {!isPoster && (
                   <details className="color-picker">
@@ -819,6 +842,14 @@ export default function App() {
               </p>
             )}
             <div className="shirt-action" aria-live="polite">
+              {garment && config?.ordering ? (
+                <PriceOverview
+                  estimate={garment.prices?.find(
+                    (price) => price.color === chosenColor?.name && price.size === chosenSize,
+                  )}
+                  status={design?.status}
+                />
+              ) : null}
               {unavailableMockups ? null : design?.status === 'ready' && design.checkout_url ? (
                 <a className="primary" href={design.checkout_url}>
                   Checkout <span aria-hidden="true">↗</span>
@@ -831,27 +862,47 @@ export default function App() {
                     !config?.ordering ||
                     !garment ||
                     design?.status === 'review' ||
-                    (design?.status !== 'preview_ready' &&
+                    (!['preview_ready', 'preview_busy', 'checkout_busy'].includes(
+                      design?.status ?? '',
+                    ) &&
                       (!frame || (Boolean(address) && (!owned || !garment))))
                   }
                   onClick={() =>
-                    void (design?.status === 'preview_ready'
-                      ? prepareCheckout()
-                      : generatePreview())
+                    void (design?.status === 'preview_busy'
+                      ? retryPreview()
+                      : ['preview_ready', 'checkout_busy'].includes(design?.status ?? '')
+                        ? prepareCheckout()
+                        : generatePreview())
                   }
                 >
                   {pending
-                    ? design?.status === 'queued' ||
-                      design?.status === 'creating' ||
-                      checkoutIntent === design?.id
-                      ? 'Preparing checkout…'
-                      : 'Generating preview…'
-                    : design?.status === 'preview_ready'
-                      ? 'Checkout'
-                      : 'preview'}{' '}
+                    ? design?.status === 'queued'
+                      ? 'checkout queued…'
+                      : design?.status === 'preview_queued'
+                        ? 'preview queued…'
+                        : design?.status === 'creating' || checkoutIntent === design?.id
+                          ? 'preparing checkout…'
+                          : 'generating preview…'
+                    : design?.status === 'preview_busy'
+                      ? 'retry preview'
+                      : design?.status === 'checkout_busy'
+                        ? 'retry checkout'
+                        : design?.status === 'preview_ready'
+                          ? 'Checkout'
+                          : 'preview'}{' '}
                   <span aria-hidden="true">↗</span>
                 </button>
               )}
+              {design?.status === 'preview_queued' ||
+              design?.status === 'queued' ||
+              (pending && design?.queue_reason === 'rate_limit') ? (
+                <p className="small-note" role="status">
+                  {design.queue_reason === 'rate_limit'
+                    ? 'The print service is busy. We’ll retry automatically.'
+                    : 'Waiting for a print slot.'}{' '}
+                  Queue waits are limited to five minutes. Your design is saved.
+                </p>
+              ) : null}
               {config?.ordering === false ? (
                 <p className="small-note">
                   Ordering opens soon. You can still download your artwork.

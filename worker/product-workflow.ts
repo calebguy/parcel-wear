@@ -2,7 +2,6 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloud
 import { assertOwnership } from './ethereum';
 import { getDesign } from './designs';
 import {
-  fourthwall,
   getPrintProduct,
   createdProductSchema,
   designProductBody,
@@ -12,15 +11,35 @@ import {
   productMockups,
   selectedRegion,
 } from './fourthwall';
-import { ONCE, uploadArtwork, reserveRenderingSlot } from './rendering';
+import { uploadArtwork } from './rendering';
+import { storeProfit } from './pricing';
+import {
+  FourthwallScheduler,
+  recordJobFailure,
+  QUEUE_WAIT_MS,
+  type CommerceJob,
+} from './fourthwall-scheduler';
 
-export type ProductParams = { designId: string; address: string };
+const CHECKOUT_COMPLETION_MS = 2 * 60_000;
+
+export type ProductParams = { designId: string; address: string; runId?: string };
 
 export class ProductWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
   async run(event: WorkflowEvent<ProductParams>, step: WorkflowStep) {
     const { designId: id, address } = event.payload;
+    const design = await step.do('load-design', () => getDesign(this.env, { id, address }));
+    const job: CommerceJob = await step.do('initialize-job', async () => {
+      const runId = event.payload.runId ?? design.workflow_id ?? id;
+      const deadline = design.queue_deadline ?? Date.now() + QUEUE_WAIT_MS;
+      await this.env.DB.prepare(
+        'UPDATE designs SET workflow_id=?,queue_deadline=? WHERE id=? AND workflow_id IS NULL',
+      )
+        .bind(runId, deadline, id)
+        .run();
+      return { designId: id, runId, deadline, phase: 'checkout' as const };
+    });
+    const scheduler = new FourthwallScheduler(this.env, step, job);
     try {
-      const design = await step.do('load-design', () => getDesign(this.env, { id, address }));
       await step.do('check-ownership', () =>
         assertOwnership(this.env, { address, tokenId: design.token_id }),
       );
@@ -40,54 +59,59 @@ export class ProductWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
           throw new Error('The print dimensions changed.');
         return { ...current, region: region.id, width: region.width, height: region.height };
       });
-      const imageId = await step.do('upload-artwork', ONCE, async () => {
-        return uploadArtwork(this.env, design);
-      });
-      await reserveRenderingSlot(this.env, step);
-      const product = await step.do('create-product-once', ONCE, async () => {
-        const claimed = await this.env.DB.prepare(
-          "UPDATE designs SET status='creating' WHERE id=? AND status='queued' RETURNING id",
-        )
-          .bind(id)
-          .first();
-        if (!claimed)
-          throw new Error(
-            'Product creation was already attempted. Review the store before retrying.',
-          );
-        await assertOwnership(this.env, { address, tokenId: design.token_id });
-        const profit = Number(this.env.FOURTHWALL_PROFIT_USD);
-        if (!Number.isFinite(profit) || profit < 0 || profit > 1000)
-          throw new Error('Invalid store pricing.');
-        const result = createdProductSchema.parse(
-          await fourthwall(this.env, {
-            path: '/products',
-            body: designProductBody({
-              garment,
-              imageId,
-              tokenId: design.token_id,
-              designId: id,
-              color: design.color,
-              size: design.size,
-              profit,
-            }),
+      const imageId = await uploadArtwork(this.env, scheduler, design);
+      const profit = storeProfit(this.env);
+      const product = createdProductSchema.parse(
+        await scheduler.request('create-product', {
+          path: '/products',
+          body: designProductBody({
+            garment,
+            imageId,
+            tokenId: design.token_id,
+            designId: id,
+            color: design.color,
+            size: design.size,
+            profit,
           }),
-        );
-        await this.env.DB.prepare(
+          beforeSend: async () => {
+            await assertOwnership(this.env, { address, tokenId: design.token_id });
+            const claimed = await this.env.DB.prepare(
+              "UPDATE designs SET status='creating',queue_reason=NULL WHERE id=? AND workflow_id=? AND status='queued' RETURNING id",
+            )
+              .bind(id, job.runId)
+              .first();
+            if (!claimed)
+              throw new Error(
+                'Product creation was already attempted. Review the store before retrying.',
+              );
+          },
+        }),
+      );
+      await step.do('save-created-product', () =>
+        this.env.DB.prepare(
           'UPDATE designs SET product_id=?,mockup_url=?,mockups_json=? WHERE id=?',
         )
           .bind(
-            result.productId,
-            validMockup(result.images),
-            JSON.stringify(mockupGallery(result.images, design.color)),
+            product.productId,
+            validMockup(product.images),
+            JSON.stringify(mockupGallery(product.images, design.color)),
             id,
           )
-          .run();
-        return result;
+          .run()
+          .then(() => undefined),
+      );
+      const completionDeadline = await step.do(
+        'checkout-completion-deadline',
+        async () => Date.now() + CHECKOUT_COMPLETION_MS,
+      );
+      const completion = new FourthwallScheduler(this.env, step, {
+        ...job,
+        deadline: completionDeadline,
+      });
+      const details = await completion.request('get-created-product', {
+        path: `/products/${encodeURIComponent(product.productId)}`,
       });
       await step.do('prepare-checkout', async () => {
-        const details = await fourthwall(this.env, {
-          path: `/products/${encodeURIComponent(product.productId)}`,
-        });
         const gallery = productMockups(details, { color: design.color, size: design.size });
         const mockups = mockupGallery(
           [...product.images, ...gallery],
@@ -101,24 +125,15 @@ export class ProductWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
           domain: this.env.FOURTHWALL_CHECKOUT_DOMAIN,
         });
         await this.env.DB.prepare(
-          "UPDATE designs SET status='ready',checkout_url=?,mockup_url=?,mockups_json=?,error=NULL WHERE id=?",
+          "UPDATE designs SET status='ready',checkout_url=?,mockup_url=?,mockups_json=?,error=NULL,queue_deadline=NULL,queue_reason=NULL WHERE id=?",
         )
           .bind(checkout, mockups[0].url, JSON.stringify(mockups), id)
           .run();
       });
       return { designId: id, productId: product.productId };
-    } catch {
-      await step.do('record-review-needed', async () => {
-        await this.env.DB.prepare(
-          "UPDATE designs SET status='review',error=? WHERE id=? AND status IN ('queued','creating')",
-        )
-          .bind(
-            'We could not finish preparing this product. Your artwork is saved. Contact the shop with your design number before trying again.',
-            id,
-          )
-          .run();
-      });
-      return { designId: id, status: 'review' };
+    } catch (error) {
+      await step.do('record-job-failure', () => recordJobFailure(this.env, job, error));
+      return { designId: id, status: (await getDesign(this.env, { id, address })).status };
     }
   }
 }
