@@ -300,13 +300,6 @@ export default function App() {
       </header>
       <main className="studio">
         <aside className="collection">
-          <div className="collection-intro">
-            <p>
-              Select your Terraform.
-              <br />
-              Find a frame. Make a shirt.
-            </p>
-          </div>
           {!address ? (
             <button className="connect-card" onClick={() => setWalletOpen(true)}>
               <span className="wallet-mark" aria-hidden="true">

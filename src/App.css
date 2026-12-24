@@ -80,11 +80,6 @@ footer,
   padding-left: 32px;
   padding-right: 24px;
 }
-.collection-intro p {
-  color: #858a7c;
-  font-size: 12px;
-  line-height: 1.8;
-}
 .connect-card {
   margin: 28px 0 10px;
   display: flex;
@@ -586,7 +581,6 @@ dialog p {
     border-bottom: 1px solid #dcded6;
     padding: 18px 24px;
   }
-  .collection-intro,
   .collection-footnote {
     display: none;
   }
