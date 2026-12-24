@@ -404,14 +404,6 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.provenance {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 16px 0;
-  color: #999;
-  font: 9px var(--mono);
-}
 .small-note,
 .empty-note {
   color: var(--muted);
@@ -580,14 +572,27 @@ dialog p {
 .explore form {
   display: flex;
   margin-top: 12px;
+  border: 1px solid var(--line);
+}
+.explore form:focus-within {
+  border-color: var(--ink);
 }
 .explore input {
   width: 100%;
-  border-right: 0;
+  border: 0;
   font-size: 13px;
 }
 .explore form button {
   min-width: 44px;
+  border: 0;
+  border-left: 1px solid var(--line);
+}
+.explore input:focus-visible,
+.explore form button:focus-visible {
+  outline: none;
+}
+.explore form button:focus-visible {
+  background: var(--line);
 }
 .parcel-card {
   display: flex;

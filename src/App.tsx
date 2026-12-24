@@ -680,11 +680,6 @@ export default function App() {
               >
                 Download artwork <span>↓</span>
               </button>
-              {artwork ? (
-                <div className="provenance">
-                  Block {artwork.block} <span>Native artwork</span>
-                </div>
-              ) : null}
               {address ? (
                 <button
                   className="text-button"
