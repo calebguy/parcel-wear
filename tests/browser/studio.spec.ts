@@ -230,7 +230,7 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
   await page.getByText('Adjust placement', { exact: true }).click();
   await page.getByRole('slider', { name: 'Horizontal' }).fill('25');
   await page.getByRole('slider', { name: 'Vertical' }).fill('75');
-  await page.getByRole('button', { name: 'Preview shirt' }).click();
+  await page.getByRole('button', { name: 'preview', exact: true }).click();
   await expect(page.getByRole('button', { name: 'View mockup 2' })).toBeVisible();
   await expect(page.getByRole('button', { name: /View mockup / })).toHaveCount(6);
   await expect(
@@ -246,7 +246,7 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
   await page.getByRole('slider', { name: 'Size' }).fill('70');
   await expect(page.getByRole('group', { name: 'Mockup views' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Preview shirt' }).click();
+  await page.getByRole('button', { name: 'preview', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeVisible();
   expect(new Set(submittedIds).size).toBe(2);
   await page.route('https://example.fourthwall.com/**', (route) =>
@@ -487,7 +487,7 @@ test('poster selection preserves captured background colors through preview, exp
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('button', { name: '18" x 24"', exact: true }).click();
   await expect(page.locator('.poster')).toHaveAttribute('viewBox', '0 0 5400 7200');
-  await page.getByRole('button', { name: 'Preview poster' }).click();
+  await page.getByRole('button', { name: 'preview', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeVisible({
     timeout: 15_000,
   });
@@ -523,7 +523,7 @@ test('poster selection preserves captured background colors through preview, exp
   await page.getByRole('button', { name: 'Poster', exact: true }).click();
   await page.getByRole('button', { name: '18" x 24"', exact: true }).click();
   await expect(page.locator('.poster')).toHaveAttribute('viewBox', '0 0 5400 7200');
-  await page.getByRole('button', { name: 'Preview poster' }).click();
+  await page.getByRole('button', { name: 'preview', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeVisible({
     timeout: 15_000,
   });

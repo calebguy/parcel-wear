@@ -658,7 +658,7 @@ export default function App() {
                       : 'Generating preview…'
                     : design?.status === 'preview_ready'
                       ? 'Checkout'
-                      : `Preview ${productKind}`}{' '}
+                      : 'preview'}{' '}
                   <span aria-hidden="true">↗</span>
                 </button>
               )}
