@@ -322,7 +322,7 @@ test('parcel picker and optional controls stay hidden until requested', async ({
   await expect(page.getByRole('button', { name: 'White', exact: true })).not.toBeVisible();
 });
 
-test('poster selection preserves frames, exports paper margins, and restores the correct checkout', async ({
+test('poster selection preserves captured background colors through preview, export, and checkout', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -430,10 +430,16 @@ test('poster selection preserves frames, exports paper margins, and restores the
   );
   await page.reload();
   await page.getByRole('button', { name: 'Capture this frame' }).click();
+  await expect(page.getByRole('button', { name: 'Select captured frame 1' })).toBeVisible();
+  const nativeFrame = page.frames().find((frame) => frame.parentFrame())!;
+  await nativeFrame.locator('.r').evaluate((root) => {
+    (root as HTMLElement).style.backgroundColor = '#ffffff';
+  });
   await page.getByRole('button', { name: 'Poster', exact: true }).click();
   await expect(
     page.getByRole('img', { name: 'Poster placement preview using your captured frame' }),
   ).toBeVisible();
+  await expect(page.locator('.poster > rect').last()).toHaveCSS('fill', 'rgb(53, 69, 60)');
   await expect(page.getByRole('group', { name: 'Print side' })).toHaveCount(0);
   await expect(page.locator('.color-picker')).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'Poster size' })).toContainText('5" x 7"');
@@ -464,7 +470,7 @@ test('poster selection preserves frames, exports paper margins, and restores the
     },
     [...upload!],
   );
-  expect(exported).toEqual({ width: 5400, height: 7200, corner: [255, 255, 255, 255] });
+  expect(exported).toEqual({ width: 5400, height: 7200, corner: [53, 69, 60, 255] });
   await page.getByRole('button', { name: '12" x 18"', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toHaveCount(0);
   await expect(page.locator('.poster')).toHaveAttribute('viewBox', '0 0 3600 5400');

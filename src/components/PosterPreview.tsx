@@ -1,5 +1,5 @@
 import type { Placement, PrintRegion } from '../../shared/types';
-import { fitArtwork, type CapturedFrame } from '../lib/print';
+import { capturedBackground, fitArtwork, type CapturedFrame } from '../lib/print';
 
 export function PosterPreview({
   frame,
@@ -28,6 +28,7 @@ export function PosterPreview({
       }
     >
       <rect width={region.width} height={region.height} fill="#fff" />
+      <rect width={region.width} height={region.height} fill={capturedBackground(frame)} />
       {frame && bounds ? <image href={frame.url} {...bounds} /> : null}
     </svg>
   );

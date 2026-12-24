@@ -56,7 +56,7 @@ After the Worker exists, enter secrets through Cloudflare's Worker Settings → 
 
 The checkout value is a hostname, without `https://` or a path. `FOURTHWALL_PROFIT_USD` defaults to 10 and is the added profit margin, not the retail price. Change it in `wrangler.jsonc` or override it locally. Final price, shipping, and tax appear at Fourthwall checkout.
 
-Choose **Shirt** or **Poster** above the product preview. Switching products keeps your captured frames and clears the previous mockups/checkout. Posters have centered artwork on white matte paper, with scale and position controls; shirt colors and front/back controls are hidden.
+Choose **Shirt** or **Poster** above the product preview. Switching products keeps your captured frames and clears the previous mockups/checkout. Posters have centered artwork with margins filled from the captured frame’s background color, with scale and position controls; shirt colors and front/back controls are hidden.
 
 Use the Terraform selector above the artwork to switch parcels or open a token link. Choose **Front** or **Back**, then adjust artwork size. Horizontal/vertical positioning lives under **Adjust placement**, and the color palette opens from the selected-color control. Downloads, provenance, and restoring a previous design live under **More options**. Placement preserves the artwork's proportions and stays within the selected region. The selected Comfort Colors tee supports `front_large` and `back_large`, both 2250 × 2700 pixels (15 × 18 inches).
 
@@ -72,7 +72,7 @@ Restoring a prepared design selects its saved product and settings. Restoring an
 
 The native document runs in an opaque-origin sandbox with external connections blocked. Play/pause and 0.1-second stepping control JavaScript timers, animation frames, and CSS animations. Compare up to five captures locally.
 
-Capture reads the frozen 32×32 glyph layout and computed colors and draws with the loaded embedded font at 10× resolution: 3880×5600 for the original renderer. The artwork background is preserved; print-region margins are transparent. Preview and production PNG use the same placement calculation.
+Capture reads the frozen 32×32 glyph layout and computed colors and draws with the loaded embedded font at 10× resolution: 3880×5600 for the original renderer. The artwork background is preserved. Shirt margins are transparent; poster margins match the captured background color. Preview and production PNG use the same placement calculation.
 
 The exporter supports native `.r p` grid renderers and reports an explicit error for unrecognized structures. Live captures were exercised with the selected parcels; compatibility with every later renderer, mode, and browser is not established. Browser rasterizers can differ.
 

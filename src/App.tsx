@@ -19,7 +19,13 @@ import { PlacementControls } from './components/PlacementControls';
 import { MockupGallery } from './components/MockupGallery';
 import { WalletDialog } from './components/WalletDialog';
 import { api, message, post } from './lib/api';
-import { composePrint, downloadFile, DEFAULT_PLACEMENT, POSTER_PLACEMENT } from './lib/print';
+import {
+  capturedBackground,
+  composePrint,
+  downloadFile,
+  DEFAULT_PLACEMENT,
+  POSTER_PLACEMENT,
+} from './lib/print';
 import type { CapturedFrame } from './lib/print';
 import type { Wallet } from './lib/wallet';
 import './App.css';
@@ -286,12 +292,13 @@ export default function App() {
         chosenSize,
         region.id,
         placement,
+        isPoster ? capturedBackground(frame) : null,
       ]);
       if (submission.current?.key !== key) submission.current = { key, id: crypto.randomUUID() };
       const id = submission.current.id;
       const print = await composePrint(
         frame,
-        { ...region, background: isPoster ? '#ffffff' : undefined },
+        { ...region, background: isPoster ? capturedBackground(frame) : undefined },
         placement,
       );
       await api<Design>('/api/designs', {

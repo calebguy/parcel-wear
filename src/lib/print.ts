@@ -11,6 +11,17 @@ export type CapturedFrame = {
   elapsed: number;
   recipe: unknown;
 };
+export function capturedBackground(frame: CapturedFrame | null) {
+  const recipe = frame?.recipe;
+  if (!recipe || typeof recipe !== 'object' || !('background' in recipe)) return '#ffffff';
+  const background = recipe.background;
+  // Computed RGB colors keep native styling isolated from the page's SVG and CSS.
+  return typeof background === 'string' &&
+    /^rgba?\([\d\s.,%/]+\)$/.test(background) &&
+    CSS.supports('color', background)
+    ? background
+    : '#ffffff';
+}
 export function fitArtwork(input: {
   width: number;
   height: number;
@@ -42,6 +53,8 @@ export async function composePrint(
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Your browser could not prepare the print image.');
   if (dimensions.background) {
+    context.fillStyle = '#ffffff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
     context.fillStyle = dimensions.background;
     context.fillRect(0, 0, canvas.width, canvas.height);
   }
