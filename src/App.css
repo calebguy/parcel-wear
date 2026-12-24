@@ -917,7 +917,6 @@ footer {
   display: block;
   width: 62%;
   height: auto;
-  max-height: 440px;
   margin: 40px auto 50px;
   box-shadow: 0 8px 22px #20271b20;
 }

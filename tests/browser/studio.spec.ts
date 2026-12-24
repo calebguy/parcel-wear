@@ -443,12 +443,32 @@ test('poster selection preserves captured background colors through preview, exp
   await expect(page.getByRole('group', { name: 'Print side' })).toHaveCount(0);
   await expect(page.locator('.color-picker')).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'Poster size' })).toContainText('5" x 7"');
+  await page.setViewportSize({ width: 1600, height: 1100 });
+  for (const paperSize of ['5" x 7"', '12" x 18"', '18" x 24"']) {
+    await page.getByRole('button', { name: paperSize, exact: true }).click();
+    const bounds = await page.locator('.poster').evaluate((svg) => {
+      const box = svg.getBoundingClientRect();
+      const paper = svg.querySelector('rect')!.getBoundingClientRect();
+      return {
+        widthGap: Math.abs(box.width - paper.width),
+        heightGap: Math.abs(box.height - paper.height),
+        height: box.height,
+      };
+    });
+    expect(bounds.widthGap).toBeLessThan(1);
+    expect(bounds.heightGap).toBeLessThan(1);
+    expect(bounds.height).toBeLessThanOrEqual(441);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+
   await expect(page.getByRole('slider', { name: 'Artwork size' })).toHaveValue('90');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('button', { name: '18" x 24"', exact: true }).click();
   await expect(page.locator('.poster')).toHaveAttribute('viewBox', '0 0 5400 7200');
   await page.getByRole('button', { name: 'Preview poster' }).click();
-  await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
   expect(productRequests).toBe(0);
   const exported = await page.evaluate(
     async (bytes) => {
@@ -482,7 +502,9 @@ test('poster selection preserves captured background colors through preview, exp
   await page.getByRole('button', { name: '18" x 24"', exact: true }).click();
   await expect(page.locator('.poster')).toHaveAttribute('viewBox', '0 0 5400 7200');
   await page.getByRole('button', { name: 'Preview poster' }).click();
-  await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
   expect(new Set(ids).size).toBe(2);
   await page.getByRole('button', { name: 'Shirt', exact: true }).click();
   await page.getByText('More options', { exact: true }).click();

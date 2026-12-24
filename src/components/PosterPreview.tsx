@@ -1,6 +1,8 @@
 import type { Placement, PrintRegion } from '../../shared/types';
 import { capturedBackground, fitArtwork, type CapturedFrame } from '../lib/print';
 
+const MAX_PREVIEW_HEIGHT = 440;
+
 export function PosterPreview({
   frame,
   region,
@@ -21,6 +23,7 @@ export function PosterPreview({
   return (
     <svg
       className="poster"
+      style={{ maxWidth: MAX_PREVIEW_HEIGHT * (region.width / region.height) }}
       viewBox={`0 0 ${region.width} ${region.height}`}
       role="img"
       aria-label={
