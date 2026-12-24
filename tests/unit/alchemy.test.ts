@@ -1,5 +1,5 @@
 import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
-import { ethereum, getArtwork, getOwnedParcels } from '../../worker/ethereum';
+import { ethereum, getArtwork, getOwnedParcels, getParcelLocation } from '../../worker/ethereum';
 import { TERRAFORMS } from '../../shared/types';
 
 const env = { ALCHEMY_API_KEY: 'test-key' } as unknown as Env;
@@ -113,4 +113,39 @@ test('contract reads derive the Alchemy mainnet RPC URL from the shared key', as
     url: 'https://eth-mainnet.g.alchemy.com/v2/shared%2Fkey',
     calls: 1,
   });
+});
+
+const metadata = {
+  tokenId: '1674',
+  contract: { address: TERRAFORMS },
+  name: 'Level 10 at {24, 3}',
+};
+test('loads level and coordinates through the Alchemy NFT API', async () => {
+  fetchSpy.mockResolvedValue(Response.json(metadata));
+  const location = await getParcelLocation(env, 1674);
+  const url = new URL(String(fetchSpy.mock.calls[0][0]));
+  expect({ location, path: url.pathname, params: Object.fromEntries(url.searchParams) }).toEqual({
+    location: 'level 10 at {24, 3}',
+    path: '/nft/v3/test-key/getNFTMetadata',
+    params: { contractAddress: TERRAFORMS, tokenId: '1674' },
+  });
+});
+for (const invalid of [
+  { ...metadata, name: 'Terraform #1674' },
+  { ...metadata, tokenId: '4795' },
+  { ...metadata, contract: { address: input.address } },
+  {},
+]) {
+  test(`ignores unrelated or missing location metadata: ${JSON.stringify(invalid)}`, async () => {
+    fetchSpy.mockResolvedValue(Response.json(invalid));
+    expect(await getParcelLocation(env, 1674)).toBeNull();
+  });
+}
+test('metadata outages leave the location absent', async () => {
+  fetchSpy.mockRejectedValue(new Error('metadata unavailable'));
+  expect(await getParcelLocation(env, 1674)).toBeNull();
+});
+test('metadata HTTP errors leave the location absent', async () => {
+  fetchSpy.mockResolvedValue(new Response(null, { status: 429 }));
+  expect(await getParcelLocation(env, 1674)).toBeNull();
 });

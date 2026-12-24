@@ -9,6 +9,7 @@ async function openStudio(page: Page) {
         id: 1674,
         html: artwork,
         name: 'Terraform #1674',
+        location: 'level 10 at {24, 3}',
         block: '123',
         owner: '0x0000000000000000000000000000000000000001',
       },
@@ -19,11 +20,11 @@ async function openStudio(page: Page) {
   );
   await page.route('**/api/session', (route) => route.fulfill({ json: { address: null } }));
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'capture' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
 }
 test('captures a printable frame and downloads it', async ({ page }) => {
   await openStudio(page);
-  await page.getByRole('button', { name: 'capture' }).click();
+  await page.getByRole('button', { name: 'capture', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Select captured frame 1' })).toBeVisible();
   await page.getByText('More options', { exact: true }).click();
   const download = page.waitForEvent('download');
@@ -67,8 +68,8 @@ test('explains wallet availability without a provider', async ({ page }) => {
 test('limits saved frames to five', async ({ page }) => {
   await openStudio(page);
   for (let count = 0; count < 6; count++) {
-    await page.getByRole('button', { name: 'capture' }).click();
-    await expect(page.getByRole('button', { name: 'capture' })).toBeEnabled();
+    await page.getByRole('button', { name: 'capture', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
   }
   await expect(page.getByRole('button', { name: /Select captured frame/ })).toHaveCount(5);
 });
@@ -222,8 +223,8 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
   await page.getByRole('button', { name: 'Connect wallet', exact: false }).first().click();
   await page.getByRole('button', { name: 'Browser wallet' }).click();
   await expect(page.getByTitle('Disconnect wallet')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'capture' })).toBeEnabled();
-  await page.getByRole('button', { name: 'capture' }).click();
+  await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'capture', exact: true }).click();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.getByRole('slider', { name: 'Artwork size' }).fill('60');
   await page.getByText('Adjust placement', { exact: true }).click();
@@ -447,7 +448,7 @@ test('poster selection preserves captured background colors through preview, exp
     route.fulfill({ contentType: 'text/html', body: '<h1>Mock poster checkout</h1>' }),
   );
   await page.reload();
-  await page.getByRole('button', { name: 'capture' }).click();
+  await page.getByRole('button', { name: 'capture', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Select captured frame 1' })).toBeVisible();
   const nativeFrame = page.frames().find((frame) => frame.parentFrame())!;
   await nativeFrame.locator('.r').evaluate((root) => {
@@ -564,4 +565,24 @@ test('parcel input accepts token IDs and rejects links and non-integer values', 
   await page.getByRole('button', { name: 'Open parcel', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Choose parcel/ })).toContainText('Parcel #11104');
+});
+
+test('shows parcel coordinates and keeps technical sliders keyboard accessible', async ({
+  page,
+}) => {
+  await openStudio(page);
+  await expect(page.locator('.parcel-location')).toHaveText('level 10 at {24, 3}');
+  const size = page.getByRole('slider', { name: 'Artwork size' });
+  await size.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(size).toHaveValue('85');
+  await page.getByText('Adjust placement', { exact: true }).click();
+  const horizontal = page.getByRole('slider', { name: 'Horizontal position' });
+  await horizontal.focus();
+  await page.keyboard.press('Home');
+  await expect(horizontal).toHaveValue('0');
+  await page.keyboard.press('End');
+  await expect(horizontal).toHaveValue('100');
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

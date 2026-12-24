@@ -41,13 +41,53 @@ export async function getArtwork(env: Env, tokenId: number): Promise<TokenArtwor
   const client = ethereum(env);
   const blockNumber = await client.getBlockNumber();
   const base = { address: TERRAFORMS, abi, args: [BigInt(tokenId)], blockNumber } as const;
-  const [html, owner] = await Promise.all([
+  const [html, owner, location] = await Promise.all([
     client.readContract({ ...base, functionName: 'tokenHTML' }),
     client.readContract({ ...base, functionName: 'ownerOf' }),
+    getParcelLocation(env, tokenId),
   ]);
   if (html.length > 2_000_000 || !html.includes('<svg'))
     throw new HttpError(502, 'This renderer did not return a supported artwork document.');
-  return { id: tokenId, html, owner, name: `Terraform #${tokenId}`, block: blockNumber.toString() };
+  return {
+    id: tokenId,
+    html,
+    owner,
+    name: location ?? `Terraform #${tokenId}`,
+    location,
+    block: blockNumber.toString(),
+  };
+}
+
+const parcelMetadata = z.object({
+  tokenId: z.string(),
+  contract: z.object({ address: z.string() }),
+  name: z.string().nullish(),
+});
+
+export async function getParcelLocation(env: Env, tokenId: number): Promise<string | null> {
+  try {
+    const url = new URL(
+      `https://eth-mainnet.g.alchemy.com/nft/v3/${encodeURIComponent(requireAlchemyKey(env))}/getNFTMetadata`,
+    );
+    url.searchParams.set('contractAddress', TERRAFORMS);
+    url.searchParams.set('tokenId', String(tokenId));
+    const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });
+    if (!response.ok) return null;
+    const metadata = parcelMetadata.parse(await response.json());
+    if (
+      metadata.contract.address.toLowerCase() !== TERRAFORMS ||
+      BigInt(metadata.tokenId) !== BigInt(tokenId)
+    )
+      return null;
+    const coordinates = metadata.name?.match(
+      /^level\s+(\d+)\s+at\s+\{\s*(-?\d+)\s*,\s*(-?\d+)\s*\}$/i,
+    );
+    if (!coordinates) return null;
+    return `level ${Number(coordinates[1])} at {${Number(coordinates[2])}, ${Number(coordinates[3])}}`;
+  } catch {
+    // Optional metadata must not prevent loading or capturing the native artwork.
+    return null;
+  }
 }
 
 const nftPage = z.object({

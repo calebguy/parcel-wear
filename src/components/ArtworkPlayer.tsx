@@ -128,7 +128,7 @@ export function ArtworkPlayer({
           send('capture');
         }}
       >
-        {capturing ? 'Capturing…' : 'capture'} <span>↗</span>
+        {capturing ? 'Capturing…' : 'capture'} <span aria-hidden="true">↗</span>
       </button>
       {error && !ready ? (
         <p role="status" className="error">

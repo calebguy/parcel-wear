@@ -438,6 +438,7 @@ export default function App() {
             >
               Parcel #{tokenId} <span>⌄</span>
             </button>
+            {artwork?.location ? <span className="parcel-location">{artwork.location}</span> : null}
           </div>
           {artwork ? (
             <ArtworkPlayer

@@ -6,7 +6,14 @@ export type Parcel = {
   image?: string;
   traits: { name: string; value: string }[];
 };
-export type TokenArtwork = { id: number; html: string; name: string; block: string; owner: string };
+export type TokenArtwork = {
+  id: number;
+  html: string;
+  name: string;
+  location?: string | null;
+  block: string;
+  owner: string;
+};
 export type Session = { address: string | null };
 export type ProductKind = 'shirt' | 'poster';
 export type ShopConfig = { ordering: boolean; gallery: boolean; posters?: boolean };
