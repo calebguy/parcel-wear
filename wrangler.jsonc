@@ -27,7 +27,7 @@
   ],
   "vars": {
     "FOURTHWALL_TEMPLATE_ID": "pro_8be1acca2fe7403f89",
-    "FOURTHWALL_CHECKOUT_DOMAIN": "https://parcel-wear-shop.fourthwall.com",
+    "FOURTHWALL_CHECKOUT_DOMAIN": "parcel-wear-shop.fourthwall.com",
     "FOURTHWALL_PROFIT_USD": "10",
   },
 }
