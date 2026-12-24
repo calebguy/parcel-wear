@@ -23,7 +23,7 @@ export class PreviewWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
           design.template_id ?? this.env.FOURTHWALL_TEMPLATE_ID,
         );
         if (garment.id !== design.template_id) throw new Error('The product template changed.');
-        const region = selectedRegion(garment, design.region ?? '');
+        const region = selectedRegion(garment, design.region ?? '', design.size);
         if (region.width !== design.width || region.height !== design.height)
           throw new Error('Print dimensions changed.');
         if (

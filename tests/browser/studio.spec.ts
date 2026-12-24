@@ -336,7 +336,12 @@ test('poster selection preserves frames, exports paper margins, and restores the
     width: 1500,
     height: 2100,
     regions: [{ id: 'default', side: 'print', width: 1500, height: 2100 }],
-    colors: [{ name: 'Printed', hex: '#ffffff', sizes: ['5" x 7"'] }],
+    colors: [{ name: 'Printed', hex: '#ffffff', sizes: ['5" x 7"', '12" x 18"', '18" x 24"'] }],
+    sizeRegions: {
+      '5" x 7"': { id: 'default', side: 'print', width: 1500, height: 2100 },
+      '12" x 18"': { id: 'default', side: 'print', width: 3600, height: 5400 },
+      '18" x 24"': { id: 'default', side: 'print', width: 5400, height: 7200 },
+    },
   };
   const shirt = {
     kind: 'shirt',
@@ -377,6 +382,7 @@ test('poster selection preserves frames, exports paper margins, and restores the
     const headers = route.request().headers();
     expect(headers['x-template-id']).toBe('test-poster');
     expect(headers['x-region-id']).toBe('default');
+    expect(headers['x-print-size']).toBe('18" x 24"');
     upload = route.request().postDataBuffer()!;
     ids.push(headers['x-design-id']);
     currentDesign = {
@@ -387,7 +393,7 @@ test('poster selection preserves frames, exports paper margins, and restores the
       template_id: 'test-poster',
       region: 'default',
       color: 'Printed',
-      size: '5" x 7"',
+      size: '18" x 24"',
       placement: JSON.parse(headers['x-placement']),
       checkout_url: null,
       error: null,
@@ -395,7 +401,7 @@ test('poster selection preserves frames, exports paper margins, and restores the
     return route.fulfill({ json: currentDesign });
   });
   await page.route('**/api/designs/*/preview', (route) => {
-    expect(route.request().postDataJSON()).toEqual({ color: 'Printed', size: '5" x 7"' });
+    expect(route.request().postDataJSON()).toEqual({ color: 'Printed', size: '18" x 24"' });
     currentDesign = {
       ...currentDesign,
       status: 'preview_ready',
@@ -407,7 +413,7 @@ test('poster selection preserves frames, exports paper margins, and restores the
   await page.route('**/api/designs/*/product', (route) => {
     expect(route.request().postDataJSON()).toEqual({
       color: 'Printed',
-      size: '5" x 7"',
+      size: '18" x 24"',
       region: 'default',
     });
     productRequests++;
@@ -433,6 +439,8 @@ test('poster selection preserves frames, exports paper margins, and restores the
   await expect(page.getByRole('group', { name: 'Poster size' })).toContainText('5" x 7"');
   await expect(page.getByRole('slider', { name: 'Artwork size' })).toHaveValue('90');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: '18" x 24"', exact: true }).click();
+  await expect(page.locator('.poster')).toHaveAttribute('viewBox', '0 0 5400 7200');
   await page.getByRole('button', { name: 'Preview poster' }).click();
   await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeVisible();
   expect(productRequests).toBe(0);
@@ -456,12 +464,17 @@ test('poster selection preserves frames, exports paper margins, and restores the
     },
     [...upload!],
   );
-  expect(exported).toEqual({ width: 1500, height: 2100, corner: [255, 255, 255, 255] });
+  expect(exported).toEqual({ width: 5400, height: 7200, corner: [255, 255, 255, 255] });
+  await page.getByRole('button', { name: '12" x 18"', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toHaveCount(0);
+  await expect(page.locator('.poster')).toHaveAttribute('viewBox', '0 0 3600 5400');
   await page.getByRole('button', { name: 'Shirt', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'Mockup views' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Select captured frame 1' })).toBeVisible();
   await page.getByRole('button', { name: 'Poster', exact: true }).click();
+  await page.getByRole('button', { name: '18" x 24"', exact: true }).click();
+  await expect(page.locator('.poster')).toHaveAttribute('viewBox', '0 0 5400 7200');
   await page.getByRole('button', { name: 'Preview poster' }).click();
   await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeVisible();
   expect(new Set(ids).size).toBe(2);

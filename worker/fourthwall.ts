@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { PrintProduct, Mockup, PrintRegion } from '../shared/types';
 import { HttpError, httpsUrl } from './http';
+import { POSTER_TEMPLATE_ID, posterRegion } from '../shared/posters';
 
 const API = 'https://api.fourthwall.com/open-api/v1.0';
 const externalId = z.string().min(1).max(180);
@@ -54,6 +55,7 @@ const templateSchema = z.object({
           pixelsHeight: z.number().int().positive(),
           inchesWidth: z.number().positive().optional(),
           inchesHeight: z.number().positive().optional(),
+          dpi: z.number().positive().optional(),
         })
         .nullish(),
     }),
@@ -149,13 +151,18 @@ export function parsePoster(value: unknown): PrintProduct {
   const dimensions = area?.dimensions;
   if (
     !template.supportsBackendRendering ||
+    template.productId !== POSTER_TEMPLATE_ID ||
     (template.minimumOrdersNumber ?? 1) > 1 ||
     !area?.available ||
     !area.supportsBackendRendering ||
     (area.productionMethod ?? template.productionMethod) !== 'PRINTED' ||
     !dimensions?.inchesWidth ||
     !dimensions.inchesHeight ||
-    dimensions.pixelsWidth * dimensions.pixelsHeight > 40_000_000
+    dimensions.inchesWidth !== 5 ||
+    dimensions.inchesHeight !== 7 ||
+    dimensions.pixelsWidth !== 1500 ||
+    dimensions.pixelsHeight !== 2100 ||
+    dimensions.dpi !== 300
   )
     throw new HttpError(503, 'This poster does not provide a supported print area.');
   const colors = template.colorVariants
@@ -165,20 +172,13 @@ export function parsePoster(value: unknown): PrintProduct {
       hex: '#ffffff',
       sizes: color.sizeVariants
         .filter((variant) => {
-          const match = variant.size.match(/^(\d+(?:\.\d+)?)"\s*[x×]\s*(\d+(?:\.\d+)?)"$/);
-          // Other sizes need their own print-area metadata before we can guarantee placement.
-          return (
-            variant.available &&
-            match &&
-            Number(match[1]) === dimensions.inchesWidth &&
-            Number(match[2]) === dimensions.inchesHeight
-          );
+          return variant.available && posterRegion(variant.size);
         })
         .map((variant) => variant.size),
     }))
     .filter((color) => color.sizes.length);
   if (!colors.length)
-    throw new HttpError(503, 'The verified poster size is currently unavailable.');
+    throw new HttpError(503, 'The supported poster sizes are currently unavailable.');
   const region: PrintRegion = {
     id: 'default',
     side: 'print',
@@ -193,6 +193,9 @@ export function parsePoster(value: unknown): PrintProduct {
     width: region.width,
     height: region.height,
     regions: [region],
+    sizeRegions: Object.fromEntries(
+      colors.flatMap((color) => color.sizes.map((size) => [size, posterRegion(size)!])),
+    ),
     colors,
   };
 }
@@ -313,9 +316,14 @@ export function productMockups(product: unknown, selection: { color: string; siz
   );
   return mockupGallery(variant?.images.length ? variant.images : details.images, selection.color);
 }
-export function selectedRegion(garment: PrintProduct, id: string) {
+export function selectedRegion(garment: PrintProduct, id: string, size?: string | null) {
   const region = garment.regions.find((item) => item.id === id);
   if (!region)
     throw new HttpError(400, 'This print side is no longer available. Please choose again.');
+  if (garment.kind === 'poster' && size) {
+    const sizedRegion = garment.sizeRegions?.[size];
+    if (!sizedRegion) throw new HttpError(400, 'This poster size is no longer available.');
+    return sizedRegion;
+  }
   return region;
 }

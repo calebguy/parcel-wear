@@ -10,6 +10,7 @@ import type {
   ShopConfig,
   TokenArtwork,
 } from '../shared/types';
+import { posterRegion } from '../shared/posters';
 import { Modal } from './components/Modal';
 import { ArtworkPlayer } from './components/ArtworkPlayer';
 import { PosterPreview } from './components/PosterPreview';
@@ -27,7 +28,7 @@ const STUDY_REGIONS: PrintRegion[] = [
   { id: 'front_large', side: 'front', width: 2250, height: 2700 },
   { id: 'back_large', side: 'back', width: 2250, height: 2700 },
 ];
-const POSTER_REGION: PrintRegion = { id: 'default', side: 'print', width: 1500, height: 2100 };
+const POSTER_REGION = posterRegion('5" x 7"')!;
 const POSTER_COLORS = [{ name: 'Printed', hex: '#ffffff', sizes: ['5" x 7"'] }];
 const STUDY_COLORS = [
   { name: 'Ink', hex: '#222321', sizes: [] },
@@ -75,10 +76,13 @@ export default function App() {
   const submission = useRef<{ key: string; id: string } | null>(null);
   const frame = frames.find((item) => item.id === selected) ?? null;
   const regions = garment?.regions ?? (isPoster ? [POSTER_REGION] : STUDY_REGIONS);
-  const region = regions.find((item) => item.id === regionId) ?? regions[0];
   const colors = garment?.colors ?? (isPoster ? POSTER_COLORS : STUDY_COLORS);
   const chosenColor = colors.find((item) => item.name === color) ?? colors[0];
   const chosenSize = chosenColor?.sizes.includes(size) ? size : (chosenColor?.sizes[0] ?? '');
+  const region =
+    (isPoster && garment?.sizeRegions?.[chosenSize]) ||
+    regions.find((item) => item.id === regionId) ||
+    regions[0];
   const owned = address && artwork?.owner.toLowerCase() === address.toLowerCase();
   const designId = design?.id;
   const designStatus = design?.status;
@@ -300,6 +304,7 @@ export default function App() {
           'x-captured-at': frame.capturedAt,
           'x-template-id': garment.id,
           'x-region-id': region.id,
+          'x-print-size': chosenSize,
           'x-placement': JSON.stringify(placement),
         },
       });
@@ -643,7 +648,6 @@ export default function App() {
             {address && artwork && !owned ? (
               <p className="small-note">Connect the wallet that owns this parcel to order it.</p>
             ) : null}
-            {isPoster ? <p className="small-note">Available in 5 × 7″.</p> : null}
             {orderError || productErrors[productKind] ? (
               <p role="alert" className="error">
                 {orderError || productErrors[productKind]}

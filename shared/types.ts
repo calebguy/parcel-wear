@@ -26,6 +26,7 @@ export type PrintProduct = {
   width: number;
   height: number;
   regions: PrintRegion[];
+  sizeRegions?: Record<string, PrintRegion>;
   colors: { name: string; hex: string; sizes: string[] }[];
 };
 export type Design = {

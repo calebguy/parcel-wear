@@ -200,13 +200,13 @@ test('back mockups appear before other garment views', () => {
 });
 
 describe('poster production constraints', () => {
-  test('uses the real default print area and only the size with matching metadata', () => {
+  test('uses the real default print area and the calibrated portrait sizes', () => {
     const poster = parsePoster(posterTemplate);
     expect({ kind: poster.kind, region: poster.regions[0], sizes: poster.colors[0].sizes }).toEqual(
       {
         kind: 'poster',
         region: { id: 'default', side: 'print', width: 1500, height: 2100 },
-        sizes: ['5" x 7"'],
+        sizes: ['5" x 7"', '12" x 18"', '18" x 24"'],
       },
     );
   });
@@ -228,7 +228,7 @@ describe('poster production constraints', () => {
       }),
     ).toThrow('supported print area');
   });
-  test('does not offer an available larger size when the verified size is sold out', () => {
+  test('does not offer uncalibrated sizes from the catalog', () => {
     expect(() =>
       parsePoster({
         ...posterTemplate,
@@ -252,5 +252,37 @@ describe('poster production constraints', () => {
     await expect(getPrintProduct(env, 'unapproved-template')).rejects.toThrow(
       'not available in this store',
     );
+  });
+});
+
+for (const [size, width, height] of [
+  ['12" x 18"', 3600, 5400],
+  ['18" x 24"', 5400, 7200],
+] as const) {
+  test(`uses size-specific print dimensions for ${size}`, () => {
+    expect(selectedRegion(parsePoster(posterTemplate), 'default', size)).toEqual({
+      id: 'default',
+      side: 'print',
+      width,
+      height,
+    });
+  });
+}
+test('a sold-out large poster is omitted from both its sizes and print geometry', () => {
+  const product = parsePoster({
+    ...posterTemplate,
+    colorVariants: [
+      {
+        ...posterTemplate.colorVariants[0],
+        sizeVariants: [
+          { size: '5" x 7"', available: true },
+          { size: '18" x 24"', available: false },
+        ],
+      },
+    ],
+  });
+  expect({ sizes: product.colors[0].sizes, large: product.sizeRegions?.['18" x 24"'] }).toEqual({
+    sizes: ['5" x 7"'],
+    large: undefined,
   });
 });

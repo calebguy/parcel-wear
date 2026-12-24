@@ -39,7 +39,9 @@ FOURTHWALL_TEMPLATE_ID="pro_8be1acca2fe7403f89"
 FOURTHWALL_CHECKOUT_DOMAIN="your-shop.fourthwall.com"
 ```
 
-The **Poster** option uses **Enhanced Matte Paper Poster**, template `pro_15bc29bc8a324d449d`, set as `FOURTHWALL_POSTER_TEMPLATE_ID` in `wrangler.jsonc`. It currently offers **5 × 7 inches**, the size matching Fourthwall’s published `default` region: 1500 × 2100 pixels at 300 DPI. The catalog lists larger sizes but does not provide their individual print-area dimensions; those sizes are intentionally excluded until verified. Both the product and area must support backend rendering. The originally considered Premium Matte Art Print does not support the design pipeline.
+The **Poster** option uses **Enhanced Matte Paper Poster**, template `pro_15bc29bc8a324d449d`, set as `FOURTHWALL_POSTER_TEMPLATE_ID` in `wrangler.jsonc`. It offers **5 × 7, 12 × 18, and 18 × 24 inches**, subject to Fourthwall availability. Each size uses its own full-page 300-DPI canvas: 1500 × 2100, 3600 × 5400, or 5400 × 7200 pixels. The larger sizes were checked with live Fourthwall calibration mockups: full borders and corner markers remained visible, and circles retained their proportions.
+
+Fourthwall's template metadata exposes only the base 5 × 7 region; the tested larger sizes are explicitly defined in `shared/posters.ts`. Each export composites the original captured frame onto the selected page, never a previously resized poster. A 300-DPI canvas does not add detail beyond the captured artwork; physical sample validation remains advisable. Both the product and area must support backend rendering. The originally considered Premium Matte Art Print does not support the design pipeline.
 
 Local settings live in `.dev.vars`; they are **not uploaded** when deploying. For production:
 
@@ -64,7 +66,7 @@ After reviewing the gallery, **Checkout** creates a hidden product using the sam
 
 Restoring a prepared design selects its saved product and settings. Restoring an older prepared shirt retrieves and caches its complete product image gallery. Local frame exploration and placement editing do not call Fourthwall.
 
-**Real-store validation remains:** account API access, full-region placement, production mockup, hidden-product checkout, and a physical sample. The existing Terraform #1674 product was inspected through the read-only product API and returned 22 mockup images. Poster preview/export and preview-to-checkout are covered by automated tests; live poster rendering and a physical sample still need validation. Automated commerce checks use mocks and do not create products or orders. Product creation is documented as Beta. References: [design products](https://docs.fourthwall.com/guides/create-design-products), [direct checkout](https://docs.fourthwall.com/shop-apis/cart-checkout-endpoint).
+**Real-store validation remains:** account API access, full-region placement, production mockup, hidden-product checkout, and a physical sample. The existing Terraform #1674 product was inspected through the read-only product API and returned 22 mockup images. Poster preview/export and preview-to-checkout are covered by automated tests; live calibration previews passed for 12 × 18 and 18 × 24; a physical sample still needs validation. Automated commerce checks use mocks and do not create products or orders. Product creation is documented as Beta. References: [design products](https://docs.fourthwall.com/guides/create-design-products), [direct checkout](https://docs.fourthwall.com/shop-apis/cart-checkout-endpoint).
 
 ## Frame capture
 

@@ -327,6 +327,7 @@ function posterUpload(id: string, width = 1500) {
       'x-captured-at': '2026-12-24T00:00:00Z',
       'x-template-id': posterTemplate.productId,
       'x-region-id': 'default',
+      'x-print-size': '5" x 7"',
       'x-placement': JSON.stringify({ scale: 0.9, x: 0.5, y: 0.5 }),
     },
   });
@@ -355,4 +356,45 @@ test('poster uploads reject dimensions from a different paper size', async () =>
   await expect(saveDesign(posterUpload(crypto.randomUUID(), 2400), env, owner)).rejects.toThrow(
     'dimensions do not match',
   );
+});
+
+for (const [size, width, height] of [
+  ['12" x 18"', 3600, 5400],
+  ['18" x 24"', 5400, 7200],
+] as const) {
+  test(`large poster ${size} keeps its size and print geometry through checkout`, async () => {
+    selectPoster();
+    commerceSelection = { ...commerceSelection, size };
+    sqlite
+      .query("UPDATE designs SET width=?,height=?,size=? WHERE id='design'")
+      .run(width, height, size);
+    await beginPreview(request(commerceSelection), env, input);
+    await new PreviewWorkflow({} as ExecutionContext, env).run(event, step);
+    await beginProduct(request(commerceSelection), env, input);
+    await new ProductWorkflow({} as ExecutionContext, env).run(event, step);
+    expect({
+      status: (await getDesign(env, input)).status,
+      image: calls.find((call) => call.path.endsWith('/media/images'))?.body,
+      sizes: calls
+        .filter((call) => call.path.endsWith('/customizations') || call.path.endsWith('/products'))
+        .map((call) => call.body.sizes),
+    }).toEqual({
+      status: 'ready',
+      image: { fileUrl: 'https://example.com/print.png', width, height },
+      sizes: [[size], [size]],
+    });
+  });
+}
+test('cannot reuse a saved poster for a different size', async () => {
+  selectPoster();
+  sqlite.query("UPDATE designs SET size=? WHERE id='design'").run('5" x 7"');
+  await expect(
+    beginPreview(request({ ...commerceSelection, size: '18" x 24"' }), env, input),
+  ).rejects.toThrow('different size');
+});
+test('legacy small saved posters cannot be silently enlarged by a preview request', async () => {
+  selectPoster();
+  await expect(
+    beginPreview(request({ ...commerceSelection, size: '12" x 18"' }), env, input),
+  ).rejects.toThrow('current product template');
 });

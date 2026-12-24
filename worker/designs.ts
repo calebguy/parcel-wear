@@ -94,7 +94,10 @@ export async function saveDesign(request: Request, env: Env, address: string) {
   const garment = await getPrintProduct(env, templateId);
   if (garment.id !== templateId)
     throw new HttpError(400, 'The product template changed. Please refresh.');
-  const region = selectedRegion(garment, regionId);
+  const size = z.string().min(1).max(40).nullable().parse(request.headers.get('x-print-size'));
+  if (garment.kind === 'poster' && !size)
+    throw new HttpError(400, 'Choose a poster size before saving the print.');
+  const region = selectedRegion(garment, regionId, size);
   const bytes = await readBytes(request, MAX_ARTWORK_BYTES);
   const { width, height } = pngDimensions(bytes);
   if (width !== region.width || height !== region.height)
@@ -105,7 +108,7 @@ export async function saveDesign(request: Request, env: Env, address: string) {
     customMetadata: { tokenId: String(tokenId), capturedAt },
   });
   const inserted = await env.DB.prepare(
-    'INSERT INTO designs(id,address,token_id,artwork_key,width,height,captured_at,created_at,template_id,region,placement_json) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING RETURNING id',
+    'INSERT INTO designs(id,address,token_id,artwork_key,width,height,captured_at,created_at,template_id,region,placement_json,size) VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING RETURNING id',
   )
     .bind(
       id,
@@ -119,6 +122,7 @@ export async function saveDesign(request: Request, env: Env, address: string) {
       templateId,
       regionId,
       JSON.stringify(placement),
+      size,
     )
     .first();
   if (!inserted) await env.ARTWORK.delete(key);
@@ -138,7 +142,9 @@ export async function beginPreview(
   if (design.status !== 'saved') return Response.json(design);
   const garment = await getPrintProduct(env, design.template_id ?? env.FOURTHWALL_TEMPLATE_ID);
   validateSelection(garment, selection);
-  const region = selectedRegion(garment, design.region ?? '');
+  if (design.size && design.size !== selection.size)
+    throw new HttpError(409, 'The saved print has a different size. Generate a new preview.');
+  const region = selectedRegion(garment, design.region ?? '', selection.size);
   if (
     design.template_id !== garment.id ||
     design.width !== region.width ||
@@ -199,7 +205,7 @@ export async function beginProduct(
     throw new HttpError(409, 'Generate a preview before preparing checkout.');
   const garment = await getPrintProduct(env, design.template_id ?? env.FOURTHWALL_TEMPLATE_ID);
   validateSelection(garment, selection);
-  const region = selectedRegion(garment, selection.region);
+  const region = selectedRegion(garment, selection.region, selection.size);
   if (region.width !== design.width || region.height !== design.height)
     throw new HttpError(409, 'Print dimensions changed. Generate a new preview first.');
   if (garment.id !== design.template_id)

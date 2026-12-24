@@ -35,7 +35,7 @@ export class ProductWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
           !current.colors.find((color) => color.name === design.color)?.sizes.includes(design.size)
         )
           throw new Error('This selection is no longer available.');
-        const region = selectedRegion(current, design.region ?? current.region);
+        const region = selectedRegion(current, design.region ?? current.region, design.size);
         if (region.width !== design.width || region.height !== design.height)
           throw new Error('The print dimensions changed.');
         return { ...current, region: region.id, width: region.width, height: region.height };
