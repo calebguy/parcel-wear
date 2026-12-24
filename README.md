@@ -52,9 +52,15 @@ After the Worker exists, enter secrets through Cloudflare's Worker Settings → 
 
 The checkout value is a hostname, without `https://` or a path. `FOURTHWALL_PROFIT_USD` defaults to 10 and is the added profit margin, not the retail price. Change it in `wrangler.jsonc` or override it locally. Final price, shipping, and tax appear at Fourthwall checkout.
 
-The app uploads a PNG matching the template's actual dimensions, registers it in the media library, and creates a hidden product with the chosen color and size. Margins are baked into the PNG using `FULL_REGION`. A durable job prepares the real mockup and checkout URL for the matching **variant**. Local frame exploration does not call Fourthwall.
+Choose **Front** or **Back**, then adjust artwork size and horizontal/vertical position. Placement preserves the artwork's proportions and stays within the selected region. The selected Comfort Colors tee supports `front_large` and `back_large`, both 2250 × 2700 pixels (15 × 18 inches).
 
-**Real-store validation remains:** account API access, full-region placement, production mockup, hidden-product checkout, and a physical sample. No real product or order has been created during development. Product creation is documented as Beta. References: [design products](https://docs.fourthwall.com/guides/create-design-products), [direct checkout](https://docs.fourthwall.com/shop-apis/cart-checkout-endpoint).
+**Generate mockups** saves the composed PNG and runs a preview Workflow using Fourthwall's customization API. It does not create a purchasable product. The main preview shows the returned image gallery, with thumbnails and full-size image links. Rendering happens on demand, not on every slider movement.
+
+After reviewing the gallery, **Use this design · prepare checkout** creates a hidden product using the same uploaded image, region, color, and size. Scale and position are baked into transparent margins in the PNG with `FULL_REGION`. Changing the frame or any shirt/placement setting invalidates the preview and checkout link. Product creation has no automatic retries.
+
+Restoring an older prepared shirt retrieves and caches its complete product image gallery. Local frame exploration and placement editing do not call Fourthwall.
+
+**Real-store validation remains:** account API access, full-region placement, production mockup, hidden-product checkout, and a physical sample. The existing Terraform #1674 product was inspected through the read-only product API and returned 22 mockup images. Automated commerce checks use mocks and do not create products or orders. Product creation is documented as Beta. References: [design products](https://docs.fourthwall.com/guides/create-design-products), [direct checkout](https://docs.fourthwall.com/shop-apis/cart-checkout-endpoint).
 
 ## Frame capture
 
@@ -88,7 +94,7 @@ This loads real Ethereum artwork and writes inspection images to `/tmp/terraform
 
 ## Deployment
 
-Live site: **https://terraform-shirts.calebgcarithers.workers.dev**. Deployed to Cloudflare Workers with D1, R2, the product Workflow, and hourly session cleanup. Fourthwall ordering remains disabled pending store configuration. See [operations](docs/operations.md) for resources, secrets, job recovery, and launch checks. Credentials remain server-side; never put them in `VITE_` variables. Secrets, build output, and local database state are ignored by Git.
+Live site: **https://terraform-shirts.calebgcarithers.workers.dev**. Deployed to Cloudflare Workers with D1, R2, the product Workflow, and hourly session cleanup. Ordering requires configured Fourthwall credentials, template, and checkout hostname. `bun run deploy` builds, applies pending remote D1 migrations, and deploys both Workflows. See [operations](docs/operations.md) for resources, secrets, job recovery, and launch checks. Credentials remain server-side; never put them in `VITE_` variables. Secrets, build output, and local database state are ignored by Git.
 
 The Cloudflare Vite plugin is pinned to the Wrangler-compatible 1.x series. Its 2.x series uses another configuration system; do not upgrade it independently of build/deploy configuration.
 

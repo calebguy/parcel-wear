@@ -24,6 +24,7 @@
   "r2_buckets": [{ "binding": "ARTWORK", "bucket_name": "terraform-shirts-artwork" }],
   "workflows": [
     { "binding": "PRODUCTS", "name": "terraform-shirts-products", "class_name": "ProductWorkflow" },
+    { "binding": "PREVIEWS", "name": "terraform-shirts-previews", "class_name": "PreviewWorkflow" },
   ],
   "vars": {
     "FOURTHWALL_TEMPLATE_ID": "pro_8be1acca2fe7403f89",

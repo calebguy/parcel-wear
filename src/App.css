@@ -468,12 +468,6 @@ footer,
   font-size: 11px;
   line-height: 1.8;
 }
-.official-mockup {
-  width: 100%;
-  max-height: 350px;
-  object-fit: contain;
-  margin: 14px 0;
-}
 .order-result .primary {
   margin-top: 15px;
 }
@@ -700,5 +694,107 @@ dialog p {
   }
   .preview-label {
     font-size: 8px;
+  }
+}
+
+.placement-controls {
+  border: 0;
+  padding: 0;
+  margin: 20px 0 26px;
+  min-width: 0;
+}
+.placement-controls legend {
+  font-size: 11px;
+  color: #6c7363;
+  margin-bottom: 12px;
+}
+.print-sides {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.print-sides button {
+  flex: 1;
+  border: 1px solid #d5dace;
+  padding: 10px;
+  border-radius: 3px;
+  background: transparent;
+}
+.print-sides button[aria-pressed='true'] {
+  border-color: #85936e;
+  background: #e7ecd9;
+}
+.placement-slider {
+  display: block;
+  margin: 12px 0;
+  font-size: 11px;
+}
+.placement-slider > span {
+  display: flex;
+  justify-content: space-between;
+}
+.placement-slider input {
+  width: 100%;
+  margin: 8px 0 0;
+  accent-color: #657d4b;
+  cursor: pointer;
+  min-height: 28px;
+}
+.mockup-gallery {
+  min-width: 0;
+}
+.mockup-main {
+  position: relative;
+  background: #edf0e7;
+  border: 1px solid #dfe3d7;
+  text-align: center;
+}
+.mockup-main > img {
+  display: block;
+  width: 100%;
+  height: 520px;
+  object-fit: contain;
+}
+.mockup-main > p {
+  padding: 15px;
+  font-size: 12px;
+}
+.mockup-enlarge {
+  display: inline-block;
+  padding: 10px 14px;
+  font-size: 11px;
+  color: #555e4b;
+}
+.mockup-thumbnails {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 12px 2px;
+}
+.mockup-thumbnails button {
+  flex: 0 0 62px;
+  padding: 2px;
+  background: #edf0e7;
+  border: 1px solid transparent;
+  border-radius: 2px;
+}
+.mockup-thumbnails button[aria-pressed='true'] {
+  border-color: #657d4b;
+}
+.mockup-thumbnails img {
+  display: block;
+  width: 56px;
+  height: 72px;
+  object-fit: contain;
+}
+.mockup-caption {
+  font-size: 10px;
+  color: #758168;
+  margin: 0;
+  text-align: center;
+}
+@media (max-width: 600px) {
+  .mockup-main > img {
+    height: 390px;
   }
 }

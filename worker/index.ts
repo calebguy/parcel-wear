@@ -3,8 +3,9 @@ import { challenge, verify, logout, sessionAddress, requireSession } from './aut
 import { getArtwork, getOwnedParcels, tokenIdSchema } from './ethereum';
 import { HttpError, requireSameOrigin, takeRateSlot } from './http';
 import { getGarment, shopReady } from './fourthwall';
-import { saveDesign, getDesign, beginProduct } from './designs';
+import { saveDesign, designWithGallery, beginProduct, beginPreview } from './designs';
 export { ProductWorkflow } from './product-workflow';
+export { PreviewWorkflow } from './preview-workflow';
 
 async function route(request: Request, env: Env) {
   const url = new URL(request.url);
@@ -52,7 +53,10 @@ async function route(request: Request, env: Env) {
     const design = path.match(/^\/api\/designs\/([a-f0-9-]{36})$/);
     if (design)
       return Response.json(
-        await getDesign(env, { id: design[1], address: await requireSession(request, env) }),
+        await designWithGallery(env, {
+          id: design[1],
+          address: await requireSession(request, env),
+        }),
       );
   } else {
     if (path === '/api/auth/challenge') return challenge(request, env);
@@ -60,6 +64,12 @@ async function route(request: Request, env: Env) {
     if (path === '/api/auth/logout') return logout(request, env);
     if (path === '/api/designs')
       return saveDesign(request, env, await requireSession(request, env));
+    const preview = path.match(/^\/api\/designs\/([a-f0-9-]{36})\/preview$/);
+    if (preview)
+      return beginPreview(request, env, {
+        id: preview[1],
+        address: await requireSession(request, env),
+      });
     const product = path.match(/^\/api\/designs\/([a-f0-9-]{36})\/product$/);
     if (product)
       return beginProduct(request, env, {

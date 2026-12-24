@@ -71,7 +71,7 @@ test('limits saved frames to five', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Select captured frame/ })).toHaveCount(5);
 });
 
-test('connects an injected wallet, browses owned parcels, and prepares checkout', async ({
+test('edits back placement, reviews mockups, and creates checkout from the reviewed design', async ({
   page,
 }) => {
   const { generatePrivateKey, privateKeyToAccount } = await import('viem/accounts');
@@ -108,6 +108,10 @@ test('connects an injected wallet, browses owned parcels, and prepares checkout'
         region: 'front_large',
         width: 1000,
         height: 1200,
+        regions: [
+          { id: 'front_large', side: 'front', width: 1000, height: 1200 },
+          { id: 'back_large', side: 'back', width: 1200, height: 1500 },
+        ],
         colors: [{ name: 'Black', hex: '#131313', sizes: ['M', 'L'] }],
       },
     }),
@@ -130,10 +134,28 @@ test('connects an injected wallet, browses owned parcels, and prepares checkout'
   );
   let uploadedSize: { width: number; height: number } | undefined;
   let designId = '';
+  let phase = 'saved';
+  let productRequests = 0;
+  let savedRegion = '';
+  let savedPlacement: unknown;
+  const submittedIds: string[] = [];
+  const mockups = [
+    { url: 'https://example.com/front.png' },
+    { url: 'https://example.com/back.png' },
+  ];
+  await page.route('https://example.com/*.png', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"><rect width="50" height="50" fill="white"/></svg>',
+    }),
+  );
   await page.route('**/api/designs', (route) => {
     const body = route.request().postDataBuffer()!;
     uploadedSize = { width: body.readUInt32BE(16), height: body.readUInt32BE(20) };
     designId = route.request().headers()['x-design-id'];
+    submittedIds.push(designId);
+    savedRegion = route.request().headers()['x-region-id'];
+    savedPlacement = JSON.parse(route.request().headers()['x-placement']);
     return route.fulfill({
       json: {
         id: designId,
@@ -145,27 +167,43 @@ test('connects an injected wallet, browses owned parcels, and prepares checkout'
       },
     });
   });
-  await page.route('**/api/designs/*/product', (route) =>
-    route.fulfill({
+  await page.route('**/api/designs/*/preview', (route) => {
+    phase = 'preview_ready';
+    return route.fulfill({
       json: {
         id: designId,
         token_id: 1674,
-        status: 'queued',
+        status: 'preview_queued',
         checkout_url: null,
         mockup_url: null,
-        error: null,
       },
-    }),
-  );
+    });
+  });
+  await page.route('**/api/designs/*/product', (route) => {
+    productRequests++;
+    expect(route.request().postDataJSON()).toEqual({
+      color: 'Black',
+      size: 'M',
+      region: 'back_large',
+    });
+    phase = 'ready';
+    return route.fulfill({ json: { id: designId, token_id: 1674, status: 'queued', mockups } });
+  });
   await page.route(/\/api\/designs\/[^/]+$/, (route) =>
     route.fulfill({
       json: {
         id: designId,
         token_id: 1674,
-        status: 'ready',
+        status: phase,
+        color: 'Black',
+        size: 'M',
+        region: savedRegion,
+        mockups,
         checkout_url:
-          'https://example.fourthwall.com/cart/checkout?products=11111111-1111-4111-8111-111111111111:1',
-        mockup_url: 'https://example.com/mockup.png',
+          phase === 'ready'
+            ? 'https://example.fourthwall.com/cart/checkout?products=11111111-1111-4111-8111-111111111111:1'
+            : null,
+        mockup_url: mockups[0].url,
         error: null,
       },
     }),
@@ -176,10 +214,82 @@ test('connects an injected wallet, browses owned parcels, and prepares checkout'
   await expect(page.getByText('Your parcel', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Capture this frame' })).toBeEnabled();
   await page.getByRole('button', { name: 'Capture this frame' }).click();
-  await page.getByRole('button', { name: 'Prepare shirt for checkout' }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('slider', { name: 'Artwork size' }).fill('60');
+  await page.getByRole('slider', { name: 'Horizontal position' }).fill('25');
+  await page.getByRole('slider', { name: 'Vertical position' }).fill('75');
+  await page.getByRole('button', { name: 'Generate mockups' }).click();
+  await expect(page.getByRole('button', { name: 'View mockup 2' })).toBeVisible();
+  expect(productRequests).toBe(0);
+  expect(savedPlacement).toEqual({ scale: 0.6, x: 0.25, y: 0.75 });
+  await page.getByRole('button', { name: 'View mockup 2' }).click();
+  await expect(page.getByRole('img', { name: 'Fourthwall mockup 2' })).toHaveAttribute(
+    'src',
+    mockups[1].url,
+  );
+  await page.getByRole('slider', { name: 'Artwork size' }).fill('70');
+  await expect(page.getByRole('group', { name: 'Mockup views' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Use this design' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Generate mockups' }).click();
+  await expect(page.getByRole('button', { name: 'Use this design' })).toBeVisible();
+  expect(new Set(submittedIds).size).toBe(2);
+  await page.getByRole('button', { name: 'Use this design' }).click();
   await expect(page.getByRole('link', { name: 'Continue to Fourthwall' })).toHaveAttribute(
     'href',
     /example\.fourthwall\.com\/cart\/checkout\?products=/,
   );
-  expect(uploadedSize).toEqual({ width: 1000, height: 1200 });
+  expect(uploadedSize).toEqual({ width: 1200, height: 1500 });
+  expect(productRequests).toBe(1);
+  await page.getByRole('button', { name: 'Front', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Continue to Fourthwall' })).toHaveCount(0);
+});
+
+test('restores the full gallery for a prepared shirt on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openStudio(page);
+  const address = '0x0000000000000000000000000000000000000001';
+  await page.route('**/api/session', (route) => route.fulfill({ json: { address } }));
+  await page.route('**/api/parcels*', (route) =>
+    route.fulfill({ json: { parcels: [], cursor: null } }),
+  );
+  await page.route(/\/api\/designs\/[^/]+$/, (route) =>
+    route.fulfill({
+      json: {
+        id: 'restored-design',
+        token_id: 1674,
+        status: 'ready',
+        color: 'White',
+        size: 'M',
+        region: 'back_large',
+        placement: { scale: 0.65, x: 0.3, y: 0.7 },
+        checkout_url: 'https://example.fourthwall.com/cart/checkout?products=variant:1',
+        mockups: Array.from({ length: 22 }, (_, index) => ({
+          url: `https://example.com/view-${index}.png`,
+        })),
+      },
+    }),
+  );
+  await page.route('https://example.com/*.png', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"/>',
+    }),
+  );
+  await page.reload();
+  await page.evaluate(
+    (address) => sessionStorage.setItem(`terraform-shirts:design:${address}`, 'restored-design'),
+    address,
+  );
+  await page.getByRole('button', { name: 'Restore last prepared shirt' }).click();
+  await expect(page.getByRole('button', { name: /View mockup / })).toHaveCount(22);
+  await expect(page.getByRole('button', { name: 'Back', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByRole('slider', { name: 'Artwork size' })).toHaveValue('65');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'View mockup 22', exact: true }).click();
+  await expect(page.getByRole('img', { name: 'Fourthwall mockup 22' })).toBeVisible();
+  await page.getByRole('slider', { name: 'Vertical position' }).fill('50');
+  await expect(page.getByRole('link', { name: 'Continue to Fourthwall' })).toHaveCount(0);
 });

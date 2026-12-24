@@ -9,18 +9,35 @@ export type Parcel = {
 export type TokenArtwork = { id: number; html: string; name: string; block: string; owner: string };
 export type Session = { address: string | null };
 export type ShopConfig = { ordering: boolean; gallery: boolean };
+export type PrintRegion = { id: string; side: 'front' | 'back'; width: number; height: number };
+export type Placement = { scale: number; x: number; y: number };
+export type Mockup = { url: string; color?: string; region?: string; style?: string };
 export type Garment = {
   id: string;
   name: string;
   region: string;
   width: number;
   height: number;
+  regions: PrintRegion[];
   colors: { name: string; hex: string; sizes: string[] }[];
 };
 export type Design = {
   id: string;
   token_id: number;
-  status: 'saved' | 'queued' | 'creating' | 'ready' | 'review';
+  status:
+    | 'saved'
+    | 'preview_queued'
+    | 'rendering'
+    | 'preview_ready'
+    | 'queued'
+    | 'creating'
+    | 'ready'
+    | 'review';
+  mockups?: Mockup[];
+  placement?: Placement | null;
+  region?: string | null;
+  color?: string | null;
+  size?: string | null;
   checkout_url: string | null;
   mockup_url: string | null;
   error: string | null;

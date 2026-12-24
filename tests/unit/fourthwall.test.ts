@@ -5,6 +5,9 @@ import {
   designProductBody,
   parseGarment,
   validMockup,
+  mockupGallery,
+  selectedRegion,
+  productMockups,
 } from '../../worker/fourthwall';
 import { beginProduct } from '../../worker/designs';
 const template = {
@@ -129,3 +132,66 @@ test('rejects embroidery-only front regions', () =>
   ));
 test('rejects garments without available colors', () =>
   expect(() => parseGarment({ ...template, colorVariants: [] })).toThrow('available colors'));
+
+test('prefers the available large back region and excludes unavailable legacy regions', () => {
+  const garment = parseGarment({
+    ...template,
+    customizableAreas: [
+      ...template.customizableAreas,
+      { ...template.customizableAreas[0], regionId: 'back', available: false },
+      { ...template.customizableAreas[0], regionId: 'back_large' },
+    ],
+  });
+  expect(selectedRegion(garment, 'back_large')).toEqual({
+    id: 'back_large',
+    side: 'back',
+    width: 4500,
+    height: 5400,
+  });
+});
+test('rejects an unavailable side instead of printing on the front', () => {
+  expect(() => selectedRegion(parseGarment(template), 'back_large')).toThrow('side');
+});
+test('gallery keeps all safe selected-color views and removes duplicates', () => {
+  expect(
+    mockupGallery(
+      [
+        { url: 'https://example.com/front.png', color: 'Black' },
+        { url: 'https://example.com/front.png', color: 'Black' },
+        { url: 'https://example.com/back.png', color: 'Black' },
+        { url: 'https://example.com/white.png', color: 'White' },
+        { url: 'javascript:alert(1)', color: 'Black' },
+      ],
+      'Black',
+    ).map((image) => image.url),
+  ).toEqual(['https://example.com/front.png', 'https://example.com/back.png']);
+});
+test('product gallery uses images of the selected variant', () => {
+  expect(
+    productMockups(
+      {
+        images: [{ url: 'https://example.com/wrong.png' }],
+        variants: [
+          {
+            attributes: { color: { name: 'Black' }, size: { name: 'M' } },
+            images: [{ url: 'https://example.com/right.png' }],
+          },
+        ],
+      },
+      { color: 'Black', size: 'M' },
+    ),
+  ).toEqual([{ url: 'https://example.com/right.png' }]);
+});
+
+test('back mockups appear before other garment views', () => {
+  expect(
+    mockupGallery(
+      [
+        { url: 'https://example.com/front.png', region: 'front_large' },
+        { url: 'https://example.com/back.png', region: 'back_large' },
+      ],
+      'Black',
+      'back_large',
+    ).map((image) => image.region),
+  ).toEqual(['back_large', 'front_large']);
+});

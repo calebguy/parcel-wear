@@ -1,3 +1,5 @@
+import type { Placement } from '../../shared/types';
+export const DEFAULT_PLACEMENT: Placement = { scale: 0.84, x: 0.5, y: 0.2 };
 export type CapturedFrame = {
   id: string;
   url: string;
@@ -13,18 +15,24 @@ export function fitArtwork(input: {
   height: number;
   imageWidth: number;
   imageHeight: number;
+  placement?: Placement;
 }) {
-  const scale = Math.min(
-    (input.width * 0.84) / input.imageWidth,
-    (input.height * 0.84) / input.imageHeight,
-  );
+  const placement = input.placement ?? DEFAULT_PLACEMENT;
+  const scale =
+    Math.min(input.width / input.imageWidth, input.height / input.imageHeight) * placement.scale;
   const width = input.imageWidth * scale;
   const height = input.imageHeight * scale;
-  return { x: (input.width - width) / 2, y: input.height * 0.05, width, height };
+  return {
+    x: (input.width - width) * placement.x,
+    y: (input.height - height) * placement.y,
+    width,
+    height,
+  };
 }
 export async function composePrint(
   frame: CapturedFrame,
   dimensions: { width: number; height: number },
+  placement: Placement = DEFAULT_PLACEMENT,
 ) {
   const bitmap = await createImageBitmap(frame.blob);
   const canvas = document.createElement('canvas');
@@ -32,12 +40,13 @@ export async function composePrint(
   canvas.height = dimensions.height;
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Your browser could not prepare the print image.');
-  const placement = fitArtwork({
+  const bounds = fitArtwork({
     ...dimensions,
+    placement,
     imageWidth: frame.width,
     imageHeight: frame.height,
   });
-  context.drawImage(bitmap, placement.x, placement.y, placement.width, placement.height);
+  context.drawImage(bitmap, bounds.x, bounds.y, bounds.width, bounds.height);
   bitmap.close();
   const blob = await new Promise<Blob>((resolve, reject) =>
     canvas.toBlob(

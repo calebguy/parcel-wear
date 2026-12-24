@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { readBytes, requireSameOrigin, takeRateSlot } from '../../worker/http';
-import { pngDimensions } from '../../worker/designs';
+import { pngDimensions, parsePlacement } from '../../worker/designs';
 import { tokenIdSchema } from '../../worker/ethereum';
 import { fitArtwork } from '../../src/lib/print';
 function pngHeader(width: number, height: number) {
@@ -80,3 +80,36 @@ test('rate limit remains atomic under concurrent requests', async () => {
     sqlite.close();
   }
 });
+
+for (const scale of [0.2, 0.6, 1]) {
+  for (const x of [0, 0.5, 1]) {
+    for (const y of [0, 0.5, 1]) {
+      test(`artwork fits the print area at scale ${scale}, position ${x},${y}`, () => {
+        const box = fitArtwork({
+          width: 2250,
+          height: 2700,
+          imageWidth: 3880,
+          imageHeight: 5600,
+          placement: { scale, x, y },
+        });
+        expect(
+          box.x >= 0 &&
+            box.y >= 0 &&
+            box.x + box.width <= 2250 + 0.001 &&
+            box.y + box.height <= 2700 + 0.001,
+        ).toBe(true);
+      });
+    }
+  }
+}
+
+for (const placement of [
+  '{',
+  '{}',
+  '{"scale":2,"x":0.5,"y":0.5}',
+  '{"scale":0.5,"x":-1,"y":0.5}',
+  '{"scale":0.5,"x":0.5,"y":2}',
+]) {
+  test(`rejects malformed or out-of-bounds placement ${placement}`, () =>
+    expect(() => parsePlacement(placement)).toThrow());
+}

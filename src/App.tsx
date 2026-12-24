@@ -1,14 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Design, Garment, Parcel, Session, ShopConfig, TokenArtwork } from '../shared/types';
+import type {
+  Design,
+  Garment,
+  Parcel,
+  Placement,
+  PrintRegion,
+  Session,
+  ShopConfig,
+  TokenArtwork,
+} from '../shared/types';
 import { ArtworkPlayer } from './components/ArtworkPlayer';
 import { ShirtPreview } from './components/ShirtPreview';
+import { PlacementControls } from './components/PlacementControls';
+import { MockupGallery } from './components/MockupGallery';
 import { WalletDialog } from './components/WalletDialog';
 import { api, message, post } from './lib/api';
-import { composePrint, downloadFile } from './lib/print';
+import { composePrint, downloadFile, DEFAULT_PLACEMENT } from './lib/print';
 import type { CapturedFrame } from './lib/print';
 import type { Wallet } from './lib/wallet';
 import './App.css';
 
+const STUDY_REGIONS: PrintRegion[] = [
+  { id: 'front_large', side: 'front', width: 2250, height: 2700 },
+  { id: 'back_large', side: 'back', width: 2250, height: 2700 },
+];
 const STUDY_COLORS = [
   { name: 'Ink', hex: '#222321', sizes: [] },
   { name: 'Natural', hex: '#e5e0d4', sizes: [] },
@@ -41,17 +56,27 @@ export default function App() {
   const [garment, setGarment] = useState<Garment | null>(null);
   const [color, setColor] = useState('Ink');
   const [size, setSize] = useState('');
+  const [regionId, setRegionId] = useState('front_large');
+  const [placement, setPlacement] = useState<Placement>({ ...DEFAULT_PLACEMENT });
   const [design, setDesign] = useState<Design | null>(null);
   const [busy, setBusy] = useState(false);
   const [orderError, setOrderError] = useState('');
   const submission = useRef<{ key: string; id: string } | null>(null);
   const frame = frames.find((item) => item.id === selected) ?? null;
+  const regions = garment?.regions ?? STUDY_REGIONS;
+  const region = regions.find((item) => item.id === regionId) ?? regions[0];
   const colors = garment?.colors ?? STUDY_COLORS;
   const chosenColor = colors.find((item) => item.name === color) ?? colors[0];
   const owned = address && artwork?.owner.toLowerCase() === address.toLowerCase();
   const designId = design?.id;
   const designStatus = design?.status;
-  const pending = busy || design?.status === 'queued' || design?.status === 'creating';
+  const pending =
+    busy || ['preview_queued', 'rendering', 'queued', 'creating'].includes(design?.status ?? '');
+  const mockups = design?.mockups?.length
+    ? design.mockups
+    : design?.mockup_url
+      ? [{ url: design.mockup_url }]
+      : [];
 
   useEffect(() => {
     let active = true;
@@ -76,6 +101,7 @@ export default function App() {
       .then((value) => {
         if (!active) return;
         setGarment(value);
+        setRegionId(value.region);
         setColor(value.colors[0]?.name ?? '');
         setSize(value.colors[0]?.sizes[0] ?? '');
       })
@@ -154,7 +180,12 @@ export default function App() {
     };
   }, [wallet]);
   useEffect(() => {
-    if (!designId || !designStatus || !['queued', 'creating'].includes(designStatus)) return;
+    if (
+      !designId ||
+      !designStatus ||
+      !['preview_queued', 'rendering', 'queued', 'creating'].includes(designStatus)
+    )
+      return;
     let active = true;
     let timer: number;
     const poll = async () => {
@@ -213,9 +244,7 @@ export default function App() {
       setOrderError(message(error));
     }
   }
-  async function prepareShirt() {
-    // The session is the gallery resource key; clear results when it changes.
-    // oxlint-disable-next-line react/set-state-in-effect
+  async function generatePreview() {
     if (!address) {
       setWalletOpen(true);
       return;
@@ -224,10 +253,17 @@ export default function App() {
     setBusy(true);
     setOrderError('');
     try {
-      const key = `${frame.id}:${garment.id}:${chosenColor.name}:${size}`;
+      const key = JSON.stringify([
+        frame.id,
+        garment.id,
+        chosenColor.name,
+        size,
+        region.id,
+        placement,
+      ]);
       if (submission.current?.key !== key) submission.current = { key, id: crypto.randomUUID() };
       const id = submission.current.id;
-      const print = await composePrint(frame, garment);
+      const print = await composePrint(frame, region, placement);
       await api<Design>('/api/designs', {
         method: 'POST',
         body: print,
@@ -236,17 +272,43 @@ export default function App() {
           'x-token-id': String(tokenId),
           'x-design-id': id,
           'x-captured-at': frame.capturedAt,
+          'x-template-id': garment.id,
+          'x-region-id': region.id,
+          'x-placement': JSON.stringify(placement),
         },
       });
       sessionStorage.setItem(designStorage(address), id);
       setDesign(
-        await post<Design>(`/api/designs/${id}/product`, { color: chosenColor.name, size }),
+        await post<Design>(`/api/designs/${id}/preview`, { color: chosenColor.name, size }),
       );
     } catch (error) {
       setOrderError(message(error));
     } finally {
       setBusy(false);
     }
+  }
+  async function prepareCheckout() {
+    if (!design || design.status !== 'preview_ready') return;
+    setBusy(true);
+    setOrderError('');
+    try {
+      setDesign(
+        await post<Design>(`/api/designs/${design.id}/product`, {
+          color: design.color,
+          size: design.size,
+          region: design.region,
+        }),
+      );
+    } catch (error) {
+      setOrderError(message(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function changePlacement(next: Placement) {
+    setPlacement(next);
+    setDesign(null);
+    setOrderError('');
   }
   async function restoreDesign() {
     if (!address) return;
@@ -256,7 +318,12 @@ export default function App() {
       return;
     }
     try {
-      setDesign(await api<Design>(`/api/designs/${id}`));
+      const restored = await api<Design>(`/api/designs/${id}`);
+      setDesign(restored);
+      if (restored.color) setColor(restored.color);
+      if (restored.size) setSize(restored.size);
+      if (restored.region) setRegionId(restored.region);
+      if (restored.placement) setPlacement(restored.placement);
       setOrderError('');
     } catch (error) {
       setOrderError(message(error));
@@ -441,19 +508,31 @@ export default function App() {
           ) : null}
         </section>
         <section className="garment" aria-label="Preview your shirt">
-          <div className="shirt-stage">
-            <ShirtPreview
-              frame={frame}
-              color={chosenColor?.hex ?? '#222321'}
-              ratio={garment ? garment.width / garment.height : 4500 / 5400}
-            />
-            <span className="preview-label">Placement study · final mockup before checkout</span>
-          </div>
+          {mockups.length ? (
+            <MockupGallery key={`${design?.id}:${design?.status}`} images={mockups} />
+          ) : (
+            <div className="shirt-stage">
+              <ShirtPreview
+                frame={frame}
+                color={chosenColor?.hex ?? '#222321'}
+                ratio={region.width / region.height}
+                placement={placement}
+                side={region.side}
+              />
+              <span className="preview-label">
+                {region.side === 'back' ? 'Back' : 'Front'} · placement preview
+              </span>
+            </div>
+          )}
           <div className="shirt-controls">
             <div className="shirt-name">
               <h2>{garment?.name ?? 'Terraform tee'}</h2>
               <span>
-                {frame ? `Frame ${(frame.elapsed / 1000).toFixed(1)}s` : 'Choose a frame'}
+                {design
+                  ? `Terraform #${design.token_id}`
+                  : frame
+                    ? `Frame ${(frame.elapsed / 1000).toFixed(1)}s`
+                    : 'Choose a frame'}
               </span>
             </div>
             <div className="color-row">
@@ -495,6 +574,18 @@ export default function App() {
                 ))}
               </div>
             ) : null}
+            <PlacementControls
+              regions={regions}
+              region={region}
+              placement={placement}
+              disabled={pending}
+              onRegion={(id) => {
+                setRegionId(id);
+                setDesign(null);
+                setOrderError('');
+              }}
+              onPlacement={changePlacement}
+            />
             <button
               className="primary"
               disabled={!frame}
@@ -515,12 +606,14 @@ export default function App() {
                   (Boolean(address) && !garment) ||
                   Boolean(design && design.status !== 'saved')
                 }
-                onClick={() => void prepareShirt()}
+                onClick={() => void generatePreview()}
               >
                 {pending
-                  ? 'Preparing your shirt…'
+                  ? design?.status === 'queued' || design?.status === 'creating'
+                    ? 'Preparing checkout…'
+                    : 'Generating mockups…'
                   : address
-                    ? 'Prepare shirt for checkout'
+                    ? 'Generate mockups'
                     : 'Connect to make this shirt'}
                 <span>↗</span>
               </button>
@@ -542,15 +635,23 @@ export default function App() {
                 <p>
                   Design {design.id.slice(0, 8)} · Terraform #{design.token_id}
                 </p>
-                {design.status === 'ready' && design.checkout_url ? (
+                <p>
+                  {design.color} · {design.size} ·{' '}
+                  {design.region?.startsWith('back') ? 'Back print' : 'Front print'}
+                </p>
+                {design.status === 'preview_ready' ? (
                   <>
-                    {design.mockup_url ? (
-                      <img
-                        className="official-mockup"
-                        src={design.mockup_url}
-                        alt="Fourthwall's final production mockup"
-                      />
-                    ) : null}
+                    <p>Review these mockups before preparing checkout.</p>
+                    <button
+                      className="primary"
+                      disabled={pending}
+                      onClick={() => void prepareCheckout()}
+                    >
+                      Use this design · prepare checkout <span>↗</span>
+                    </button>
+                  </>
+                ) : design.status === 'ready' && design.checkout_url ? (
+                  <>
                     <p>Check the final print placement before ordering.</p>
                     <a
                       className="primary"
@@ -563,12 +664,16 @@ export default function App() {
                     <p className="small-note">Final price, shipping, and taxes at checkout.</p>
                   </>
                 ) : (
-                  <p>{design.error || 'Your artwork is saved. Preparing the production mockup…'}</p>
+                  <p>{design.error || 'Your artwork is saved. Preparing your shirt…'}</p>
                 )}
               </div>
             ) : null}
             {address ? (
-              <button className="text-button" onClick={() => void restoreDesign()}>
+              <button
+                className="text-button"
+                disabled={pending}
+                onClick={() => void restoreDesign()}
+              >
                 Restore last prepared shirt
               </button>
             ) : null}

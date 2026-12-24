@@ -1,7 +1,14 @@
 import { z } from 'zod';
 import { tokenIdSchema, assertOwnership } from './ethereum';
 import { HttpError, readBytes, readJson, takeRateSlot } from './http';
-import { getGarment, shopReady } from './fourthwall';
+import {
+  getGarment,
+  shopReady,
+  selectedRegion,
+  fourthwall,
+  productMockups,
+  mockupSchema,
+} from './fourthwall';
 import type { Design } from '../shared/types';
 
 export const MAX_ARTWORK_BYTES = 16 * 1024 * 1024;
@@ -27,6 +34,21 @@ export function pngDimensions(bytes: Uint8Array) {
     throw new HttpError(400, 'The print image has unsupported dimensions.');
   return { width, height };
 }
+export function parsePlacement(value: string | null) {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value ?? '{}');
+  } catch {
+    throw new HttpError(400, 'Invalid print placement.');
+  }
+  return z
+    .object({
+      scale: z.number().min(0.2).max(1),
+      x: z.number().min(0).max(1),
+      y: z.number().min(0).max(1),
+    })
+    .parse(parsed);
+}
 export async function getDesign(env: Env, input: { id: string; address: string }) {
   const design = await env.DB.prepare('SELECT * FROM designs WHERE id=? AND address=?')
     .bind(input.id, input.address)
@@ -38,10 +60,21 @@ export async function getDesign(env: Env, input: { id: string; address: string }
         height: number;
         color: string;
         size: string;
+        product_id: string | null;
+        template_id: string | null;
+        region: string | null;
+        placement_json: string | null;
+        image_id: string | null;
+        customization_id: string | null;
+        mockups_json: string;
       }
     >();
   if (!design) throw new HttpError(404, 'This design could not be found.');
-  return design;
+  return {
+    ...design,
+    placement: design.placement_json ? parsePlacement(design.placement_json) : null,
+    mockups: z.array(mockupSchema).parse(JSON.parse(design.mockups_json || '[]')),
+  };
 }
 export async function saveDesign(request: Request, env: Env, address: string) {
   if (!(await takeRateSlot(env.DB, { key: `save:${address}`, limit: 10, seconds: 3600 })))
@@ -54,22 +87,43 @@ export async function saveDesign(request: Request, env: Env, address: string) {
     .first();
   if (existing) return Response.json(await getDesign(env, { id, address }));
   await assertOwnership(env, { address, tokenId });
+  const templateId = z.string().min(1).parse(request.headers.get('x-template-id'));
+  const regionId = z.string().min(1).parse(request.headers.get('x-region-id'));
+  const placement = parsePlacement(request.headers.get('x-placement'));
+  const garment = await getGarment(env);
+  if (garment.id !== templateId)
+    throw new HttpError(400, 'The shirt template changed. Please refresh.');
+  const region = selectedRegion(garment, regionId);
   const bytes = await readBytes(request, MAX_ARTWORK_BYTES);
   const { width, height } = pngDimensions(bytes);
+  if (width !== region.width || height !== region.height)
+    throw new HttpError(400, 'The print dimensions do not match this side.');
   const key = `${address.toLowerCase()}/${id}/${crypto.randomUUID()}.png`;
   await env.ARTWORK.put(key, bytes, {
     httpMetadata: { contentType: 'image/png' },
     customMetadata: { tokenId: String(tokenId), capturedAt },
   });
   const inserted = await env.DB.prepare(
-    'INSERT INTO designs(id,address,token_id,artwork_key,width,height,captured_at,created_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING RETURNING id',
+    'INSERT INTO designs(id,address,token_id,artwork_key,width,height,captured_at,created_at,template_id,region,placement_json) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING RETURNING id',
   )
-    .bind(id, address, tokenId, key, width, height, capturedAt, Date.now())
+    .bind(
+      id,
+      address,
+      tokenId,
+      key,
+      width,
+      height,
+      capturedAt,
+      Date.now(),
+      templateId,
+      regionId,
+      JSON.stringify(placement),
+    )
     .first();
   if (!inserted) await env.ARTWORK.delete(key);
   return Response.json(await getDesign(env, { id, address }), { status: 201 });
 }
-export async function beginProduct(
+export async function beginPreview(
   request: Request,
   env: Env,
   input: { id: string; address: string },
@@ -82,17 +136,78 @@ export async function beginProduct(
   const design = await getDesign(env, input);
   if (design.status !== 'saved') return Response.json(design);
   const garment = await getGarment(env);
+  validateSelection(garment, selection);
+  const region = selectedRegion(garment, design.region ?? '');
+  if (
+    design.template_id !== garment.id ||
+    design.width !== region.width ||
+    design.height !== region.height
+  )
+    throw new HttpError(400, 'Please prepare your print again using the current shirt template.');
+  await assertOwnership(env, { address: input.address, tokenId: design.token_id });
+  const changed = await env.DB.prepare(
+    "UPDATE designs SET status='preview_queued',color=?,size=? WHERE id=? AND status='saved' RETURNING id",
+  )
+    .bind(selection.color, selection.size, input.id)
+    .first();
+  if (changed) {
+    try {
+      await env.PREVIEWS.create({
+        id: input.id,
+        params: { designId: input.id, address: input.address },
+      });
+    } catch {
+      throw new HttpError(
+        503,
+        'Your artwork is saved. Preview preparation needs a status check before retrying.',
+      );
+    }
+  }
+  return Response.json(await getDesign(env, input), { status: 202 });
+}
+function validateSelection(
+  garment: Awaited<ReturnType<typeof getGarment>>,
+  selection: { color: string; size: string },
+) {
   if (
     !garment.colors.find((color) => color.name === selection.color)?.sizes.includes(selection.size)
   )
     throw new HttpError(400, 'That color and size are no longer available.');
-  if (design.width !== garment.width || design.height !== garment.height)
-    throw new HttpError(400, 'Please prepare your print again using the current shirt template.');
+}
+export async function beginProduct(
+  request: Request,
+  env: Env,
+  input: { id: string; address: string },
+) {
+  if (!shopReady(env)) throw new HttpError(503, 'Ordering opens soon.');
+  const design = await getDesign(env, input);
+  if (design.status === 'saved')
+    throw new HttpError(409, 'Generate and review the mockups before preparing checkout.');
+  if (design.status !== 'preview_ready') return Response.json(design);
+  const selection = await readJson(
+    request,
+    z.object({ color: z.string(), size: z.string(), region: z.string() }),
+  );
+  if (
+    selection.color !== design.color ||
+    selection.size !== design.size ||
+    selection.region !== design.region
+  )
+    throw new HttpError(409, 'Your selection changed. Generate a new preview first.');
+  if (!design.image_id || !design.customization_id || !design.mockups.length)
+    throw new HttpError(409, 'Generate a preview before preparing checkout.');
+  const garment = await getGarment(env);
+  validateSelection(garment, selection);
+  const region = selectedRegion(garment, selection.region);
+  if (region.width !== design.width || region.height !== design.height)
+    throw new HttpError(409, 'Print dimensions changed. Generate a new preview first.');
+  if (garment.id !== design.template_id)
+    throw new HttpError(409, 'The shirt template changed. Generate a new preview first.');
   await assertOwnership(env, { address: input.address, tokenId: design.token_id });
   const changed = await env.DB.prepare(
-    "UPDATE designs SET status='queued',color=?,size=? WHERE id=? AND status='saved' RETURNING id",
+    "UPDATE designs SET status='queued' WHERE id=? AND status='preview_ready' RETURNING id",
   )
-    .bind(selection.color, selection.size, input.id)
+    .bind(input.id)
     .first();
   if (changed) {
     try {
@@ -108,4 +223,23 @@ export async function beginProduct(
     }
   }
   return Response.json(await getDesign(env, input), { status: 202 });
+}
+export async function designWithGallery(env: Env, input: { id: string; address: string }) {
+  const design = await getDesign(env, input);
+  if (design.status !== 'ready' || !design.product_id || design.mockups.length) return design;
+  try {
+    const product = await fourthwall(env, {
+      path: `/products/${encodeURIComponent(design.product_id)}`,
+    });
+    const mockups = productMockups(product, { color: design.color, size: design.size });
+    if (mockups.length) {
+      await env.DB.prepare('UPDATE designs SET mockups_json=? WHERE id=?')
+        .bind(JSON.stringify(mockups), input.id)
+        .run();
+      return { ...design, mockups };
+    }
+  } catch {
+    // Older designs remain viewable if Fourthwall is temporarily unavailable.
+  }
+  return design;
 }

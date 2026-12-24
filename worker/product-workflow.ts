@@ -4,17 +4,17 @@ import { getDesign } from './designs';
 import {
   fourthwall,
   getGarment,
-  uploadSchema,
-  registeredImageSchema,
   createdProductSchema,
   designProductBody,
   checkoutForVariant,
   validMockup,
+  mockupGallery,
+  productMockups,
+  selectedRegion,
 } from './fourthwall';
-import { takeRateSlot } from './http';
+import { ONCE, uploadArtwork, reserveRenderingSlot } from './rendering';
 
 export type ProductParams = { designId: string; address: string };
-const ONCE = { retries: { limit: 0, delay: '1 second' }, timeout: '2 minutes' } as const;
 
 export class ProductWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
   async run(event: WorkflowEvent<ProductParams>, step: WorkflowStep) {
@@ -24,49 +24,19 @@ export class ProductWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
       await step.do('check-ownership', () =>
         assertOwnership(this.env, { address, tokenId: design.token_id }),
       );
-      const garment = await step.do('load-shirt', () => getGarment(this.env));
-      const imageId = await step.do('upload-artwork', ONCE, async () => {
-        const file = await this.env.ARTWORK.get(design.artwork_key);
-        if (!file) throw new Error('Saved artwork is missing.');
-        const upload = uploadSchema.parse(
-          await fourthwall(this.env, {
-            path: '/media/upload-url',
-            body: {
-              fileName: `terraform-${design.token_id}-${id}.png`,
-              contentType: 'image/png',
-              size: file.size,
-            },
-          }),
-        );
-        const uploadUrl = new URL(upload.uploadUrl);
-        if (uploadUrl.protocol !== 'https:' || uploadUrl.hostname !== 'storage.googleapis.com')
-          throw new Error('Unexpected media upload host.');
-        const response = await fetch(uploadUrl, {
-          method: 'PUT',
-          body: file.body,
-          signal: AbortSignal.timeout(60_000),
-          headers: { 'content-type': 'image/png', 'x-goog-content-length-range': `0,${file.size}` },
-        });
-        if (!response.ok) throw new Error('Artwork upload was not accepted.');
-        return registeredImageSchema.parse(
-          await fourthwall(this.env, {
-            path: '/media/images',
-            body: {
-              fileUrl: upload.fileUrl,
-              width: design.width,
-              height: design.height,
-            },
-          }),
-        ).id;
+      const garment = await step.do('load-shirt', async () => {
+        const current = await getGarment(this.env);
+        if (design.template_id && current.id !== design.template_id)
+          throw new Error('The shirt template changed.');
+        const region = selectedRegion(current, design.region ?? current.region);
+        if (region.width !== design.width || region.height !== design.height)
+          throw new Error('The print dimensions changed.');
+        return { ...current, region: region.id, width: region.width, height: region.height };
       });
-      for (let attempt = 0; attempt < 60; attempt++) {
-        const available = await step.do(`reserve-slot-${attempt}`, () =>
-          takeRateSlot(this.env.DB, { key: 'fourthwall-products', limit: 4, seconds: 60 }),
-        );
-        if (available) break;
-        if (attempt === 59) throw new Error('Product creation is busy.');
-        await step.sleep(`wait-for-slot-${attempt}`, '1 minute');
-      }
+      const imageId = await step.do('upload-artwork', ONCE, async () => {
+        return uploadArtwork(this.env, design);
+      });
+      await reserveRenderingSlot(this.env, step);
       const product = await step.do('create-product-once', ONCE, async () => {
         const claimed = await this.env.DB.prepare(
           "UPDATE designs SET status='creating' WHERE id=? AND status='queued' RETURNING id",
@@ -95,31 +65,46 @@ export class ProductWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
             }),
           }),
         );
-        await this.env.DB.prepare('UPDATE designs SET product_id=?,mockup_url=? WHERE id=?')
-          .bind(result.productId, validMockup(result.images), id)
+        await this.env.DB.prepare(
+          'UPDATE designs SET product_id=?,mockup_url=?,mockups_json=? WHERE id=?',
+        )
+          .bind(
+            result.productId,
+            validMockup(result.images),
+            JSON.stringify(mockupGallery(result.images, design.color)),
+            id,
+          )
           .run();
         return result;
       });
       await step.do('prepare-checkout', async () => {
-        if (!validMockup(product.images)) throw new Error('No production mockup was returned.');
         const details = await fourthwall(this.env, {
           path: `/products/${encodeURIComponent(product.productId)}`,
         });
+        const gallery = productMockups(details, { color: design.color, size: design.size });
+        const mockups = mockupGallery(
+          [...product.images, ...gallery],
+          design.color,
+          design.region ?? undefined,
+        );
+        if (!mockups.length) throw new Error('No production mockup was returned.');
         const checkout = checkoutForVariant(details, {
           color: design.color,
           size: design.size,
           domain: this.env.FOURTHWALL_CHECKOUT_DOMAIN,
         });
         await this.env.DB.prepare(
-          "UPDATE designs SET status='ready',checkout_url=?,error=NULL WHERE id=?",
+          "UPDATE designs SET status='ready',checkout_url=?,mockup_url=?,mockups_json=?,error=NULL WHERE id=?",
         )
-          .bind(checkout, id)
+          .bind(checkout, mockups[0].url, JSON.stringify(mockups), id)
           .run();
       });
       return { designId: id, productId: product.productId };
     } catch {
       await step.do('record-review-needed', async () => {
-        await this.env.DB.prepare("UPDATE designs SET status='review',error=? WHERE id=?")
+        await this.env.DB.prepare(
+          "UPDATE designs SET status='review',error=? WHERE id=? AND status IN ('queued','creating')",
+        )
           .bind(
             'We could not finish preparing this shirt. Your artwork is saved. Contact the shop with your design number before trying again.',
             id,

@@ -1,12 +1,31 @@
 import { z } from 'zod';
-import type { Garment } from '../shared/types';
+import type { Garment, Mockup, PrintRegion } from '../shared/types';
 import { HttpError, httpsUrl } from './http';
 
 const API = 'https://api.fourthwall.com/open-api/v1.0';
 const externalId = z.string().min(1).max(180);
+export const mockupSchema = z.object({
+  url: z.string(),
+  color: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? undefined),
+  region: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? undefined),
+  style: z
+    .string()
+    .nullish()
+    .transform((value) => value ?? undefined),
+});
+export const customizationSchema = z.object({
+  customizationId: externalId,
+  images: z.array(mockupSchema),
+});
 export const createdProductSchema = z.object({
   productId: externalId,
-  images: z.array(z.object({ url: z.string() })).default([]),
+  images: z.array(mockupSchema).default([]),
 });
 export const uploadSchema = z.object({ uploadUrl: z.string().url(), fileUrl: z.string().url() });
 export const registeredImageSchema = z.object({ id: externalId });
@@ -71,29 +90,43 @@ export async function fourthwall(env: Env, request: { path: string; body?: unkno
 }
 export function parseGarment(value: unknown): Garment {
   const template = templateSchema.parse(value);
-  const front = template.customizableAreas.find(
-    (region) =>
-      ['front', 'front_large'].includes(region.regionId ?? '') &&
-      region.available &&
-      region.supportsBackendRendering &&
-      ['DTG', 'DTFX'].includes(region.productionMethod ?? template.productionMethod),
-  );
-  if (
-    !template.supportsBackendRendering ||
-    !front?.regionId ||
-    !front.dimensions ||
-    (template.minimumOrdersNumber ?? 1) > 1
-  ) {
-    throw new HttpError(503, 'The selected shirt does not support single-order front prints.');
+  const regions: PrintRegion[] = [];
+  for (const side of ['front', 'back'] as const) {
+    const area = [`${side}_large`, side].flatMap((id) =>
+      template.customizableAreas.filter(
+        (region) =>
+          region.regionId === id &&
+          region.available &&
+          region.supportsBackendRendering &&
+          ['DTG', 'DTFX'].includes(region.productionMethod ?? template.productionMethod),
+      ),
+    )[0];
+    if (
+      area?.regionId &&
+      area.dimensions &&
+      area.dimensions.pixelsWidth * area.dimensions.pixelsHeight <= 40_000_000
+    ) {
+      regions.push({
+        id: area.regionId,
+        side,
+        width: area.dimensions.pixelsWidth,
+        height: area.dimensions.pixelsHeight,
+      });
+    }
   }
-  if (front.dimensions.pixelsWidth * front.dimensions.pixelsHeight > 40_000_000)
-    throw new HttpError(503, 'This print area is too large for this editor.');
+  const front = regions.find((region) => region.side === 'front') ?? regions[0];
+  if (!template.supportsBackendRendering || !front || (template.minimumOrdersNumber ?? 1) > 1)
+    throw new HttpError(
+      503,
+      'The selected shirt does not support single-order front prints or back prints.',
+    );
   const garment = {
     id: template.productId,
     name: template.name,
-    region: front.regionId,
-    width: front.dimensions.pixelsWidth,
-    height: front.dimensions.pixelsHeight,
+    region: front.id,
+    width: front.width,
+    height: front.height,
+    regions,
     colors: template.colorVariants
       .filter((color) => color.available)
       .map((color) => ({
@@ -171,4 +204,52 @@ export function checkoutForVariant(
 }
 export function validMockup(images: { url: string }[]) {
   return images.map((image) => httpsUrl(image.url)).find(Boolean) ?? null;
+}
+
+export function mockupGallery(images: Mockup[], color: string, region?: string): Mockup[] {
+  const unique = new Map<string, Mockup>();
+  for (const image of images) {
+    const url = httpsUrl(image.url);
+    if (
+      url &&
+      !unique.has(url) &&
+      (!image.color || image.color.toLowerCase() === color.toLowerCase())
+    )
+      unique.set(url, { ...image, url });
+  }
+  const side = region?.startsWith('back') ? 'back' : 'front';
+  return [...unique.values()].sort(
+    (a, b) =>
+      Number(Boolean(b.region?.startsWith(side))) - Number(Boolean(a.region?.startsWith(side))),
+  );
+}
+export function productMockups(product: unknown, selection: { color: string; size: string }) {
+  const details = z
+    .object({
+      images: z.array(mockupSchema).default([]),
+      variants: z
+        .array(
+          z.object({
+            attributes: z.object({
+              color: z.object({ name: z.string() }).nullish(),
+              size: z.object({ name: z.string() }).nullish(),
+            }),
+            images: z.array(mockupSchema).default([]),
+          }),
+        )
+        .default([]),
+    })
+    .parse(product);
+  const variant = details.variants.find(
+    (item) =>
+      item.attributes.color?.name === selection.color &&
+      item.attributes.size?.name === selection.size,
+  );
+  return mockupGallery(variant?.images.length ? variant.images : details.images, selection.color);
+}
+export function selectedRegion(garment: Garment, id: string) {
+  const region = garment.regions.find((item) => item.id === id);
+  if (!region)
+    throw new HttpError(400, 'This print side is no longer available. Please choose again.');
+  return region;
 }
