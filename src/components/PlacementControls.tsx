@@ -41,7 +41,7 @@ export function PlacementControls({
         </div>
       ) : null}
       <details className="placement-details">
-        <summary>Adjust print</summary>
+        <summary>Adjust</summary>
         {(
           [
             { key: 'scale', label: 'Size', min: 20 },

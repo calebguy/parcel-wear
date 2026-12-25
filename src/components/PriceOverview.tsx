@@ -17,20 +17,6 @@ export function PriceOverview({ estimate, status }: { estimate?: PriceEstimate; 
         <span>estimated price</span>
         <span>{dollars.format(estimate.total)} usd</span>
       </div>
-      <details className="price-breakdown">
-        <summary>price breakdown</summary>
-        <dl>
-          <div>
-            <dt>product + printing</dt>
-            <dd>{dollars.format(estimate.base)}</dd>
-          </div>
-          <div>
-            <dt>parcel wear margin</dt>
-            <dd>{dollars.format(estimate.margin)}</dd>
-          </div>
-        </dl>
-      </details>
-      <p className="small-note">Shipping and taxes calculated at checkout.</p>
     </section>
   );
 }

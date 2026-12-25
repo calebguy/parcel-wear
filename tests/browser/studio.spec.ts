@@ -44,6 +44,7 @@ test('starts with wallet or token entry and fetches only the parcel requested', 
     if (path.startsWith('/api/tokens/')) artworkRequests.push(path);
   });
   await openEntry(page);
+  await expect(page.getByRole('button', { name: 'saved designs', exact: true })).toHaveCount(0);
   await expect(
     page.locator('.entry-panel').getByRole('button', { name: 'Connect wallet' }),
   ).toHaveCount(1);
@@ -324,7 +325,7 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
     'aria-pressed',
     'true',
   );
-  await page.getByText('Adjust print', { exact: true }).click();
+  await page.getByText('Adjust', { exact: true }).click();
   await page.getByRole('slider', { name: 'Size' }).fill('60');
   await page.getByRole('slider', { name: 'Horizontal' }).fill('25');
   await page.getByRole('slider', { name: 'Vertical' }).fill('75');
@@ -413,7 +414,7 @@ test('restores only product photos for a prepared shirt on mobile', async ({ pag
   );
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Choose a parcel' })).toBeVisible();
-  await page.locator('.previous-designs summary').click();
+  await page.getByRole('button', { name: 'saved designs', exact: true }).click();
   await page.locator('.design-card').click();
   await expect(page.getByRole('button', { name: /Choose parcel, current #1674/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /View mockup / })).toHaveCount(14);
@@ -436,7 +437,7 @@ test('restores only product photos for a prepared shirt on mobile', async ({ pag
   await expect(page.locator('.enlarged-mockup-label')).toHaveText('back · printed');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByText('Adjust print', { exact: true }).click();
+  await page.getByText('Adjust', { exact: true }).click();
   await page.getByRole('slider', { name: 'Vertical' }).fill('50');
   await expect(page.getByRole('link', { name: 'Checkout', exact: true })).toHaveCount(0);
 });
@@ -617,7 +618,7 @@ test('poster selection preserves captured background colors through preview, exp
   }
   await page.setViewportSize({ width: 390, height: 844 });
 
-  await page.getByText('Adjust print', { exact: true }).click();
+  await page.getByText('Adjust', { exact: true }).click();
   await expect(page.getByRole('slider', { name: 'Size' })).toHaveValue('90');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('button', { name: '18" x 24"', exact: true }).click();
@@ -664,8 +665,7 @@ test('poster selection preserves captured background colors through preview, exp
   });
   expect(new Set(ids).size).toBe(2);
   await page.getByRole('button', { name: 'Shirt', exact: true }).click();
-  await page.getByRole('button', { name: /Choose parcel, current/ }).click();
-  await page.locator('.previous-designs summary').click();
+  await page.getByRole('button', { name: 'saved designs', exact: true }).click();
   await page.locator('.design-card').click();
   await expect(page.getByRole('button', { name: 'Poster', exact: true })).toHaveAttribute(
     'aria-pressed',
@@ -711,7 +711,7 @@ test('shows parcel coordinates and keeps technical sliders keyboard accessible',
 }) => {
   await openStudio(page);
   await expect(page.locator('.parcel-location')).toHaveText('level 10 at {24, 3}');
-  await page.getByText('Adjust print', { exact: true }).click();
+  await page.getByText('Adjust', { exact: true }).click();
   const size = page.getByRole('slider', { name: 'Size' });
   await size.focus();
   await page.keyboard.press('ArrowRight');
@@ -820,9 +820,8 @@ test('shows variant pricing before capture and updates poster materials and esti
   const overview = page.getByRole('region', { name: 'Price overview' });
   await expect(overview).toContainText('$18.95 usd');
   await expect(page.getByRole('button', { name: 'preview', exact: true })).toHaveCount(0);
-  await overview.getByText('price breakdown').click();
-  await expect(overview.locator('dl')).toContainText('product + printing$15.45');
-  await expect(overview.locator('dl')).toContainText('parcel wear margin$3.50');
+  await expect(overview.getByText('price breakdown')).toHaveCount(0);
+  await expect(overview.getByText('Shipping and taxes calculated at checkout.')).toHaveCount(0);
   await page.locator('.color-picker summary').click();
   await page.getByRole('button', { name: 'Neon Pink', exact: true }).click();
   await expect(overview).toContainText('$19.95 usd');
@@ -882,7 +881,50 @@ test('catalog failure offers a retry instead of substitute colors', async ({ pag
   await page.getByRole('button', { name: 'Retry product options' }).click();
   await expect(page.getByRole('heading', { name: catalogShirt.name })).toBeVisible();
 });
-test('reopens a previous design from the parcel picker without creating another product', async ({
+test('saved designs handles errors and refreshes its empty state when reopened', async ({ page }) => {
+  await openEntry(page);
+  await page.route('**/api/session', (route) =>
+    route.fulfill({ json: { address: '0x0000000000000000000000000000000000000001' } }),
+  );
+  await page.route('**/api/parcels*', (route) =>
+    route.fulfill({ json: { parcels: [], cursor: null } }),
+  );
+  await page.reload();
+  await page.route('**/api/designs', (route) =>
+    route.fulfill({ status: 503, json: { error: 'Try again later.' } }),
+  );
+  const trigger = page.getByRole('button', { name: 'saved designs', exact: true });
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: 'saved designs', exact: true });
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await page.route('**/api/designs', (route) =>
+    route.fulfill({ json: { designs: [], cursor: null } }),
+  );
+  await dialog.getByRole('button', { name: 'Retry designs' }).click();
+  await expect(dialog.getByText(/Capture a frame and generate a preview/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.route('**/api/designs', (route) =>
+    route.fulfill({
+      json: {
+        designs: [
+          {
+            id: 'saved',
+            token_id: 4795,
+            product_kind: 'shirt',
+            status: 'preview_ready',
+            created_at: 1798110000000,
+          },
+        ],
+        cursor: null,
+      },
+    }),
+  );
+  await trigger.click();
+  await expect(dialog.locator('.design-card')).toContainText('parcel #4795');
+  await expect(dialog.getByText(/Capture a frame and generate a preview/)).toHaveCount(0);
+});
+
+test('reopens a previous design from the header without creating another product', async ({
   page,
 }) => {
   await openEntry(page);
@@ -948,9 +990,14 @@ test('reopens a previous design from the parcel picker without creating another 
   });
   await page.reload();
   await enterParcel(page, 1674);
-  await page.getByRole('button', { name: /Choose parcel, current/ }).click();
-  await page.locator('.previous-designs summary').click();
-  await page.locator('.design-card').click();
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.getByRole('button', { name: 'saved designs', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'saved designs', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'saved designs', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'saved designs', exact: true }).click();
+  await page.getByRole('dialog').locator('.design-card').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Choose parcel, current #4795/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeEnabled();
@@ -1086,7 +1133,7 @@ for (const phase of ['preview', 'checkout'] as const) {
       return route.fulfill({ json: saved() });
     });
     await page.reload();
-    await page.getByText('previous designs', { exact: true }).click();
+    await page.getByRole('button', { name: 'saved designs', exact: true }).click();
     await page.locator('.design-card').click();
     await expect(
       page.getByRole('button', { name: `${phase} queued…`, exact: true }),

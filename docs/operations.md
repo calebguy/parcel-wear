@@ -47,7 +47,7 @@ The product name includes the first eight characters of the design UUID. To inve
 
 A design can stay `preview_queued` or `queued` if starting its Workflow returned an ambiguous failure. Check whether the persisted `workflow_id` exists and inspect scheduler records before manually starting it with the original ID/parameters. The bounded queue can safely expose a new-attempt retry only when no request is in flight; superseded jobs are fenced out. Do not turn a lost response into a new design.
 
-The parcel picker lists previous designs for the signed-in wallet, newest first, with 20 designs per page. It reads existing D1 records across browser sessions and reopens the saved preview or checkout; browsing history does not create products. Captured frames that have never been submitted for preview remain browser-only and are not in this history. Purchase history and automatic reconciliation are not implemented. D1/Workflow inspection is the operator recovery path.
+The **Saved designs** header link lists saved designs for the signed-in wallet, newest first, with 20 designs per page. It reads existing D1 records across browser sessions and reopens the saved preview or checkout; browsing history does not create products. Captured frames that have never been submitted for preview remain browser-only and are not in this history. Purchase history and automatic reconciliation are not implemented. D1/Workflow inspection is the operator recovery path.
 
 ## Launch boundaries
 

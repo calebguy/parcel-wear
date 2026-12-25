@@ -13,7 +13,7 @@ import type {
 import { MAX_TOKEN_ID } from '../shared/types';
 import { POSTER_TEMPLATE_ID, posterRegion } from '../shared/posters';
 import { Modal } from './components/Modal';
-import { PreviousDesigns } from './components/PreviousDesigns';
+import { DesignHistory } from './components/DesignHistory';
 import { ArtworkPlayer } from './components/ArtworkPlayer';
 import { PosterPreview } from './components/PosterPreview';
 import { ShirtPreview } from './components/ShirtPreview';
@@ -67,6 +67,7 @@ export default function App() {
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [walletOpen, setWalletOpen] = useState(false);
   const [parcelPickerOpen, setParcelPickerOpen] = useState(false);
+  const [designsOpen, setDesignsOpen] = useState(false);
   const restoreRequest = useRef<AbortController | null>(null);
   const [checkoutIntent, setCheckoutIntent] = useState<string | null>(null);
   const [parcels, setParcels] = useState<Parcel[]>([]);
@@ -258,6 +259,7 @@ export default function App() {
       setAddress(null);
       setWallet(null);
       setDesign(null);
+      setDesignsOpen(false);
       setGalleryError('Your wallet account changed. Reconnect to continue.');
     };
     wallet.provider.on?.('accountsChanged', changed);
@@ -330,6 +332,7 @@ export default function App() {
       setAddress(null);
       setWallet(null);
       setDesign(null);
+      setDesignsOpen(false);
     } catch (error) {
       setOrderError(message(error));
     }
@@ -443,10 +446,12 @@ export default function App() {
     const controller = new AbortController();
     restoreRequest.current = controller;
     setBusy(true);
+    setOrderError('');
     try {
       const restored = await api<Design>(`/api/designs/${id}`, { signal: controller.signal });
       if (controller.signal.aborted) return;
       setParcelPickerOpen(false);
+      setDesignsOpen(false);
       setTokenId(restored.token_id);
       setProductKind(restored.product_kind ?? 'shirt');
       setCheckoutIntent(null);
@@ -572,13 +577,6 @@ export default function App() {
           {galleryError}
         </p>
       ) : null}
-      {address ? (
-        <PreviousDesigns
-          key={address}
-          disabled={pending}
-          onSelect={(id) => void restoreDesign(id)}
-        />
-      ) : null}
     </div>
   );
   return (
@@ -589,13 +587,26 @@ export default function App() {
         </a>
         <div className="header-actions">
           {address ? (
-            <button
-              className="connected-wallet"
-              onClick={() => void disconnect()}
-              title="Disconnect wallet"
-            >
-              {shortAddress(address)} <span>×</span>
-            </button>
+            <>
+              <button
+                className="designs-link"
+                aria-haspopup="dialog"
+                disabled={pending}
+                onClick={() => {
+                  setOrderError('');
+                  setDesignsOpen(true);
+                }}
+              >
+                saved designs
+              </button>
+              <button
+                className="connected-wallet"
+                onClick={() => void disconnect()}
+                title="Disconnect wallet"
+              >
+                {shortAddress(address)} <span>×</span>
+              </button>
+            </>
           ) : (
             <button onClick={() => setWalletOpen(true)}>
               Connect wallet <span aria-hidden="true">↗</span>
@@ -991,6 +1002,20 @@ export default function App() {
             setWalletOpen(false);
           }}
         />
+      ) : null}
+      {address && designsOpen ? (
+        <Modal title="saved designs" onClose={() => setDesignsOpen(false)}>
+          <DesignHistory
+            key={address}
+            disabled={pending}
+            onSelect={(id) => void restoreDesign(id)}
+          />
+          {orderError ? (
+            <p className="error" role="alert">
+              {orderError}
+            </p>
+          ) : null}
+        </Modal>
       ) : null}
     </>
   );

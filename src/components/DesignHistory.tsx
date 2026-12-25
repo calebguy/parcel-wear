@@ -17,7 +17,7 @@ const DESIGN_STATUS_LABELS = {
 
 type Props = { disabled: boolean; onSelect: (id: string) => void };
 
-export function PreviousDesigns({ disabled, onSelect }: Props) {
+export function DesignHistory({ disabled, onSelect }: Props) {
   const [designs, setDesigns] = useState<DesignSummary[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -44,8 +44,7 @@ export function PreviousDesigns({ disabled, onSelect }: Props) {
   }, [cursor, retry]);
 
   return (
-    <details className="previous-designs">
-      <summary>previous designs</summary>
+    <div className="design-history" aria-busy={loading}>
       {designs.map((design) => (
         <button
           className="design-card"
@@ -71,9 +70,16 @@ export function PreviousDesigns({ disabled, onSelect }: Props) {
           <span aria-hidden="true">↗</span>
         </button>
       ))}
-      {loading ? <p className="small-note">loading designs…</p> : null}
+      {loading ? (
+        <p className="small-note" role="status">
+          loading designs…
+        </p>
+      ) : null}
       {!loading && !error && designs.length === 0 ? (
-        <p className="small-note">Your prepared designs will appear here.</p>
+        <p className="small-note">
+          Your prepared designs will appear here. Capture a frame and generate a preview to save
+          your first design.
+        </p>
       ) : null}
       {error ? (
         <>
@@ -103,6 +109,6 @@ export function PreviousDesigns({ disabled, onSelect }: Props) {
           Load more designs
         </button>
       ) : null}
-    </details>
+    </div>
   );
 }

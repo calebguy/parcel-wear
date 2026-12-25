@@ -20,6 +20,13 @@
 .wordmark:hover {
   text-decoration: none;
 }
+.header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
 .header-actions button {
   display: flex;
   align-items: center;
@@ -36,6 +43,12 @@
 
 .header-actions .connected-wallet {
   font-size: var(--header-type-size);
+}
+.header-actions .designs-link {
+  border-color: transparent;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  white-space: nowrap;
 }
 .parcel-placeholder img {
   width: 24px;
@@ -337,32 +350,13 @@
   padding-top: 16px;
   border-top: 1px solid var(--line);
 }
-.price-total,
-.price-breakdown dl > div {
+.price-total {
   display: flex;
   justify-content: space-between;
   gap: 16px;
 }
 .price-total {
   flex-wrap: wrap;
-  font-variant-numeric: tabular-nums;
-}
-.price-breakdown {
-  margin-top: 10px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.price-breakdown summary {
-  cursor: pointer;
-}
-.price-breakdown dl {
-  margin: 12px 0;
-}
-.price-breakdown dl > div + div {
-  margin-top: 8px;
-}
-.price-breakdown dd {
-  margin: 0;
   font-variant-numeric: tabular-nums;
 }
 .color-picker {
@@ -858,6 +852,7 @@ dialog p {
 }
 @media (max-width: 700px) {
   .masthead {
+    flex-wrap: wrap;
     --header-type-size: 13px;
     min-height: 76px;
     padding: 16px 18px;
@@ -932,19 +927,6 @@ dialog p {
   }
 }
 
-.previous-designs {
-  margin-top: 28px;
-  border-top: 1px solid var(--line);
-  padding-top: 20px;
-}
-.previous-designs summary {
-  cursor: pointer;
-  color: var(--muted);
-  font-size: 12px;
-}
-.previous-designs[open] > summary {
-  margin-bottom: 12px;
-}
 .design-card {
   display: flex;
   align-items: center;
