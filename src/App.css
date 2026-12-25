@@ -220,7 +220,7 @@
   border-color: #383838;
   opacity: 1;
 }
-.capture {
+.moment.has-selection .capture {
   background: var(--canvas);
   color: var(--ink);
 }
@@ -449,11 +449,6 @@
 .print-side-label {
   margin-bottom: 10px;
   font-size: 12px;
-}
-.print-side-note {
-  margin-top: 10px;
-  color: var(--muted);
-  font-size: 11px;
 }
 .print-sides {
   display: flex;

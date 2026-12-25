@@ -45,6 +45,16 @@ const STUDY_COLORS = [
   { name: 'Natural', hex: '#e5e0d4', sizes: [] },
   { name: 'White', hex: '#faf9f4', sizes: [] },
 ];
+const DESIGN_ACTION_LABELS: Partial<Record<Design['status'], string>> = {
+  preview_queued: 'preview queued…',
+  rendering: 'generating preview…',
+  queued: 'checkout queued…',
+  creating: 'preparing checkout…',
+  preview_busy: 'retry preview',
+  checkout_busy: 'retry checkout',
+  preview_ready: 'Checkout',
+  review: 'needs review',
+};
 function shortAddress(address: string) {
   return `${address.slice(0, 6)}…${address.slice(-4)}`;
 }
@@ -84,6 +94,7 @@ export default function App() {
   const [regionId, setRegionId] = useState('front_large');
   const [placement, setPlacement] = useState<Placement>({ ...DEFAULT_PLACEMENT });
   const [design, setDesign] = useState<Design | null>(null);
+  const [previewNeedsUpdate, setPreviewNeedsUpdate] = useState(false);
   const [busy, setBusy] = useState(false);
   const [orderError, setOrderError] = useState('');
   const submission = useRef<{ key: string; id: string } | null>(null);
@@ -110,6 +121,26 @@ export default function App() {
     ? savedMockups
     : productOnlyShirtMockups(savedMockups, design?.template_id ?? garment?.id);
   const unavailableMockups = savedMockups.length > 0 && mockups.length === 0;
+  const needsOwnerWallet = Boolean(frame && !owned && !design);
+  const actionLabel = pending
+    ? designStatus === 'queued' || designStatus === 'preview_queued'
+      ? DESIGN_ACTION_LABELS[designStatus]
+      : designStatus === 'creating' || checkoutIntent === designId
+        ? 'preparing checkout…'
+        : 'generating preview…'
+    : needsOwnerWallet
+      ? address
+        ? 'connect owner wallet'
+        : 'connect wallet to preview'
+      : (designStatus && DESIGN_ACTION_LABELS[designStatus]) ||
+        (previewNeedsUpdate ? 'update preview' : 'preview');
+
+  const invalidatePreview = useCallback(() => {
+    if (design) setPreviewNeedsUpdate(true);
+    setDesign(null);
+    setCheckoutIntent(null);
+    setOrderError('');
+  }, [design]);
 
   useEffect(() => () => restoreRequest.current?.abort(), [address]);
   useEffect(() => {
@@ -264,16 +295,18 @@ export default function App() {
     };
   }, [designId, designStatus]);
 
-  const capture = useCallback((next: CapturedFrame) => {
-    const updated = [...frameResources.current, next].slice(-5);
-    for (const removed of frameResources.current.filter((item) => !updated.includes(item)))
-      URL.revokeObjectURL(removed.url);
-    frameResources.current = updated;
-    setFrames(updated);
-    setSelected(next.id);
-    setDesign(null);
-    setOrderError('');
-  }, []);
+  const capture = useCallback(
+    (next: CapturedFrame) => {
+      const updated = [...frameResources.current, next].slice(-5);
+      for (const removed of frameResources.current.filter((item) => !updated.includes(item)))
+        URL.revokeObjectURL(removed.url);
+      frameResources.current = updated;
+      setFrames(updated);
+      setSelected(next.id);
+      invalidatePreview();
+    },
+    [invalidatePreview],
+  );
   async function loadMore() {
     if (!cursor) return;
     setGalleryBusy(true);
@@ -346,6 +379,7 @@ export default function App() {
           size: chosenSize,
         }),
       );
+      setPreviewNeedsUpdate(false);
     } catch (error) {
       setOrderError(message(error));
     } finally {
@@ -392,9 +426,7 @@ export default function App() {
   function changeProduct(kind: ProductKind) {
     if (kind === productKind) return;
     setProductKind(kind);
-    setDesign(null);
-    setCheckoutIntent(null);
-    setOrderError('');
+    invalidatePreview();
     submission.current = null;
     setColor('');
     setSize('');
@@ -403,8 +435,7 @@ export default function App() {
   }
   function changePlacement(next: Placement) {
     setPlacement(next);
-    setDesign(null);
-    setOrderError('');
+    invalidatePreview();
   }
   async function restoreDesign(id: string) {
     if (!address) return;
@@ -420,6 +451,7 @@ export default function App() {
       setProductKind(restored.product_kind ?? 'shirt');
       setCheckoutIntent(null);
       setDesign(restored);
+      setPreviewNeedsUpdate(false);
       if (restored.color) setColor(restored.color);
       if (restored.size) setSize(restored.size);
       if (restored.region) setRegionId(restored.region);
@@ -436,6 +468,7 @@ export default function App() {
   function selectParcel(id: number) {
     setTokenId(id);
     setDesign(null);
+    setPreviewNeedsUpdate(false);
     setCheckoutIntent(null);
     setOrderError('');
     setParcelPickerOpen(false);
@@ -531,6 +564,9 @@ export default function App() {
           </button>
         </form>
       </div>
+      <p className="small-note parcel-access-note">
+        Explore any parcel. Connect its owner’s wallet for print previews and checkout.
+      </p>
       {galleryError ? (
         <p className="error" role="status">
           {galleryError}
@@ -568,7 +604,10 @@ export default function App() {
         </div>
       </header>
       <main className="studio">
-        <section className="moment" aria-label="Choose an artwork frame">
+        <section
+          className={`moment${frame || design ? ' has-selection' : ''}`}
+          aria-label="Choose an artwork frame"
+        >
           {!hasParcel ? (
             <>
               <div className="moment-heading">
@@ -662,8 +701,9 @@ export default function App() {
                     key={item.id}
                     className={selected === item.id ? 'selected' : ''}
                     onClick={() => {
+                      if (selected === item.id) return;
                       setSelected(item.id);
-                      setDesign(null);
+                      invalidatePreview();
                     }}
                     disabled={pending}
                     aria-label={`Select captured frame ${index + 1}`}
@@ -770,9 +810,10 @@ export default function App() {
                             disabled={pending}
                             onClick={(event) => {
                               event.currentTarget.closest('details')?.removeAttribute('open');
+                              if (chosenColor?.name === item.name) return;
                               setColor(item.name);
                               setSize(item.sizes.includes(size) ? size : (item.sizes[0] ?? ''));
-                              setDesign(null);
+                              invalidatePreview();
                             }}
                             aria-label={item.name}
                             aria-pressed={chosenColor?.name === item.name}
@@ -797,8 +838,9 @@ export default function App() {
                         className={chosenSize === value ? 'selected' : ''}
                         aria-pressed={chosenSize === value}
                         onClick={() => {
+                          if (chosenSize === value) return;
                           setSize(value);
-                          setDesign(null);
+                          invalidatePreview();
                         }}
                       >
                         {value}
@@ -812,9 +854,9 @@ export default function App() {
                   placement={placement}
                   disabled={pending}
                   onRegion={(id) => {
+                    if (region.id === id) return;
                     setRegionId(id);
-                    setDesign(null);
-                    setOrderError('');
+                    invalidatePreview();
                   }}
                   onPlacement={changePlacement}
                   defaultPlacement={isPoster ? POSTER_PLACEMENT : DEFAULT_PLACEMENT}
@@ -850,7 +892,8 @@ export default function App() {
                   status={design?.status}
                 />
               ) : null}
-              {unavailableMockups ? null : design?.status === 'ready' && design.checkout_url ? (
+              {unavailableMockups || (!frame && !design) ? null : design?.status === 'ready' &&
+                design.checkout_url ? (
                 <a className="primary" href={design.checkout_url}>
                   Checkout <span aria-hidden="true">↗</span>
                 </a>
@@ -865,32 +908,19 @@ export default function App() {
                     (!['preview_ready', 'preview_busy', 'checkout_busy'].includes(
                       design?.status ?? '',
                     ) &&
-                      (!frame || (Boolean(address) && (!owned || !garment))))
+                      !frame)
                   }
                   onClick={() =>
-                    void (design?.status === 'preview_busy'
-                      ? retryPreview()
-                      : ['preview_ready', 'checkout_busy'].includes(design?.status ?? '')
-                        ? prepareCheckout()
-                        : generatePreview())
+                    void (needsOwnerWallet
+                      ? setWalletOpen(true)
+                      : design?.status === 'preview_busy'
+                        ? retryPreview()
+                        : ['preview_ready', 'checkout_busy'].includes(design?.status ?? '')
+                          ? prepareCheckout()
+                          : generatePreview())
                   }
                 >
-                  {pending
-                    ? design?.status === 'queued'
-                      ? 'checkout queued…'
-                      : design?.status === 'preview_queued'
-                        ? 'preview queued…'
-                        : design?.status === 'creating' || checkoutIntent === design?.id
-                          ? 'preparing checkout…'
-                          : 'generating preview…'
-                    : design?.status === 'preview_busy'
-                      ? 'retry preview'
-                      : design?.status === 'checkout_busy'
-                        ? 'retry checkout'
-                        : design?.status === 'preview_ready'
-                          ? 'Checkout'
-                          : 'preview'}{' '}
-                  <span aria-hidden="true">↗</span>
+                  {actionLabel} <span aria-hidden="true">↗</span>
                 </button>
               )}
               {design?.status === 'preview_queued' ||
@@ -910,8 +940,12 @@ export default function App() {
               ) : design?.status === 'preview_ready' || design?.status === 'ready' ? (
                 <p className="small-note">
                   {design.color} · {design.size} ·{' '}
-                  {isPoster ? 'Poster' : design.region?.startsWith('back') ? 'Back' : 'Front'} ·
-                  Shipping and taxes at checkout.
+                  {isPoster
+                    ? 'Poster'
+                    : design.region?.startsWith('back')
+                      ? 'Back only'
+                      : 'Front only'}{' '}
+                  · Shipping and taxes at checkout.
                 </p>
               ) : hasParcel && !frame ? (
                 <p className="small-note">Capture a frame to preview your {productKind}.</p>
@@ -923,7 +957,9 @@ export default function App() {
               ) : null}
             </div>
             {address && artwork && !owned ? (
-              <p className="small-note">Connect the wallet that owns this parcel to order it.</p>
+              <p className="small-note">
+                This wallet doesn’t own this parcel. You can still explore and capture frames.
+              </p>
             ) : null}
             {orderError ? (
               <p role="alert" className="error">

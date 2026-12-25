@@ -33,35 +33,18 @@ export function PlacementControls({
                   aria-pressed={region.id === item.id}
                   onClick={() => onRegion(item.id)}
                 >
-                  {item.side === 'front' ? 'Front' : 'Back'}
+                  {item.side === 'front' ? 'Front only' : 'Back only'}
                 </button>
               ))}
             </div>
           ) : null}
-          <p className="print-side-note" aria-live="polite">
-            Printed on the {region.side} only
-          </p>
         </div>
       ) : null}
-      <label className="placement-slider">
-        <span>
-          Size<span>{Math.round(placement.scale * 100)}%</span>
-        </span>
-        <input
-          type="range"
-          min="20"
-          max="100"
-          step="1"
-          value={Math.round(placement.scale * 100)}
-          onChange={(event) =>
-            onPlacement({ ...placement, scale: Number(event.target.value) / 100 })
-          }
-        />
-      </label>
       <details className="placement-details">
-        <summary>Adjust placement</summary>
+        <summary>Adjust print</summary>
         {(
           [
+            { key: 'scale', label: 'Size', min: 20 },
             { key: 'x', label: 'Horizontal', min: 0 },
             { key: 'y', label: 'Vertical', min: 0 },
           ] as const

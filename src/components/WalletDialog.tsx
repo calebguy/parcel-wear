@@ -49,7 +49,7 @@ export function WalletDialog({
           ×
         </button>
       </div>
-      <p>Sign a message to view your Terraforms. No transaction or token approval.</p>
+      <p>Sign a message to verify your wallet. No transaction, gas fee, or token approval.</p>
       <div className="wallet-options">
         {wallets.map((wallet) => (
           <button
