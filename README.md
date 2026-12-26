@@ -76,7 +76,7 @@ Restoring a prepared design selects its saved product and settings. Restoring an
 
 ## Frame capture
 
-The original contract HTML runs in an opaque-origin sandbox with external connections blocked, wrapped by a shared playback bridge. Play/pause and 0.1-second stepping control JavaScript timers, animation frames, and CSS animations. Pointer and keyboard interaction remain enabled. The bridge records their targets and inputs alongside the random sequence for replay. Rewind reconstructs the player at the earlier time; a new gesture after rewind discards the abandoned future. Compare up to five captures locally.
+The original contract HTML runs in an opaque-origin sandbox with external connections blocked, wrapped by a shared playback bridge. Play/pause and 0.1-second stepping control JavaScript timers, animation frames, and CSS animations. Pointer and keyboard interaction remain enabled. The bridge records their targets and inputs alongside the random sequence for replay. A rolling in-memory history records glyphs and computed styles every 0.1 seconds, bounded by 20 seconds, 201 frames, and a 24 MiB serialized snapshot budget. Recent backward/forward steps show cached frames without restarting the renderer; captures of those frames use the same full-resolution exporter. Cached frames are read-only until playback resumes. Resuming from history, or stepping beyond the retained window, reconstructs the program in a second sandbox while keeping the selected frame visible. Failed reconstruction preserves the usable frame. A new gesture after resuming discards the abandoned future. History is released when switching parcels. Compare up to five captures locally.
 
 Capture snapshots the frozen 32×32 DOM layout and computed styles, embeds the native fonts, and rasterizes that SVG/foreignObject snapshot at 10× resolution (3880×5600). This preserves browser font fallback and baseline layout. The artwork background is preserved. Shirt margins are transparent; poster margins match the captured background color. Preview and production PNG use the same placement calculation.
 
@@ -125,7 +125,6 @@ This license does not grant rights to Terraforms artwork, Fourthwall product ima
 Guest previews are private to an HttpOnly, SameSite=Strict cookie and expire from browser access after 12 hours. Existing session cleanup handles expiration; no database migration is needed. Guest upload admission is limited by IP (10 per hour) as well as the existing principal and write limits. The shared render scheduler remains in use. Previews never create a purchasable product.
 
 At purchase the server authorizes access using the buyer’s guest or wallet session. Signed-in buyers can save their own completed guest previews to their wallet history, regardless of NFT ownership. Guests can proceed directly to checkout. Only claimed previews appear in wallet **Saved designs** across devices; unclaimed guest previews are temporary and their current editor state is not restored after a page reload. Expiring a guest session does not delete its stored PNG or design; storage retention remains an operator policy.
-
 
 ## Canonical artwork index
 

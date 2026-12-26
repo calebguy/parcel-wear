@@ -1545,7 +1545,7 @@ test('rewinds JavaScript, random values, and CSS by 100ms and stops at zero', as
   await enterParcel(page, 1674);
   const back = page.getByRole('button', { name: 'Back 0.1 seconds' });
   const forward = page.getByRole('button', { name: 'Forward 0.1 seconds' });
-  const root = page.frameLocator('iframe').locator('.r');
+  const root = page.frameLocator('iframe').locator('.r:visible');
   const state = () =>
     root.evaluate((element) => ({
       text: element.querySelector('p')!.textContent,
@@ -1579,6 +1579,147 @@ test('rewinds JavaScript, random values, and CSS by 100ms and stops at zero', as
     await expect(forward).toBeEnabled();
   }
   await expect(back).toBeDisabled();
+});
+
+async function holdRewindReady(page: Page) {
+  await page.evaluate(() => {
+    const original = document.querySelector('iframe')!.contentWindow;
+    const hold = (event: MessageEvent) => {
+      if (event.data?.type !== 'ready' || event.source === original) return;
+      event.stopImmediatePropagation();
+      document
+        .querySelector('iframe[aria-hidden="true"]')
+        ?.setAttribute('data-replay-ready', 'true');
+      window.addEventListener(
+        'release-rewind',
+        () => {
+          window.removeEventListener('message', hold, true);
+          window.dispatchEvent(
+            new MessageEvent('message', { data: event.data, source: event.source }),
+          );
+        },
+        { once: true },
+      );
+    };
+    window.addEventListener('message', hold, true);
+  });
+}
+
+test('resuming keeps the cached artwork visible until its replacement is ready', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openStudio(page);
+  const forward = page.getByRole('button', { name: 'Forward 0.1 seconds' });
+  await forward.click();
+  await forward.click();
+  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await page.getByRole('button', { name: 'Close print panel' }).click();
+  await page.locator('iframe').evaluate((element) => (element.dataset.original = 'true'));
+  const original = page.locator('iframe[data-original]');
+  const root = original.contentFrame().locator('.r:visible');
+  const previousBounds = await original.boundingBox();
+  await holdRewindReady(page);
+  await page.getByRole('button', { name: 'Back 0.1 seconds' }).click();
+  await expect(page.locator('output')).toHaveText('0.1 s');
+  const previousText = await root.textContent();
+  await page.getByRole('button', { name: 'Play animation' }).click();
+  await expect(page.locator('iframe')).toHaveCount(2);
+  await expect(page.locator('iframe[aria-hidden="true"]')).toHaveAttribute(
+    'data-replay-ready',
+    'true',
+  );
+  await expect(page.getByRole('status').filter({ hasText: 'Rewinding artwork' })).toBeVisible();
+  await expect(original).toBeVisible();
+  expect(await original.boundingBox()).toEqual(previousBounds);
+  expect(await root.textContent()).toBe(previousText);
+  await expect(page.locator('iframe[aria-hidden="true"]')).toBeHidden();
+  await expect(page.locator('output')).toHaveText('0.1 s');
+  await expect(page.getByRole('button', { name: 'Select captured frame 1' })).toBeVisible();
+  await expect(forward).toBeDisabled();
+  await page.evaluate(() => window.dispatchEvent(new Event('release-rewind')));
+  await expect(page.locator('iframe')).toHaveCount(1);
+  await expect(original).toHaveCount(0);
+  await expect(page.locator('iframe')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Pause animation' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Pause animation' }).click();
+  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Select captured frame 2' })).toBeVisible();
+});
+
+test('a timed out rewind preserves the playable frame and ignores late readiness', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openStudio(page);
+  const forward = page.getByRole('button', { name: 'Forward 0.1 seconds' });
+  await forward.click();
+  await forward.click();
+  await page.clock.fastForward(21_000);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await holdRewindReady(page);
+  await page.getByRole('button', { name: 'Back 0.1 seconds' }).click();
+  await expect(page.locator('output')).toHaveText('0.1 s');
+  await page.getByRole('button', { name: 'Play animation' }).click();
+  await expect(page.locator('iframe')).toHaveCount(2);
+  await expect(page.locator('iframe[aria-hidden="true"]')).toHaveAttribute(
+    'data-replay-ready',
+    'true',
+  );
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.clock.fastForward(21_000);
+  await expect(page.getByRole('alert')).toContainText('Your current frame is still available');
+  await expect(page.locator('iframe')).toHaveCount(1);
+  await expect(page.locator('iframe')).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('release-rewind')));
+  await expect(page.locator('output')).toHaveText('0.1 s');
+  await forward.click();
+  await expect(page.locator('output')).toHaveText('0.2 s');
+  await page.getByRole('button', { name: 'Back 0.1 seconds' }).click();
+  await page.getByRole('button', { name: 'Play animation' }).click();
+  await expect(page.getByRole('button', { name: 'Pause animation' })).toBeEnabled();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('a script failure during replay keeps the original artwork usable', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openEntry(page);
+  await page.route('**/api/tokens/*', (route) =>
+    route.fulfill({
+      json: {
+        id: 1674,
+        html: artwork.replace(
+          '</script>',
+          `
+      addEventListener('keydown', event => {
+        if (!event.isTrusted) throw new Error('Replay failed');
+      });
+    </script>`,
+        ),
+        name: 'Terraform #1674',
+        block: '123',
+        owner: '0x0000000000000000000000000000000000000001',
+      },
+    }),
+  );
+  await enterParcel(page, 1674);
+  const forward = page.getByRole('button', { name: 'Forward 0.1 seconds' });
+  await forward.click();
+  await page.frameLocator('iframe').locator('.r p').first().click();
+  await page.keyboard.press('x');
+  await forward.click();
+  await page.getByRole('button', { name: 'Back 0.1 seconds' }).click();
+  await expect(page.locator('output')).toHaveText('0.1 s');
+  await page.getByRole('button', { name: 'Play animation' }).click();
+  await expect(page.getByRole('alert')).toContainText('Could not rewind');
+  await expect(page.locator('iframe')).toHaveCount(1);
+  await expect(page.locator('iframe')).toBeVisible();
+  await expect(page.locator('output')).toHaveText('0.1 s');
+  await forward.click();
+  await expect(page.locator('output')).toHaveText('0.2 s');
+  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Select captured frame 1' })).toBeVisible();
 });
 
 for (const phase of ['preview', 'checkout'] as const) {

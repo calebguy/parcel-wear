@@ -132,9 +132,12 @@
   justify-content: center;
 }
 .artwork-mount {
+  position: relative;
   overflow: hidden;
 }
 .artwork-mount iframe {
+  position: absolute;
+  inset: 0;
   display: block;
   border: 0;
   max-width: none;

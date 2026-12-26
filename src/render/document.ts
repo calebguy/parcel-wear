@@ -1,4 +1,5 @@
 import bridge from './bridge.js?raw';
+import frameHistory from './frame-history.js?raw';
 
 export type RecordedInteraction = {
   elapsed: number;
@@ -12,6 +13,7 @@ export type PlaybackSnapshot = {
   epoch: number;
   random: number[];
   interactions: RecordedInteraction[];
+  resume?: 'play';
 };
 
 export function artworkDocument(
@@ -30,6 +32,7 @@ export function artworkDocument(
     "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'";
   const control = document.createElement('script');
   control.textContent = bridge
+    .replace('__TERRAFORM_HISTORY__', () => frameHistory)
     .replace('__TERRAFORM_CHANNEL__', channel)
     .replace('__TERRAFORM_PLAYBACK__', () => JSON.stringify(playback));
   document.head.prepend(control);

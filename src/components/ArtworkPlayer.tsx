@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { artworkDocument } from '../render/document';
-import type { PlaybackSnapshot } from '../render/document';
 import type { TokenArtwork } from '../../shared/types';
 import type { CapturedFrame } from '../lib/print';
+
+const RENDER_TIMEOUT_MS = 20_000;
+type RenderDocument = { channel: string; source: string };
 
 export function ArtworkPlayer({
   artwork,
@@ -21,7 +23,7 @@ export function ArtworkPlayer({
   disabled?: boolean;
   onCapture: (frame: CapturedFrame) => void;
 }) {
-  const iframe = useRef<HTMLIFrameElement>(null);
+  const iframes = useRef(new Map<string, HTMLIFrameElement>());
   const container = useRef<HTMLDivElement>(null);
   const captureHandler = useRef(onCapture);
   const escapeHandler = useRef(onEscape);
@@ -31,23 +33,24 @@ export function ArtworkPlayer({
   useEffect(() => {
     captureHandler.current = onCapture;
   }, [onCapture]);
-  const [channel] = useState(() => crypto.randomUUID());
+  const [visibleChannel, setVisibleChannel] = useState<string>(() => crypto.randomUUID());
+  const [documents, setDocuments] = useState<RenderDocument[]>(() => [
+    { channel: visibleChannel, source: artworkDocument(artwork.html, visibleChannel) },
+  ]);
+  const restoring = documents.length > 1;
   const [scale, setScale] = useState(1);
   const [ready, setReady] = useState(false);
   const [paused, setPaused] = useState(true);
   const [elapsed, setElapsed] = useState(0);
   const [capturing, setCapturing] = useState(false);
   const [error, setError] = useState('');
-  const [playback, setPlayback] = useState<PlaybackSnapshot | null>(null);
-  const source = useMemo(
-    () => artworkDocument(artwork.html, channel, playback),
-    [artwork.html, channel, playback],
-  );
   const send = useCallback(
     (type: string) => {
-      iframe.current?.contentWindow?.postMessage({ channel, type }, '*');
+      iframes.current
+        .get(visibleChannel)
+        ?.contentWindow?.postMessage({ channel: visibleChannel, type }, '*');
     },
-    [channel],
+    [visibleChannel],
   );
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
@@ -60,24 +63,57 @@ export function ArtworkPlayer({
   }, [fit]);
   useEffect(() => {
     const receive = (event: MessageEvent) => {
-      if (event.source !== iframe.current?.contentWindow || event.data?.channel !== channel) return;
+      const renderer = documents.find(
+        (item) =>
+          item.channel === event.data?.channel &&
+          iframes.current.get(item.channel)?.contentWindow === event.source,
+      );
+      if (!renderer) return;
       const data = event.data;
+      const isVisible = renderer.channel === visibleChannel;
+      if (restoring && isVisible) return;
       if (data.type === 'ready') {
         setReady(true);
+        setError('');
+        if (!isVisible) {
+          setVisibleChannel(renderer.channel);
+          setDocuments([renderer]);
+          setElapsed(Number(data.elapsed) || 0);
+        }
         if (
           active &&
-          !data.restored &&
-          !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          !disabled &&
+          (data.resume === 'play' ||
+            (!data.restored && !window.matchMedia('(prefers-reduced-motion: reduce)').matches))
         )
-          iframe.current?.contentWindow?.postMessage({ channel, type: 'play' }, '*');
+          iframes.current
+            .get(renderer.channel)
+            ?.contentWindow?.postMessage({ channel: renderer.channel, type: 'play' }, '*');
       }
       if (data.type === 'escape') escapeHandler.current?.();
       if (data.type === 'rewind') {
         setReady(false);
         setPaused(true);
-        setPlayback(data.playback);
+        setError('');
+        const channel = crypto.randomUUID();
+        setDocuments([
+          renderer,
+          { channel, source: artworkDocument(artwork.html, channel, data.playback) },
+        ]);
       }
-      if (data.type === 'state') {
+      if (data.type === 'load-error') {
+        setError(
+          isVisible
+            ? 'The artwork could not load. Close this parcel and reopen it.'
+            : 'Could not rewind. Your current frame is still available; try stepping back again.',
+        );
+        if (!isVisible) {
+          setDocuments((current) => current.filter((item) => item.channel === visibleChannel));
+          setReady(true);
+        }
+      }
+      if (data.type === 'state' && isVisible) {
+        if (!restoring && !data.seeking) setReady(true);
         setPaused(Boolean(data.paused));
         setElapsed(Number(data.elapsed) || 0);
       }
@@ -106,15 +142,21 @@ export function ArtworkPlayer({
       }
     };
     window.addEventListener('message', receive);
-    const timeout = window.setTimeout(
-      () => setError('If the artwork stays blank, reload it or try another browser.'),
-      20_000,
-    );
-    return () => {
-      window.removeEventListener('message', receive);
-      window.clearTimeout(timeout);
-    };
-  }, [channel, active]);
+    return () => window.removeEventListener('message', receive);
+  }, [active, disabled, artwork.html, documents, restoring, visibleChannel]);
+  useEffect(() => {
+    if (ready || error) return;
+    const timeout = window.setTimeout(() => {
+      if (restoring) {
+        setDocuments((current) => current.filter((item) => item.channel === visibleChannel));
+        setReady(true);
+        setError('Rewinding took too long. Your current frame is still available; try again.');
+      } else {
+        setError('The artwork could not load. Close this parcel and reopen it.');
+      }
+    }, RENDER_TIMEOUT_MS);
+    return () => window.clearTimeout(timeout);
+  }, [ready, restoring, visibleChannel, error]);
   useEffect(() => {
     if (!active || disabled) send('pause');
   }, [active, disabled, send]);
@@ -129,15 +171,27 @@ export function ArtworkPlayer({
     <div className="player">
       <div ref={container} className="artwork-container">
         <div className="artwork-mount" style={{ width: 388 * scale, height: 560 * scale }}>
-          <iframe
-            ref={iframe}
-            title={`Live artwork for Terraform ${artwork.id}`}
-            sandbox="allow-scripts"
-            srcDoc={source}
-            width="388"
-            height="560"
-            style={{ transform: `scale(${scale})`, transformOrigin: 'top left' }}
-          />
+          {documents.map((renderer) => (
+            <iframe
+              key={renderer.channel}
+              ref={(element) => {
+                if (element) iframes.current.set(renderer.channel, element);
+                else iframes.current.delete(renderer.channel);
+              }}
+              title={`Live artwork for Terraform ${artwork.id}`}
+              sandbox="allow-scripts"
+              srcDoc={renderer.source}
+              width="388"
+              height="560"
+              aria-hidden={renderer.channel !== visibleChannel}
+              inert={!ready || renderer.channel !== visibleChannel}
+              style={{
+                transform: `scale(${scale})`,
+                transformOrigin: 'top left',
+                visibility: renderer.channel === visibleChannel ? 'visible' : 'hidden',
+              }}
+            />
+          ))}
         </div>
       </div>
       <div className="player-toolbar">
@@ -159,9 +213,13 @@ export function ArtworkPlayer({
           </button>
           <button
             disabled={!ready || capturing || disabled || elapsed <= 0}
-            onClick={() => send('back')}
+            onClick={() => {
+              setError('');
+              setReady(false);
+              send('back');
+            }}
             aria-label="Back 0.1 seconds"
-            title="Step back 0.1 seconds"
+            title="Previous frame (0.1-second history)"
           >
             <svg
               width="18"
@@ -178,7 +236,7 @@ export function ArtworkPlayer({
             disabled={!ready || capturing || disabled}
             onClick={() => send('step')}
             aria-label="Forward 0.1 seconds"
-            title="Step forward 0.1 seconds"
+            title="Next frame (0.1-second history)"
           >
             <svg
               width="18"
@@ -211,12 +269,12 @@ export function ArtworkPlayer({
           </button>
         </div>
       </div>
-      {error && !ready ? (
-        <p role="status" className="error">
-          {error}
-        </p>
+      {restoring ? (
+        <span className="sr-only" role="status">
+          Rewinding artwork
+        </span>
       ) : null}
-      {error && ready && !error.startsWith('If the artwork') ? (
+      {error ? (
         <p role="alert" className="error">
           {error}
         </p>

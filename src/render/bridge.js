@@ -1,11 +1,13 @@
 (() => {
   const channel = '__TERRAFORM_CHANNEL__';
   const playback = __TERRAFORM_PLAYBACK__;
+  const history = __TERRAFORM_HISTORY__;
   const FRAME_DURATION = 1000 / 60;
   const STEP_DURATION = 100;
-  const REPLAY_BATCH_SIZE = 300;
+  const REPLAY_TIME_BUDGET_MS = 16;
   const nativeRaf = window.requestAnimationFrame.bind(window);
   const nativeNow = performance.now.bind(performance);
+  const nativeTimeout = window.setTimeout.bind(window);
   const epoch = playback?.epoch ?? Date.now();
   const nativeRandom = Math.random;
   const random = playback?.random ?? [];
@@ -14,6 +16,7 @@
   let interactionIndex = 0;
   let replayingInteraction = false;
   let capturing = false;
+  let seeking = false;
   Math.random = () => {
     if (randomIndex === random.length) random.push(nativeRandom());
     return random[randomIndex++];
@@ -92,7 +95,7 @@
     elapsed = target;
     syncAnimations(elapsed);
   }
-  function advance(milliseconds) {
+  function advanceTimeline(milliseconds) {
     const target = elapsed + milliseconds;
     while (
       interactionIndex < interactions.length &&
@@ -121,15 +124,30 @@
     }
     advanceClock(target);
   }
+  function advance(milliseconds) {
+    const target = elapsed + milliseconds;
+    let boundary = (Math.floor((elapsed + 0.001) / STEP_DURATION) + 1) * STEP_DURATION;
+    while (boundary <= target + 0.001) {
+      advanceTimeline(boundary - elapsed);
+      if (boundary >= (playback?.elapsed ?? 0) - history.duration) history.remember(elapsed);
+      boundary += STEP_DURATION;
+    }
+    if (elapsed < target) advanceTimeline(target - elapsed);
+  }
+  function seek(target, resume) {
+    paused = true;
+    seeking = true;
+    emit('rewind', { playback: { elapsed: target, epoch, random, interactions, resume } });
+  }
   function recordInteraction(event) {
     if (replayingInteraction || !event.isTrusted) return;
-    if (!ready || capturing) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      return;
-    }
     if (event.key === 'Escape') {
       if (event.type === 'keydown') emit('escape');
+      return;
+    }
+    if (!ready || capturing || history.selected) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
       return;
     }
     const target = [];
@@ -221,15 +239,25 @@
     };
   }
   async function restore() {
+    let batchStarted = nativeNow();
     const target = playback?.elapsed ?? 0;
-    advance(0);
+    advanceTimeline(0);
     while (elapsed < target) {
-      advance(Math.min(REPLAY_BATCH_SIZE * FRAME_DURATION, target - elapsed));
-      if (elapsed < target) await new Promise(nativeRaf);
+      advance(Math.min(STEP_DURATION, target - elapsed));
+      if (elapsed < target && nativeNow() - batchStarted >= REPLAY_TIME_BUDGET_MS) {
+        await new Promise((resolve) => nativeTimeout(resolve, 0));
+        batchStarted = nativeNow();
+      }
     }
   }
   function state() {
-    emit('state', { paused, elapsed });
+    emit('state', {
+      paused,
+      elapsed: history.selected?.elapsed ?? elapsed,
+      cached: Boolean(history.selected),
+      seeking,
+      history: history.stats(),
+    });
   }
   function loop(now) {
     if (ready && !paused) advance(Math.min(50, now - previous));
@@ -246,72 +274,43 @@
     state();
     await new Promise(nativeRaf);
     await document.fonts.ready;
-    const root = document.querySelector('.r');
-    const elements = [...document.querySelectorAll('.r p')];
-    if (!root || elements.length !== 1024)
-      throw new Error('This renderer needs a different frame exporter.');
-    const bounds = root.getBoundingClientRect();
+    const frame = history.selected ?? history.snapshot(elapsed);
+    if (!frame) throw new Error('This renderer needs a different frame exporter.');
+    const snapshot = history.materialize(frame);
     const scale = 10;
     const canvas = document.createElement('canvas');
-    canvas.width = Math.round(bounds.width * scale);
-    canvas.height = Math.round(bounds.height * scale);
+    canvas.width = Math.round(frame.width * scale);
+    canvas.height = Math.round(frame.height * scale);
     const context = canvas.getContext('2d');
     context.scale(scale, scale);
-    context.fillStyle = getComputedStyle(root).backgroundColor;
-    context.fillRect(0, 0, bounds.width, bounds.height);
-    const snapshot = root.cloneNode(true);
-    const frozenProperties = [
-      'background-color',
-      'color',
-      'font',
-      'font-feature-settings',
-      'font-variation-settings',
-      'font-kerning',
-      'font-optical-sizing',
-      'font-synthesis',
-      'letter-spacing',
-      'line-height',
-      'opacity',
-      'text-shadow',
-      'text-transform',
-      'transform',
-      'transform-origin',
-      'word-spacing',
-    ];
-    function freezeStyle(element, target) {
-      const style = getComputedStyle(element);
-      for (const property of frozenProperties)
-        target.style.setProperty(property, style.getPropertyValue(property));
-      target.style.setProperty('animation', 'none', 'important');
-      target.style.setProperty('transition', 'none', 'important');
-      return style;
-    }
-    freezeStyle(root, snapshot);
-    const targets = snapshot.querySelectorAll('p');
-    const cells = [];
-    for (let index = 0; index < elements.length; index++) {
-      const style = freezeStyle(elements[index], targets[index]);
-      cells.push({ text: elements[index].textContent, font: style.font, color: style.color });
-    }
+    context.fillStyle = frame.background;
+    context.fillRect(0, 0, frame.width, frame.height);
+    const cells = [...snapshot.querySelectorAll('p')].map((cell) => ({
+      text: cell.textContent,
+      font: cell.style.font,
+      color: cell.style.color,
+    }));
     const wrapper = document.createElement('div');
     wrapper.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
-    for (const style of document.querySelectorAll('style')) wrapper.append(style.cloneNode(true));
+    const style = document.createElement('style');
+    style.textContent = frame.styles;
+    wrapper.append(style);
     wrapper.append(snapshot);
     const serialized = new XMLSerializer().serializeToString(wrapper);
     const image = new Image();
-    const source = `<svg xmlns="http://www.w3.org/2000/svg" width="${bounds.width}" height="${bounds.height}" viewBox="0 0 ${bounds.width} ${bounds.height}"><foreignObject width="${bounds.width}" height="${bounds.height}">${serialized}</foreignObject></svg>`;
+    const source = `<svg xmlns="http://www.w3.org/2000/svg" width="${frame.width}" height="${frame.height}" viewBox="0 0 ${frame.width} ${frame.height}"><foreignObject width="${frame.width}" height="${frame.height}">${serialized}</foreignObject></svg>`;
     image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(source);
     await image.decode();
-    context.drawImage(image, 0, 0, bounds.width, bounds.height);
+    context.drawImage(image, 0, 0, frame.width, frame.height);
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
     if (!blob) throw new Error('The frame could not be exported.');
     const bytes = await blob.arrayBuffer();
     const recipe = {
       exporter: 'dom-snapshot-v1',
-      elapsed,
-      width: bounds.width,
-      height: bounds.height,
-      background: getComputedStyle(root).backgroundColor,
+      elapsed: frame.elapsed,
+      width: frame.width,
+      height: frame.height,
+      background: frame.background,
       cells,
     };
     parent.postMessage(
@@ -322,7 +321,7 @@
         width: canvas.width,
         height: canvas.height,
         capturedAt: new Date().toISOString(),
-        elapsed,
+        elapsed: frame.elapsed,
         recipe,
       },
       '*',
@@ -332,17 +331,37 @@
   }
   addEventListener('message', (event) => {
     if (event.source !== parent || event.data?.channel !== channel || !ready) return;
-    if (event.data.type === 'pause') paused = true;
-    if (event.data.type === 'play') paused = false;
+    seeking = false;
+    if (event.data.type === 'pause') {
+      paused = true;
+      history.remember(elapsed);
+    }
+    if (event.data.type === 'play') {
+      if (history.selected) seek(history.selected.elapsed, 'play');
+      else {
+        history.remember(elapsed);
+        paused = false;
+      }
+    }
     if (event.data.type === 'step') {
       paused = true;
-      advance(STEP_DURATION);
+      if (history.selected) {
+        const next = history.next(history.selected.elapsed);
+        if (next && Math.abs(next.elapsed - elapsed) > 0.001) history.show(next);
+        else history.clearView();
+      } else {
+        history.remember(elapsed);
+        advance(STEP_DURATION);
+        history.remember(elapsed);
+      }
     }
     if (event.data.type === 'back') {
       paused = true;
-      emit('rewind', {
-        playback: { elapsed: Math.max(0, elapsed - STEP_DURATION), epoch, random, interactions },
-      });
+      const time = history.selected?.elapsed ?? elapsed;
+      history.remember(elapsed);
+      const previous = history.previous(time);
+      if (previous) history.show(previous);
+      else if (time > 0) seek(Math.max(0, time - STEP_DURATION));
     }
     if (event.data.type === 'capture' && !capturing) {
       capturing = true;
@@ -354,14 +373,26 @@
     }
     state();
   });
+  let startupError = null;
+  addEventListener('error', (event) => {
+    if (!ready) startupError = event.error || new Error(event.message);
+  });
   addEventListener('DOMContentLoaded', async () => {
-    await document.fonts.ready;
-    syncAnimations(0);
-    await restore();
-    previous = nativeNow();
-    ready = true;
-    emit('ready', { restored: playback !== null });
-    state();
+    try {
+      await document.fonts.ready;
+      if (startupError) throw startupError;
+      syncAnimations(0);
+      await restore();
+      if (startupError) throw startupError;
+      await new Promise(nativeRaf);
+      history.remember(elapsed);
+      previous = nativeNow();
+      ready = true;
+      emit('ready', { restored: playback !== null, elapsed, resume: playback?.resume });
+      state();
+    } catch {
+      emit('load-error');
+    }
   });
   nativeRaf(loop);
 })();
