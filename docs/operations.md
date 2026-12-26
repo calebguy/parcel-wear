@@ -23,7 +23,7 @@ D1 stores wallet addresses, hashed sessions, expiring nonces/rate counters, and 
 
 A stable design UUID is reused for retries in the current editor. Upload retries cannot replace its saved PNG. Only `saved` can become `preview_queued`. Preview rendering claims `rendering` once and stores `preview_ready` plus the full gallery. A reviewed preview can become `queued`; only `queued` can claim the external product creation step. The design UUID and saved PNG remain stable. Each explicitly requested preparation attempt has a separate persisted `workflow_id`, passed as `runId` and used as the Workflow instance ID. Duplicate requests atomically reuse the active attempt; a safe busy-state retry creates a new attempt for the same design. Older attempts cannot acquire permits after being superseded. Legacy jobs without `runId` retain their original design-based lookup.
 
-Preview: check ownership/region → queue upload URL → upload/register media → queue/claim/render customization → save gallery. Checkout: recheck ownership/selection → reuse the registered image → queue/claim/create product → fetch selected variant → save gallery/checkout.
+Preview: check private session/region → queue upload URL → upload/register media → queue/claim/render customization → save gallery. Checkout: recheck ownership/selection → reuse the registered image → queue/claim/create product → fetch selected variant → save gallery/checkout.
 
 Workflows use a D1-backed scheduler, not a Cloudflare Queue. The `fourthwall_queue` table orders waiting requests by checkout priority, then enqueue time and request ID. `fourthwall_limits` holds each bucket’s next available time and upstream cooldown. A transactional D1 batch grants one waiter and marks it in flight. No extra binding or service subscription is required.
 
@@ -69,7 +69,7 @@ Live calibration on December 24, 2026 used a full-page border, four colored corn
 
 `GET /api/garment?product=poster` returns the poster; the existing route without a query still returns the shirt. Designs already store `template_id` and `size`, so no new migration is needed. New uploads include `x-print-size` and persist it alongside the PNG dimensions. Preview requests cannot change this snapshot; both workflows validate size-specific dimensions. Older saved 5 × 7 designs without a size snapshot remain compatible only when their dimensions match the requested size. Upload, preview, and checkout resolve that saved ID against the configured templates, rather than the current shirt default. Removing or changing a template blocks unfinished designs tied to the old template. Existing ready checkout links remain usable.
 
-Poster previews and exports fill the page with the background color saved in the selected frame’s capture recipe. The fill uses the captured color, not the currently playing animation. Missing or unsupported colors fall back to white, and translucent colors composite over white paper. Shirts keep transparent margins. Previously prepared previews retain their immutable uploaded PNG; capture or select a frame and generate a new preview to apply a changed fill. Product selection invalidates the active preview and submission ID. Both products retain ownership checks, product creation that retries only explicit rate-limit rejections, and the requirement to review Fourthwall mockups before checkout.
+Poster previews and exports fill the page with the background color saved in the selected frame’s capture recipe. The fill uses the captured color, not the currently playing animation. Missing or unsupported colors fall back to white, and translucent colors composite over white paper. Shirts keep transparent margins. Previously prepared previews retain their immutable uploaded PNG; capture or select a frame and generate a new preview to apply a changed fill. Product selection invalidates the active preview and submission ID. Both products retain ownership checks at purchase, product creation that retries only explicit rate-limit rejections, and the requirement to review Fourthwall mockups before checkout.
 
 ## Shirt gallery curation
 
@@ -79,7 +79,7 @@ This is a template-specific photo mapping, not image recognition. Unknown templa
 
 New Comfort Colors customizations include a transparent PNG on the opposite region to make Fourthwall render the blank side. The 100 × 100 transparent PNG is registered once and its media ID is cached in R2 at `system/blank-preview-image-v1.json`. Delete that cache object if switching Fourthwall stores or if the registered media is removed. Only customization previews receive this extra region; product creation still sends exactly the selected artwork region, so this does not add a second print charge or change the ordered design. Posters retain their single-region rendering. Existing prepared previews are immutable; generate a new preview to include the opposite side.
 
-A live two-sided preview (`cud_5zapDa_AQTiPhHgF4bt8fw`) was checked on December 24, 2026: 22 images returned, including correctly blank back views; the curated gallery retains 14 product-only images. The check created media and a customization, with no product or order.
+A live two-sided preview (`cud_5zapDa_AQTiPhHgF4bt8fw`) was checked on December 24, 2026: 22 images returned, including correctly blank back views; the stored gallery contains 14 approved product-only images; the current UI shows the straight-on front and back view 16 only. The check created media and a customization, with no product or order.
 
 ## Database migrations during deployment
 
@@ -90,3 +90,56 @@ Deployments must apply remote D1 migrations before publishing Worker code. `bun 
 Apply `0003_fourthwall_scheduler.sql` before deploying this code (`bun run deploy` already applies remote migrations). Local development uses `bun run db:local`; it does not update production. Drain or reconcile active old-version Workflows before rollout because the new steps and per-attempt IDs differ. Do not replay an old `creating`/`rendering` job as a fresh attempt.
 
 Unit tests simulate bursts, priority, minute-boundary pacing, both Retry-After formats, shared cooldowns, bounded waits, lost checkpoints, explicit busy-state retries, and ambiguous product failures. Browser tests cover queued/rendering labels and restoring/retrying saved designs without re-uploading. Commerce tests mock Fourthwall; they never place orders.
+
+## Exploration and guest previews
+
+`GET /api/explore` reads a bounded 24-item Terraforms page through Alchemy NFT API, with upstream caching and an IP rate limit. It needs the existing Alchemy key, not a new service. Native artwork still comes from `tokenHTML` only.
+
+`POST /api/preview-session` creates a separate 12-hour HttpOnly guest cookie using hashed keys in the existing sessions table. Guest identities cannot authenticate wallet endpoints. Design access requires the matching guest or wallet session; IDs alone grant no access. Uploads are capped at 10 per IP per hour and 10 per principal per hour. The existing render queue controls Fourthwall requests. Guest preview rendering does not check token ownership and never creates a product.
+
+Purchase requires a verified wallet session. Claiming a completed guest preview checks current token ownership before changing its D1 principal. Active preview jobs cannot be claimed; the PNG and design UUID stay unchanged. The product endpoint and ProductWorkflow recheck ownership. No migration is needed. Guest sessions expire through existing cleanup, but abandoned design/PNG retention still needs an operator policy. The wallet history includes previews after they are claimed for purchase.
+
+## Canonical collection index
+
+The index is isolated from commerce:
+
+- Worker: `parcel-wear-indexer` (`indexer/wrangler.jsonc`), no public HTTP route.
+- D1: `parcel-wear-index`, binding `PARCEL_INDEX`.
+- R2: `parcel-wear-media`, binding `PARCEL_MEDIA`.
+- Queues: `parcel-wear-index-jobs` and `parcel-wear-index-dlq`.
+- Browser Run: `BROWSER`. Only the existing `ALCHEMY_API_KEY` secret is needed.
+
+Deploy with `bun run index:deploy`. The root `bun run dev` migrates both local databases. Deploy the main app separately to publish its index bindings and UI; deploying the indexer alone does not change parcelwear.com. Ensure `wrangler d1 migrations apply PARCEL_INDEX --remote` has run before the first app deployment. Preview environments should bind their own databases/buckets; never attach an indexer producer or consumer to an app preview.
+
+Start a bounded run with `bun run index:start --count 5`. `--start 5 --count 20` selects an enumeration range; `--full` explicitly requests all minted parcels. This uses `totalSupply`/`tokenByIndex`, not an assumed contiguous range of token IDs. `--tokens 1674,40,48,1,11` queues the fidelity sample directly. The operator script uses the local Alchemy key for read-only canonical calls and Wrangler authentication for D1. It does not expose an administrative endpoint or require a new signing key.
+
+Runs pin a finalized block number/hash and persist their cursor. Enumeration and dispatch are capped at 100 jobs per minute; enumeration reads use five concurrent RPC calls. Admission pauses before adding another enumeration/refresh batch when it would exceed 500 outstanding jobs. Consumers run at concurrency five, handling up to five messages sequentially per batch. Each batch lazily opens one Chromium browser; every rendered parcel uses a fresh isolated context, closed before the next parcel. The browser closes in the batch's finally block. Contract outputs are fetched concurrently at the pinned block, and independent R2 writes overlap.
+
+The consumer uses a database lease, acknowledges only after immutable assets and the current pointer are saved, and retries failures with increasing delays. A duplicate cannot replace a newer block's pointer. Failed delivery reaches the dead-letter queue after three retries. Only abandoned **working** leases are recovered after 30 minutes; waiting **queued** messages are never redispatched just because a backlog is old. Monitor D1 failed/queued rows and the dead-letter queue, including delivery exhaustion outside a claimed attempt. Logs exclude authenticated provider error strings.
+
+Apply `indexer/migrations/0002_timings.sql` before this indexer deployment. Every completed/failed attempt logs structured stage timings; the latest attempt's `metrics_json` and `duration_ms` are retained on the job. Nested/parallel stage durations overlap and must not be summed. `referenceVerification` is additional QA work, excluded when estimating ordinary processing time.
+
+With `VERIFY_THUMBNAILS=true`, cache reuse is bypassed and both PNGs must be byte-identical to a separate fresh browser running the frozen original renderer. Mismatches fail before publishing the thumbnails or current pointer. Use this for validation samples, then set false for the backfill after the sample passes. Rendering policy, original SVG, embedded fonts, logical viewport, CSS frame zero, PNG format and both output resolutions remain unchanged. Font-load errors and incorrect PNG dimensions fail closed.
+
+Use `bun run index:start --block <finalized-block> --full` to continue a validated sample at the same chain snapshot. Existing `(token_id, block_number)` jobs are preserved, including successful and failed jobs; starting the run does not silently retry failed rows. This avoids re-rendering completed benchmark tokens. Without `--block`, a new finalized snapshot is selected.
+
+`REFRESH_ENABLED=true` revalidates up to ten indexed parcels per minute once they are at least 24 hours old, covering time-driven changes as well as changed state. It does not discover newly minted IDs automatically; repeat an enumeration run to expand coverage. This is periodic polling, not immediate event-driven invalidation. Native detail views always fetch current contract HTML and metadata. Unchanged SVG hashes/policy reuse existing thumbnails without another Browser Run session. Original HTML/metadata remain versioned by content hash. Old assets are retained; add a retention policy only after deciding archival requirements.
+
+The gallery uses a documented still policy, `canonical-svg-css-frame-zero-v1`: scripts disabled, fonts loaded, CSS paused at zero. PNG widths are 776 and 1164; the frontend uses responsive `srcset`, lazy loading and level/zone filters. R2 originals are private. Only SHA-256-named PNG objects are served publicly, with immutable caching and ETags; HTML never executes on the app origin. If the index is empty, collection browsing falls back to Alchemy until the first successful publication. Once populated, the gallery shows indexed parcels; any valid token ID can still be opened directly while backfill proceeds.
+
+Inspect status with `bun run index:status`, or query the individual resources:
+
+```sh
+bunx wrangler d1 execute PARCEL_INDEX --config indexer/wrangler.jsonc --remote \
+  --command "SELECT state, COUNT(*) AS count FROM index_jobs GROUP BY state"
+bunx wrangler d1 execute PARCEL_INDEX --config indexer/wrangler.jsonc --remote \
+  --command "SELECT * FROM index_runs ORDER BY created_at DESC LIMIT 5"
+bunx wrangler queues info parcel-wear-index-jobs
+bunx wrangler tail --config indexer/wrangler.jsonc
+```
+
+To stop new refresh work, set `REFRESH_ENABLED=false` and redeploy the indexer. To pause an enumeration, set that run's state to `paused`; restore `pending` to resume its saved cursor. Pause queue delivery separately to halt jobs already queued. Before retrying a failed row, inspect the problem, reset that specific job to `pending` with `attempts=0`, and resolve its DLQ entry. Rendering is idempotent; this procedure does not apply to Fourthwall product jobs, whose ambiguous POST failures must not be replayed.
+
+Pilot verified on 25 December 2026: parcels 1, 11, 40, 48 and 1674 at block 26710506, five successes, one attempt each. Downloaded originals/manifests/PNGs passed SHA-256 checks. The full collection had not been started at this pilot stage. Initial Cron Trigger propagation can take time; the pilot was explicitly submitted through the authenticated Cloudflare Queues API while the cron propagated.
+
+The cron producer was subsequently verified without manual queue submission: a one-token enumeration run at block 26710570 advanced its cursor to `enumerated`, and parcel 1 completed in one attempt. Daily revalidation is enabled. The subsequent optimized benchmark and full-backfill launch are recorded in [indexer throughput validation](indexer-throughput.md).

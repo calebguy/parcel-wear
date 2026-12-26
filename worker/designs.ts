@@ -107,7 +107,6 @@ export async function saveDesign(request: Request, env: Env, address: string) {
     .bind(id, address)
     .first();
   if (existing) return Response.json(await getDesign(env, { id, address }));
-  await assertOwnership(env, { address, tokenId });
   const templateId = z.string().min(1).parse(request.headers.get('x-template-id'));
   const regionId = z.string().min(1).parse(request.headers.get('x-region-id'));
   const placement = parsePlacement(request.headers.get('x-placement'));
@@ -171,7 +170,6 @@ export async function beginPreview(
     design.height !== region.height
   )
     throw new HttpError(400, 'Please prepare your print again using the current product template.');
-  await assertOwnership(env, { address: input.address, tokenId: design.token_id });
   const runId = crypto.randomUUID();
   const changed = await env.DB.prepare(
     "UPDATE designs SET status='preview_queued',color=?,size=?,workflow_id=?,queue_deadline=?,queue_reason=NULL,error=NULL WHERE id=? AND status IN ('saved','preview_busy') RETURNING id",

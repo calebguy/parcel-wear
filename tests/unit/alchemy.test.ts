@@ -1,5 +1,6 @@
+import { decodeFunctionData, encodeFunctionResult, parseAbi } from 'viem';
 import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
-import { ethereum, getArtwork, getOwnedParcels, getParcelLocation } from '../../worker/ethereum';
+import { ethereum, getArtwork, getOwnedParcels } from '../../worker/ethereum';
 import { TERRAFORMS } from '../../shared/types';
 
 const env = { ALCHEMY_API_KEY: 'test-key' } as unknown as Env;
@@ -120,32 +121,56 @@ const metadata = {
   contract: { address: TERRAFORMS },
   name: 'Level 10 at {24, 3}',
 };
-test('loads level and coordinates through the Alchemy NFT API', async () => {
-  fetchSpy.mockResolvedValue(Response.json(metadata));
-  const location = await getParcelLocation(env, 1674);
+test('public exploration paginates only the Terraforms contract', async () => {
+  const { exploreParcels } = await import('../../worker/ethereum');
+  fetchSpy.mockResolvedValue(
+    Response.json({
+      nfts: [{ ...metadata, image: { thumbnailUrl: 'https://example.com/parcel.png' } }],
+      pageKey: 'next',
+    }),
+  );
+  const page = await exploreParcels(env, '24');
   const url = new URL(String(fetchSpy.mock.calls[0][0]));
-  expect({ location, path: url.pathname, params: Object.fromEntries(url.searchParams) }).toEqual({
+  expect({
+    ids: page.parcels.map((parcel) => parcel.id),
+    cursor: page.cursor,
+    contract: url.searchParams.get('contractAddress'),
+    start: url.searchParams.get('startToken'),
+    limit: url.searchParams.get('limit'),
+  }).toEqual({ ids: [1674], cursor: 'next', contract: TERRAFORMS, start: '24', limit: '60' });
+});
+
+const canonicalAbi = parseAbi([
+  'function tokenHTML(uint256) view returns (string)',
+  'function tokenURI(uint256) view returns (string)',
+  'function ownerOf(uint256) view returns (address)',
+  'function totalSupply() view returns (uint256)',
+  'function tokenByIndex(uint256) view returns (uint256)',
+]);
+test('live HTML, ownership and location all use the same canonical block', async () => {
+  const blocks: string[] = [];
+  fetchSpy.mockImplementation(async (request, options) => {
+    const rpc =
+      request instanceof Request ? await request.json() : JSON.parse(String(options?.body));
+    if (rpc.method === 'eth_blockNumber')
+      return Response.json({ jsonrpc: '2.0', id: rpc.id, result: '0x123' });
+    blocks.push(rpc.params[1]);
+    const { functionName } = decodeFunctionData({ abi: canonicalAbi, data: rpc.params[0].data });
+    const result =
+      functionName === 'tokenHTML'
+        ? '<svg></svg>'
+        : functionName === 'ownerOf'
+          ? input.address
+          : 'data:application/json;base64,' + btoa(JSON.stringify({ name: 'Level 10 at {24, 3}' }));
+    return Response.json({
+      jsonrpc: '2.0',
+      id: rpc.id,
+      result: encodeFunctionResult({ abi: canonicalAbi, functionName, result }),
+    });
+  });
+  const result = await getArtwork(env, 1674);
+  expect({ location: result.location, blocks }).toEqual({
     location: 'level 10 at {24, 3}',
-    path: '/nft/v3/test-key/getNFTMetadata',
-    params: { contractAddress: TERRAFORMS, tokenId: '1674' },
+    blocks: ['0x123', '0x123', '0x123'],
   });
-});
-for (const invalid of [
-  { ...metadata, name: 'Terraform #1674' },
-  { ...metadata, tokenId: '4795' },
-  { ...metadata, contract: { address: input.address } },
-  {},
-]) {
-  test(`ignores unrelated or missing location metadata: ${JSON.stringify(invalid)}`, async () => {
-    fetchSpy.mockResolvedValue(Response.json(invalid));
-    expect(await getParcelLocation(env, 1674)).toBeNull();
-  });
-}
-test('metadata outages leave the location absent', async () => {
-  fetchSpy.mockRejectedValue(new Error('metadata unavailable'));
-  expect(await getParcelLocation(env, 1674)).toBeNull();
-});
-test('metadata HTTP errors leave the location absent', async () => {
-  fetchSpy.mockResolvedValue(new Response(null, { status: 429 }));
-  expect(await getParcelLocation(env, 1674)).toBeNull();
 });

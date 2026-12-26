@@ -584,3 +584,17 @@ test('a product accepted near the queue deadline can still finish checkout', asy
   await new ProductWorkflow({} as ExecutionContext, env).run(event, step);
   expect((await getDesign(env, input)).status).toBe('ready');
 });
+
+test('a guest can render a preview without ownership or product creation', async () => {
+  sqlite.query("UPDATE designs SET address='guest:test' WHERE id='design'").run();
+  const guestInput = { id: 'design', address: 'guest:test' };
+  await beginPreview(request(), env, guestInput);
+  await new PreviewWorkflow({} as ExecutionContext, env).run(
+    { payload: { designId: 'design', address: 'guest:test' } } as WorkflowEvent<ProductParams>,
+    step,
+  );
+  expect({
+    status: (await getDesign(env, guestInput)).status,
+    products: calls.filter((call) => call.path.endsWith('/products')).length,
+  }).toEqual({ status: 'preview_ready', products: 0 });
+});

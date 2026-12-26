@@ -25,13 +25,10 @@ async function sessionKey(request: Request) {
 export async function sessionAddress(request: Request, env: Env) {
   const key = await sessionKey(request);
   if (!key) return null;
-  return (
-    (
-      await env.DB.prepare('SELECT address FROM sessions WHERE id=? AND expires>?')
-        .bind(key, Date.now())
-        .first<{ address: string }>()
-    )?.address ?? null
-  );
+  const row = await env.DB.prepare('SELECT address FROM sessions WHERE id=? AND expires>?')
+    .bind(key, Date.now())
+    .first<{ address: string }>();
+  return row && isAddress(row.address) ? row.address : null;
 }
 export async function requireSession(request: Request, env: Env) {
   const address = await sessionAddress(request, env);
@@ -51,7 +48,7 @@ export async function challenge(request: Request, env: Env) {
     nonce,
     version: '1',
     statement:
-      'Sign in to make a shirt from your Terraforms. This does not authorize a transaction.',
+      'Confirm your wallet to purchase a print of your Terraform. This does not authorize a transaction.',
     issuedAt: new Date(),
     expirationTime: new Date(expires),
   });

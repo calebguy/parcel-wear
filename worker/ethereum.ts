@@ -1,12 +1,16 @@
+import { decodeMetadata } from '../shared/canonical-artwork';
 import { createPublicClient, http, parseAbi, getAddress } from 'viem';
 import { mainnet } from 'viem/chains';
 import { z } from 'zod';
-import { TERRAFORMS, MAX_TOKEN_ID } from '../shared/types';
+import { GALLERY_PAGE_SIZE, TERRAFORMS, MAX_TOKEN_ID } from '../shared/types';
 import type { Parcel, TokenArtwork } from '../shared/types';
 import { HttpError, httpsUrl } from './http';
 
 const abi = parseAbi([
   'function tokenHTML(uint256) view returns (string)',
+  'function tokenURI(uint256) view returns (string)',
+  'function totalSupply() view returns (uint256)',
+  'function tokenByIndex(uint256) view returns (uint256)',
   'function ownerOf(uint256) view returns (address)',
 ]);
 export const tokenIdSchema = z.coerce.number().int().min(1).max(MAX_TOKEN_ID);
@@ -41,53 +45,25 @@ export async function getArtwork(env: Env, tokenId: number): Promise<TokenArtwor
   const client = ethereum(env);
   const blockNumber = await client.getBlockNumber();
   const base = { address: TERRAFORMS, abi, args: [BigInt(tokenId)], blockNumber } as const;
-  const [html, owner, location] = await Promise.all([
+  const [html, owner, uri] = await Promise.all([
     client.readContract({ ...base, functionName: 'tokenHTML' }),
     client.readContract({ ...base, functionName: 'ownerOf' }),
-    getParcelLocation(env, tokenId),
+    client.readContract({ ...base, functionName: 'tokenURI' }),
   ]);
   if (html.length > 2_000_000 || !html.includes('<svg'))
     throw new HttpError(502, 'This renderer did not return a supported artwork document.');
+  const metadata = decodeMetadata(uri);
+  const location = /^level\s+\d+\s+at\s+\{/i.test(metadata.name)
+    ? metadata.name.toLowerCase()
+    : null;
   return {
     id: tokenId,
     html,
     owner,
-    name: location ?? `Terraform #${tokenId}`,
+    name: metadata.name,
     location,
     block: blockNumber.toString(),
   };
-}
-
-const parcelMetadata = z.object({
-  tokenId: z.string(),
-  contract: z.object({ address: z.string() }),
-  name: z.string().nullish(),
-});
-
-export async function getParcelLocation(env: Env, tokenId: number): Promise<string | null> {
-  try {
-    const url = new URL(
-      `https://eth-mainnet.g.alchemy.com/nft/v3/${encodeURIComponent(requireAlchemyKey(env))}/getNFTMetadata`,
-    );
-    url.searchParams.set('contractAddress', TERRAFORMS);
-    url.searchParams.set('tokenId', String(tokenId));
-    const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });
-    if (!response.ok) return null;
-    const metadata = parcelMetadata.parse(await response.json());
-    if (
-      metadata.contract.address.toLowerCase() !== TERRAFORMS ||
-      BigInt(metadata.tokenId) !== BigInt(tokenId)
-    )
-      return null;
-    const coordinates = metadata.name?.match(
-      /^level\s+(\d+)\s+at\s+\{\s*(-?\d+)\s*,\s*(-?\d+)\s*\}$/i,
-    );
-    if (!coordinates) return null;
-    return `level ${Number(coordinates[1])} at {${Number(coordinates[2])}, ${Number(coordinates[3])}}`;
-  } catch {
-    // Optional metadata must not prevent loading or capturing the native artwork.
-    return null;
-  }
 }
 
 const nftPage = z.object({
@@ -143,4 +119,65 @@ export async function getOwnedParcels(env: Env, input: { address: string; cursor
       })),
     }));
   return { parcels, cursor: page.pageKey || null };
+}
+
+export async function exploreParcels(env: Env, cursor: string | null) {
+  const url = new URL(
+    `https://eth-mainnet.g.alchemy.com/nft/v3/${encodeURIComponent(requireAlchemyKey(env))}/getNFTsForContract`,
+  );
+  url.searchParams.set('contractAddress', TERRAFORMS);
+  url.searchParams.set('withMetadata', 'true');
+  url.searchParams.set('limit', String(GALLERY_PAGE_SIZE));
+  if (cursor) url.searchParams.set('startToken', cursor);
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(20_000),
+    cf: { cacheTtl: 300, cacheEverything: true },
+  });
+  if (!response.ok)
+    throw new HttpError(
+      502,
+      'The collection is temporarily unavailable. You can still enter a token ID.',
+    );
+  const data = z
+    .object({
+      nfts: nftPage.shape.ownedNfts,
+      pageKey: z.string().nullish(),
+      nextToken: z.string().nullish(),
+    })
+    .parse(await response.json());
+  return {
+    parcels: data.nfts
+      .filter((nft) => nft.contract.address.toLowerCase() === TERRAFORMS)
+      .map((nft) => ({
+        id: tokenIdSchema.parse(Number(BigInt(nft.tokenId))),
+        name: nft.name || `Parcel #${nft.tokenId}`,
+        image: httpsUrl(nft.image?.thumbnailUrl || nft.image?.cachedUrl || '') || undefined,
+        traits: (nft.raw?.metadata?.attributes || []).map((trait) => ({
+          name: trait.trait_type,
+          value: String(trait.value),
+        })),
+      })),
+    cursor: data.pageKey || data.nextToken || null,
+  };
+}
+
+export async function randomParcel(env: Env) {
+  const client = ethereum(env);
+  const blockNumber = await client.getBlockNumber();
+  const supply = await client.readContract({
+    address: TERRAFORMS,
+    abi,
+    functionName: 'totalSupply',
+    blockNumber,
+  });
+  if (!supply) throw new HttpError(503, 'No parcels are available.');
+  const index = BigInt(crypto.getRandomValues(new Uint32Array(1))[0]) % supply;
+  const token = await client.readContract({
+    address: TERRAFORMS,
+    abi,
+    functionName: 'tokenByIndex',
+    args: [index],
+    blockNumber,
+  });
+  return { id: tokenIdSchema.parse(Number(token)) };
 }

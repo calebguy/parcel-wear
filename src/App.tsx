@@ -1,8 +1,8 @@
+import { ParcelExplorer } from './components/ParcelExplorer';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   Design,
   PrintProduct,
-  Parcel,
   Placement,
   PrintRegion,
   ProductKind,
@@ -14,6 +14,7 @@ import { MAX_TOKEN_ID } from '../shared/types';
 import { POSTER_TEMPLATE_ID, posterRegion } from '../shared/posters';
 import { Modal } from './components/Modal';
 import { DesignHistory } from './components/DesignHistory';
+import { ParcelViewer } from './components/ParcelViewer';
 import { ArtworkPlayer } from './components/ArtworkPlayer';
 import { PosterPreview } from './components/PosterPreview';
 import { ShirtPreview } from './components/ShirtPreview';
@@ -22,7 +23,7 @@ import { PriceOverview } from './components/PriceOverview';
 import { MockupGallery } from './components/MockupGallery';
 import { WalletDialog } from './components/WalletDialog';
 import { api, message, post } from './lib/api';
-import { COMFORT_COLORS_TEMPLATE_ID, productOnlyShirtMockups } from '../shared/shirt-mockups';
+import { COMFORT_COLORS_TEMPLATE_ID, shirtPreviewMockups } from '../shared/shirt-mockups';
 import {
   capturedBackground,
   composePrint,
@@ -59,24 +60,29 @@ function shortAddress(address: string) {
   return `${address.slice(0, 6)}…${address.slice(-4)}`;
 }
 
+function parcelFromUrl() {
+  const value = new URLSearchParams(window.location.search).get('parcel');
+  return value && /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= MAX_TOKEN_ID
+    ? Number(value)
+    : null;
+}
+
 export default function App() {
+  const header = useRef<HTMLElement>(null);
+  const [gallerySearchTarget, setGallerySearchTarget] = useState<HTMLDivElement | null>(null);
+  const [galleryControlsTarget, setGalleryControlsTarget] = useState<HTMLDivElement | null>(null);
   const [config, setConfig] = useState<ShopConfig | null>(null);
   const [configError, setConfigError] = useState('');
   const [catalogReload, setCatalogReload] = useState(0);
   const [address, setAddress] = useState<string | null>(null);
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [walletOpen, setWalletOpen] = useState(false);
-  const [parcelPickerOpen, setParcelPickerOpen] = useState(false);
   const [designsOpen, setDesignsOpen] = useState(false);
   const restoreRequest = useRef<AbortController | null>(null);
   const [checkoutIntent, setCheckoutIntent] = useState<string | null>(null);
-  const [parcels, setParcels] = useState<Parcel[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [galleryBusy, setGalleryBusy] = useState(false);
-  const [galleryError, setGalleryError] = useState('');
-  const [tokenId, setTokenId] = useState<number | null>(null);
+  const [tokenId, setTokenId] = useState<number | null>(parcelFromUrl);
   const hasParcel = tokenId !== null;
-  const [tokenInput, setTokenInput] = useState('');
+  const [printMode, setPrintMode] = useState(false);
   const [artwork, setArtwork] = useState<TokenArtwork | null>(null);
   const [artError, setArtError] = useState('');
   const [reload, setReload] = useState(0);
@@ -120,9 +126,15 @@ export default function App() {
       : [];
   const mockups = isPoster
     ? savedMockups
-    : productOnlyShirtMockups(savedMockups, design?.template_id ?? garment?.id);
+    : shirtPreviewMockups(
+        savedMockups,
+        design?.template_id ?? garment?.id,
+        design?.region?.startsWith('back') ? 'back' : 'front',
+      );
   const unavailableMockups = savedMockups.length > 0 && mockups.length === 0;
-  const needsOwnerWallet = Boolean(frame && !owned && !design);
+  const needsOwnerWallet = Boolean(
+    design && ['preview_ready', 'checkout_busy'].includes(design.status) && !owned,
+  );
   const actionLabel = pending
     ? designStatus === 'queued' || designStatus === 'preview_queued'
       ? DESIGN_ACTION_LABELS[designStatus]
@@ -130,9 +142,7 @@ export default function App() {
         ? 'preparing checkout…'
         : 'generating preview…'
     : needsOwnerWallet
-      ? address
-        ? 'connect owner wallet'
-        : 'connect wallet to preview'
+      ? 'confirm ownership to purchase'
       : (designStatus && DESIGN_ACTION_LABELS[designStatus]) ||
         (previewNeedsUpdate ? 'update preview' : 'preview');
 
@@ -143,6 +153,34 @@ export default function App() {
     setOrderError('');
   }, [design]);
 
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      document.documentElement.style.setProperty(
+        '--masthead-height',
+        `${entry.target.getBoundingClientRect().height}px`,
+      );
+    });
+    if (header.current) observer.observe(header.current);
+    return () => observer.disconnect();
+  }, []);
+
+  const closeViewer = useCallback(() => {
+    window.history.pushState({}, '', '/');
+    setTokenId(null);
+    setPrintMode(false);
+    setDesign(null);
+    setCheckoutIntent(null);
+  }, []);
+
+  useEffect(() => {
+    const back = () => {
+      setTokenId(parcelFromUrl());
+      setPrintMode(false);
+      setDesign(null);
+    };
+    window.addEventListener('popstate', back);
+    return () => window.removeEventListener('popstate', back);
+  }, []);
   useEffect(() => () => restoreRequest.current?.abort(), [address]);
   useEffect(() => {
     if (
@@ -174,15 +212,14 @@ export default function App() {
         if (active) setAddress(session.address);
       })
       .catch(() => {
-        if (active)
-          setGalleryError('Could not restore your wallet session. Reconnect to continue.');
+        if (active) setAddress(null);
       });
     return () => {
       active = false;
     };
   }, []);
   useEffect(() => {
-    if (!config?.ordering) return;
+    if (!config?.ordering || !printMode) return;
     let active = true;
     for (const kind of ['shirt', 'poster'] as const) {
       if (kind === 'poster' && !config?.posters) continue;
@@ -198,7 +235,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [config?.ordering, config?.posters, catalogReload]);
+  }, [config?.ordering, config?.posters, catalogReload, printMode]);
   useEffect(() => {
     const controller = new AbortController();
     // Reset captures when the onchain source changes; old frames belong to a different parcel.
@@ -227,32 +264,6 @@ export default function App() {
     [],
   );
   useEffect(() => {
-    // The session is the gallery resource key; clear results when it changes.
-    if (!address) {
-      // oxlint-disable-next-line react/set-state-in-effect
-      setParcels([]);
-      setCursor(null);
-      return;
-    }
-    const controller = new AbortController();
-    setGalleryBusy(true);
-    setGalleryError('');
-    setParcels([]);
-    api<{ parcels: Parcel[]; cursor: string | null }>('/api/parcels', { signal: controller.signal })
-      .then((page) => {
-        if (controller.signal.aborted) return;
-        setParcels(page.parcels);
-        setCursor(page.cursor);
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) setGalleryError(message(error));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setGalleryBusy(false);
-      });
-    return () => controller.abort();
-  }, [address]);
-  useEffect(() => {
     if (!wallet) return;
     const changed = () => {
       void post('/api/auth/logout', {}).catch(() => undefined);
@@ -260,7 +271,7 @@ export default function App() {
       setWallet(null);
       setDesign(null);
       setDesignsOpen(false);
-      setGalleryError('Your wallet account changed. Reconnect to continue.');
+      setOrderError('Your wallet account changed. Reconnect to continue.');
     };
     wallet.provider.on?.('accountsChanged', changed);
     wallet.provider.on?.('disconnect', changed);
@@ -309,23 +320,6 @@ export default function App() {
     },
     [invalidatePreview],
   );
-  async function loadMore() {
-    if (!cursor) return;
-    setGalleryBusy(true);
-    try {
-      const page = await api<{ parcels: Parcel[]; cursor: string | null }>(
-        `/api/parcels?cursor=${encodeURIComponent(cursor)}`,
-      );
-      setParcels((previous) => [
-        ...new Map([...previous, ...page.parcels].map((item) => [item.id, item])).values(),
-      ]);
-      setCursor(page.cursor);
-    } catch (error) {
-      setGalleryError(message(error));
-    } finally {
-      setGalleryBusy(false);
-    }
-  }
   async function disconnect() {
     try {
       await post('/api/auth/logout', {});
@@ -338,10 +332,6 @@ export default function App() {
     }
   }
   async function generatePreview() {
-    if (!address) {
-      setWalletOpen(true);
-      return;
-    }
     if (!frame || !garment || !chosenColor || !chosenSize || !artwork) return;
     setBusy(true);
     setOrderError('');
@@ -362,6 +352,7 @@ export default function App() {
         { ...region, background: isPoster ? capturedBackground(frame) : undefined },
         placement,
       );
+      await post('/api/preview-session', {});
       await api<Design>('/api/designs', {
         method: 'POST',
         body: print,
@@ -408,6 +399,10 @@ export default function App() {
   }
   async function prepareCheckout() {
     if (!design || !['preview_ready', 'checkout_busy'].includes(design.status)) return;
+    if (!owned) {
+      setWalletOpen(true);
+      return;
+    }
     setBusy(true);
     setCheckoutIntent(design.id);
     setOrderError('');
@@ -450,9 +445,10 @@ export default function App() {
     try {
       const restored = await api<Design>(`/api/designs/${id}`, { signal: controller.signal });
       if (controller.signal.aborted) return;
-      setParcelPickerOpen(false);
       setDesignsOpen(false);
       setTokenId(restored.token_id);
+      window.history.pushState({}, '', `/?parcel=${restored.token_id}`);
+      setPrintMode(true);
       setProductKind(restored.product_kind ?? 'shirt');
       setCheckoutIntent(null);
       setDesign(restored);
@@ -465,534 +461,444 @@ export default function App() {
     } catch (error) {
       if (controller.signal.aborted) return;
       setOrderError(message(error));
-      setGalleryError(message(error));
     } finally {
       setBusy(false);
     }
   }
   function selectParcel(id: number) {
+    if (id !== tokenId) window.history.pushState({}, '', `/?parcel=${id}`);
+    setPrintMode(false);
     setTokenId(id);
     setDesign(null);
     setPreviewNeedsUpdate(false);
     setCheckoutIntent(null);
     setOrderError('');
-    setParcelPickerOpen(false);
-    setTokenInput('');
-    setGalleryError('');
   }
-  function openToken(event: React.FormEvent) {
-    event.preventDefault();
-    const input = tokenInput.trim();
-    const value = Number(input);
-    if (!/^\d+$/.test(input) || !Number.isInteger(value) || value < 1 || value > MAX_TOKEN_ID) {
-      setGalleryError(`Enter a token ID from 1 to ${MAX_TOKEN_ID}.`);
-      return;
-    }
-    selectParcel(value);
-  }
-  const parcelPicker = (
-    <div className="parcel-picker">
-      {!address ? (
-        <button
-          className={hasParcel ? 'connect-card' : 'primary entry-connect'}
-          onClick={() => {
-            setParcelPickerOpen(false);
-            setWalletOpen(true);
+  return (
+    <div className={hasParcel && !printMode ? 'app-shell viewer-open' : 'app-shell'}>
+      <header ref={header} className={`masthead${!printMode ? ' gallery-masthead' : ''}`}>
+        <a
+          className="wordmark"
+          href="/"
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            closeViewer();
           }}
         >
-          {hasParcel ? (
-            <>
-              <strong>Find your Parcels</strong>
-              <span>Connect your wallet ↗</span>
-            </>
-          ) : (
-            <>
-              Connect wallet <span aria-hidden="true">↗</span>
-            </>
-          )}
-        </button>
-      ) : null}
-      {address ? (
-        <>
-          <div className="list-heading">
-            {galleryBusy ? 'Finding parcels…' : `${parcels.length} loaded`}
-          </div>
-          {parcels.map((parcel) => (
-            <button
-              className={`parcel-card ${tokenId === parcel.id ? 'selected' : ''}`}
-              key={parcel.id}
-              onClick={() => selectParcel(parcel.id)}
-              disabled={pending}
-            >
-              {parcel.image ? (
-                <img src={parcel.image} alt="" loading="lazy" referrerPolicy="no-referrer" />
-              ) : (
-                <span className="parcel-placeholder">
-                  <img src="/favicon.svg?v=braces" alt="" />
-                </span>
-              )}
-              <span>
-                <strong>#{parcel.id}</strong>
-                <small>{parcel.name}</small>
-              </span>
-              <span aria-hidden="true">↗</span>
-            </button>
-          ))}
-          {!galleryBusy && !parcels.length && !galleryError ? (
-            <p className="empty-note">No parcels found in this wallet. Try another account.</p>
-          ) : null}
-          {cursor ? (
-            <button className="text-button" onClick={() => void loadMore()} disabled={galleryBusy}>
-              Load more
-            </button>
-          ) : null}
-        </>
-      ) : null}
-      {!hasParcel && !address ? (
-        <div className="entry-divider" aria-hidden="true">
-          or
-        </div>
-      ) : null}
-      <div className="explore">
-        {hasParcel ? <div className="list-heading">Explore a parcel</div> : null}
-        <form onSubmit={openToken}>
-          <input
-            aria-label="Token ID"
-            placeholder="Token ID"
-            inputMode="numeric"
-            value={tokenInput}
-            onChange={(event) => setTokenInput(event.target.value)}
-            disabled={pending}
-          />
-          <button aria-label="Open parcel" disabled={pending}>
-            ↗
-          </button>
-        </form>
-      </div>
-      <p className="small-note parcel-access-note">
-        Explore any parcel. Connect its owner’s wallet for print previews and checkout.
-      </p>
-      {galleryError ? (
-        <p className="error" role="status">
-          {galleryError}
-        </p>
-      ) : null}
-    </div>
-  );
-  return (
-    <>
-      <header className="masthead">
-        <a className="wordmark" href="/">
           {'{parcel, wear}'}
         </a>
-        <div className="header-actions">
-          {address ? (
-            <>
-              <button
-                className="designs-link"
-                aria-haspopup="dialog"
-                disabled={pending}
-                onClick={() => {
-                  setOrderError('');
-                  setDesignsOpen(true);
-                }}
-              >
-                saved designs
-              </button>
-              <button
-                className="connected-wallet"
-                onClick={() => void disconnect()}
-                title="Disconnect wallet"
-              >
-                {shortAddress(address)} <span>×</span>
-              </button>
-            </>
-          ) : (
-            <button onClick={() => setWalletOpen(true)}>
-              Connect wallet <span aria-hidden="true">↗</span>
+        <div className="header-search" ref={setGallerySearchTarget} hidden={printMode} />
+        <div
+          className="header-gallery-controls"
+          ref={setGalleryControlsTarget}
+          hidden={printMode}
+        />
+        {address ? (
+          <div className="header-actions">
+            <button
+              className="designs-link"
+              aria-haspopup="dialog"
+              disabled={pending}
+              onClick={() => {
+                setOrderError('');
+                setDesignsOpen(true);
+              }}
+            >
+              saved designs
             </button>
-          )}
-        </div>
-      </header>
-      <main className="studio">
-        <section
-          className={`moment${frame || design ? ' has-selection' : ''}`}
-          aria-label="Choose an artwork frame"
-        >
-          {!hasParcel ? (
-            <>
-              <div className="moment-heading">
-                <h1 className="entry-title">Choose a parcel</h1>
-              </div>
-              <div className="parcel-entry">
-                <div className="entry-panel">
-                  {parcelPicker}
-                  {artError ? (
-                    <p className="error" role="alert">
-                      {artError}
-                    </p>
-                  ) : null}
-                </div>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="moment-heading">
-                <button
-                  className="parcel-selector"
-                  disabled={pending}
-                  onClick={() => setParcelPickerOpen(true)}
-                  aria-label={`Choose parcel, current #${tokenId}`}
-                  aria-haspopup="dialog"
-                >
-                  Parcel #{tokenId} <span>⌄</span>
-                </button>
-                {artwork?.location ? (
-                  <span className="parcel-location">{artwork.location}</span>
-                ) : null}
-              </div>
-              {artwork ? (
-                <ArtworkPlayer
-                  key={`${artwork.id}:${reload}`}
-                  artwork={artwork}
-                  onCapture={capture}
-                  disabled={pending}
-                />
-              ) : (
-                <div className="art-loading">
-                  {artError ? (
-                    <>
-                      <p role="alert">{artError}</p>
-                      <button
-                        onClick={() => {
-                          setDesign(null);
-                          setReload((value) => value + 1);
-                        }}
-                      >
-                        Try again
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <img
-                        className="loading-glyph"
-                        src="/favicon.svg?v=braces"
-                        alt=""
-                        aria-hidden="true"
-                      />
-                      <span>Loading artwork…</span>
-                    </>
-                  )}
-                </div>
-              )}
-              <div className="frames-heading">
-                <span>YOUR FRAMES</span>
-                <div className="frame-actions">
-                  {frame ? (
-                    <button
-                      className="frame-download"
-                      aria-label="Download artwork"
-                      title="Download selected frame"
-                      onClick={() =>
-                        downloadFile(
-                          frame.blob,
-                          `terraform-${tokenId}-${Math.round(frame.elapsed)}ms.png`,
-                        )
-                      }
-                    >
-                      <span aria-hidden="true">↓</span>
-                    </button>
-                  ) : null}
-                  <span>{frames.length} / 5</span>
-                </div>
-              </div>
-              <div className="frame-strip">
-                {frames.map((item, index) => (
-                  <button
-                    key={item.id}
-                    className={selected === item.id ? 'selected' : ''}
-                    onClick={() => {
-                      if (selected === item.id) return;
-                      setSelected(item.id);
-                      invalidatePreview();
-                    }}
-                    disabled={pending}
-                    aria-label={`Select captured frame ${index + 1}`}
-                    aria-pressed={selected === item.id}
-                  >
-                    <img
-                      src={item.url}
-                      alt={`Captured at ${(item.elapsed / 1000).toFixed(1)} seconds`}
-                    />
-                    <span>{(item.elapsed / 1000).toFixed(1)}s</span>
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-        </section>
-        <section className="garment" aria-label={`Preview your ${productKind}`}>
-          <div className="product-selector" role="group" aria-label="Product">
-            {(['shirt', 'poster'] as const).map((kind) => (
-              <button
-                key={kind}
-                type="button"
-                aria-pressed={productKind === kind}
-                disabled={pending || (kind === 'poster' && !config?.posters)}
-                onClick={() => changeProduct(kind)}
-              >
-                {kind === 'shirt' ? 'Shirt' : 'Poster'}
-              </button>
-            ))}
+            <button
+              className="connected-wallet"
+              onClick={() => void disconnect()}
+              title="Disconnect wallet"
+            >
+              {shortAddress(address)} <span>×</span>
+            </button>
           </div>
-          {mockups.length ? (
-            <MockupGallery
-              key={`${design?.id}:${design?.status}`}
-              images={mockups}
-              title={isPoster ? 'Poster preview' : 'Shirt preview'}
-              printedSide={
-                isPoster ? undefined : design?.region?.startsWith('back') ? 'back' : 'front'
-              }
-            />
-          ) : unavailableMockups ? (
-            <div className="shirt-stage">
-              <p className="small-note" role="status">
-                Product-only previews are unavailable for this design.
-              </p>
+        ) : null}
+      </header>
+      <main
+        className={`studio ${printMode ? 'print-studio' : `explore-home${hasParcel ? ' parcel-view' : ''}`}`}
+      >
+        {printMode ? (
+          <aside className="parcel-info">
+            <button className="text-button" disabled={pending} onClick={closeViewer}>
+              ← all parcels
+            </button>
+            <button
+              className="primary"
+              disabled={pending}
+              onClick={() => {
+                window.scrollTo(0, 0);
+                setPrintMode(false);
+              }}
+            >
+              back to artwork <span>↗</span>
+            </button>
+          </aside>
+        ) : null}
+        {printMode ? (
+          <section
+            className={`moment${frame || design ? ' has-selection' : ''}`}
+            aria-label="Choose an artwork frame"
+          >
+            <div className="moment-heading">
+              <span className="parcel-selector">Parcel #{tokenId}</span>
+              {artwork?.location ? (
+                <span className="parcel-location">{artwork.location}</span>
+              ) : null}
             </div>
-          ) : (
-            <div className="shirt-stage">
-              {isPoster ? (
-                <PosterPreview frame={frame} region={region} placement={placement} />
-              ) : (
-                <ShirtPreview
-                  frame={frame}
-                  color={chosenColor?.hex ?? '#222321'}
-                  ratio={region.width / region.height}
-                  placement={placement}
-                  side={region.side === 'back' ? 'back' : 'front'}
-                />
-              )}
-            </div>
-          )}
-          <div className="shirt-controls">
-            {productReady ? (
-              <>
-                <div className="shirt-name">
-                  <h2>
-                    {garment?.name ?? (isPoster ? 'Enhanced Matte Paper Poster' : 'Terraform tee')}
-                  </h2>
-                  {garment?.id === COMFORT_COLORS_TEMPLATE_ID ? (
-                    <p className="product-materials">
-                      100% ring-spun cotton · 6.1 oz heavyweight fabric. Garment-dyed for a soft
-                      feel, with a relaxed fit.
-                    </p>
-                  ) : null}
-                  {garment?.id === POSTER_TEMPLATE_ID ? (
-                    <p className="product-materials">
-                      189 g/m² matte paper · 0.26 mm thick. Printed with water-based inks.
-                    </p>
-                  ) : null}
-                </div>
-                {!isPoster && (
-                  <details className="color-picker">
-                    <summary>
-                      <i style={{ background: chosenColor?.hex }} />
-                      {chosenColor?.name}
-                      <svg
-                        className="color-chevron"
-                        width="16"
-                        height="16"
-                        viewBox="0 0 16 16"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        aria-hidden="true"
-                      >
-                        <path d="m4 6 4 4 4-4" />
-                      </svg>
-                    </summary>
-                    <div className="color-row">
-                      <div className="swatches" role="group" aria-label="Shirt color">
-                        {colors.map((item) => (
-                          <button
-                            key={item.name}
-                            className={chosenColor?.name === item.name ? 'selected' : ''}
-                            disabled={pending}
-                            onClick={(event) => {
-                              event.currentTarget.closest('details')?.removeAttribute('open');
-                              if (chosenColor?.name === item.name) return;
-                              setColor(item.name);
-                              setSize(item.sizes.includes(size) ? size : (item.sizes[0] ?? ''));
-                              invalidatePreview();
-                            }}
-                            aria-label={item.name}
-                            aria-pressed={chosenColor?.name === item.name}
-                          >
-                            <i style={{ background: item.hex }} />
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </details>
+            {artwork ? (
+              <ArtworkPlayer
+                key={`${artwork.id}:${reload}`}
+                artwork={artwork}
+                onCapture={capture}
+                disabled={pending}
+              />
+            ) : (
+              <div className="art-loading">
+                {artError ? (
+                  <>
+                    <p role="alert">{artError}</p>
+                    <button
+                      onClick={() => {
+                        setDesign(null);
+                        setReload((value) => value + 1);
+                      }}
+                    >
+                      Try again
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <img
+                      className="loading-glyph"
+                      src="/favicon.svg?v=braces"
+                      alt=""
+                      aria-hidden="true"
+                    />
+                    <span>Loading artwork…</span>
+                  </>
                 )}
-                {garment ? (
-                  <div
-                    className="sizes"
-                    role="group"
-                    aria-label={isPoster ? 'Poster size' : 'Shirt size'}
-                  >
-                    {chosenColor?.sizes.map((value) => (
+              </div>
+            )}
+            {printMode ? (
+              <>
+                <div className="frames-heading">
+                  <span>YOUR FRAMES</span>
+                  <div className="frame-actions">
+                    {frame ? (
                       <button
-                        disabled={pending}
-                        key={value}
-                        className={chosenSize === value ? 'selected' : ''}
-                        aria-pressed={chosenSize === value}
-                        onClick={() => {
-                          if (chosenSize === value) return;
-                          setSize(value);
-                          invalidatePreview();
-                        }}
+                        className="frame-download"
+                        aria-label="Download artwork"
+                        title="Download selected frame"
+                        onClick={() =>
+                          downloadFile(
+                            frame.blob,
+                            `terraform-${tokenId}-${Math.round(frame.elapsed)}ms.png`,
+                          )
+                        }
                       >
-                        {value}
+                        <span aria-hidden="true">↓</span>
                       </button>
-                    ))}
+                    ) : null}
+                    <span>{frames.length} / 5</span>
                   </div>
-                ) : null}
-                <PlacementControls
-                  regions={regions}
-                  region={region}
-                  placement={placement}
-                  disabled={pending}
-                  onRegion={(id) => {
-                    if (region.id === id) return;
-                    setRegionId(id);
-                    invalidatePreview();
-                  }}
-                  onPlacement={changePlacement}
-                  defaultPlacement={isPoster ? POSTER_PLACEMENT : DEFAULT_PLACEMENT}
-                />
+                </div>
+                <div className="frame-strip">
+                  {frames.map((item, index) => (
+                    <button
+                      key={item.id}
+                      className={selected === item.id ? 'selected' : ''}
+                      onClick={() => {
+                        if (selected === item.id) return;
+                        setSelected(item.id);
+                        invalidatePreview();
+                      }}
+                      disabled={pending}
+                      aria-label={`Select captured frame ${index + 1}`}
+                      aria-pressed={selected === item.id}
+                    >
+                      <img
+                        src={item.url}
+                        alt={`Captured at ${(item.elapsed / 1000).toFixed(1)} seconds`}
+                      />
+                      <span>{(item.elapsed / 1000).toFixed(1)}s</span>
+                    </button>
+                  ))}
+                </div>
               </>
-            ) : catalogError ? (
-              <div className="catalog-status">
-                <p className="error" role="alert">
-                  Could not load product options.
-                </p>
+            ) : null}
+          </section>
+        ) : null}
+        <ParcelExplorer
+          onSelect={selectParcel}
+          searchTarget={gallerySearchTarget}
+          controlsTarget={galleryControlsTarget}
+          selectedId={tokenId}
+          hidden={printMode}
+          viewer={
+            hasParcel && !printMode ? (
+              <ParcelViewer
+                tokenId={tokenId}
+                artwork={artwork?.id === tokenId ? artwork : null}
+                error={artError}
+                onClose={closeViewer}
+                onRetry={() => setReload((value) => value + 1)}
+                onPrint={() => {
+                  window.scrollTo(0, 0);
+                  setPrintMode(true);
+                }}
+              />
+            ) : null
+          }
+        />
+        {printMode ? (
+          <section className="garment" aria-label={`Preview your ${productKind}`}>
+            <div className="product-selector" role="group" aria-label="Product">
+              {(['shirt', 'poster'] as const).map((kind) => (
                 <button
-                  className="text-button"
-                  onClick={() => {
-                    setConfigError('');
-                    setProductErrors({});
-                    setCatalogReload((value) => value + 1);
-                  }}
+                  key={kind}
+                  type="button"
+                  aria-pressed={productKind === kind}
+                  disabled={pending || (kind === 'poster' && !config?.posters)}
+                  onClick={() => changeProduct(kind)}
                 >
-                  Retry product options
+                  {kind === 'shirt' ? 'Shirt' : 'Poster'}
                 </button>
+              ))}
+            </div>
+            {mockups.length ? (
+              <MockupGallery
+                key={`${design?.id}:${design?.status}`}
+                images={mockups}
+                title={isPoster ? 'Poster preview' : 'Shirt preview'}
+                printedSide={
+                  isPoster ? undefined : design?.region?.startsWith('back') ? 'back' : 'front'
+                }
+              />
+            ) : unavailableMockups ? (
+              <div className="shirt-stage">
+                <p className="small-note" role="status">
+                  Product-only previews are unavailable for this design.
+                </p>
               </div>
             ) : (
-              <p className="small-note" role="status">
-                Loading product options…
-              </p>
+              <div className="shirt-stage">
+                {isPoster ? (
+                  <PosterPreview frame={frame} region={region} placement={placement} />
+                ) : (
+                  <ShirtPreview
+                    frame={frame}
+                    color={chosenColor?.hex ?? '#222321'}
+                    ratio={region.width / region.height}
+                    placement={placement}
+                    side={region.side === 'back' ? 'back' : 'front'}
+                  />
+                )}
+              </div>
             )}
-            <div className="shirt-action" aria-live="polite">
-              {garment && config?.ordering ? (
-                <PriceOverview
-                  estimate={garment.prices?.find(
-                    (price) => price.color === chosenColor?.name && price.size === chosenSize,
+            <div className="shirt-controls">
+              {productReady ? (
+                <>
+                  <div className="shirt-name">
+                    <h2>
+                      {garment?.name ??
+                        (isPoster ? 'Enhanced Matte Paper Poster' : 'Terraform tee')}
+                    </h2>
+                    {garment?.id === COMFORT_COLORS_TEMPLATE_ID ? (
+                      <p className="product-materials">
+                        100% ring-spun cotton · 6.1 oz heavyweight fabric. Garment-dyed for a soft
+                        feel, with a relaxed fit.
+                      </p>
+                    ) : null}
+                    {garment?.id === POSTER_TEMPLATE_ID ? (
+                      <p className="product-materials">
+                        189 g/m² matte paper · 0.26 mm thick. Printed with water-based inks.
+                      </p>
+                    ) : null}
+                  </div>
+                  {!isPoster && (
+                    <details className="color-picker">
+                      <summary>
+                        <i style={{ background: chosenColor?.hex }} />
+                        {chosenColor?.name}
+                        <svg
+                          className="color-chevron"
+                          width="16"
+                          height="16"
+                          viewBox="0 0 16 16"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                          aria-hidden="true"
+                        >
+                          <path d="m4 6 4 4 4-4" />
+                        </svg>
+                      </summary>
+                      <div className="color-row">
+                        <div className="swatches" role="group" aria-label="Shirt color">
+                          {colors.map((item) => (
+                            <button
+                              key={item.name}
+                              className={chosenColor?.name === item.name ? 'selected' : ''}
+                              disabled={pending}
+                              onClick={(event) => {
+                                event.currentTarget.closest('details')?.removeAttribute('open');
+                                if (chosenColor?.name === item.name) return;
+                                setColor(item.name);
+                                setSize(item.sizes.includes(size) ? size : (item.sizes[0] ?? ''));
+                                invalidatePreview();
+                              }}
+                              aria-label={item.name}
+                              aria-pressed={chosenColor?.name === item.name}
+                            >
+                              <i style={{ background: item.hex }} />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </details>
                   )}
-                  status={design?.status}
-                />
-              ) : null}
-              {unavailableMockups || (!frame && !design) ? null : design?.status === 'ready' &&
-                design.checkout_url ? (
-                <a className="primary" href={design.checkout_url}>
-                  Checkout <span aria-hidden="true">↗</span>
-                </a>
+                  {garment ? (
+                    <div
+                      className="sizes"
+                      role="group"
+                      aria-label={isPoster ? 'Poster size' : 'Shirt size'}
+                    >
+                      {chosenColor?.sizes.map((value) => (
+                        <button
+                          disabled={pending}
+                          key={value}
+                          className={chosenSize === value ? 'selected' : ''}
+                          aria-pressed={chosenSize === value}
+                          onClick={() => {
+                            if (chosenSize === value) return;
+                            setSize(value);
+                            invalidatePreview();
+                          }}
+                        >
+                          {value}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  <PlacementControls
+                    regions={regions}
+                    region={region}
+                    placement={placement}
+                    disabled={pending}
+                    onRegion={(id) => {
+                      if (region.id === id) return;
+                      setRegionId(id);
+                      invalidatePreview();
+                    }}
+                    onPlacement={changePlacement}
+                    defaultPlacement={isPoster ? POSTER_PLACEMENT : DEFAULT_PLACEMENT}
+                  />
+                </>
+              ) : catalogError ? (
+                <div className="catalog-status">
+                  <p className="error" role="alert">
+                    Could not load product options.
+                  </p>
+                  <button
+                    className="text-button"
+                    onClick={() => {
+                      setConfigError('');
+                      setProductErrors({});
+                      setCatalogReload((value) => value + 1);
+                    }}
+                  >
+                    Retry product options
+                  </button>
+                </div>
               ) : (
-                <button
-                  className="primary"
-                  disabled={
-                    pending ||
-                    !config?.ordering ||
-                    !garment ||
-                    design?.status === 'review' ||
-                    (!['preview_ready', 'preview_busy', 'checkout_busy'].includes(
-                      design?.status ?? '',
-                    ) &&
-                      !frame)
-                  }
-                  onClick={() =>
-                    void (needsOwnerWallet
-                      ? setWalletOpen(true)
-                      : design?.status === 'preview_busy'
-                        ? retryPreview()
-                        : ['preview_ready', 'checkout_busy'].includes(design?.status ?? '')
-                          ? prepareCheckout()
-                          : generatePreview())
-                  }
-                >
-                  {actionLabel} <span aria-hidden="true">↗</span>
-                </button>
-              )}
-              {design?.status === 'preview_queued' ||
-              design?.status === 'queued' ||
-              (pending && design?.queue_reason === 'rate_limit') ? (
                 <p className="small-note" role="status">
-                  {design.queue_reason === 'rate_limit'
-                    ? 'The print service is busy. We’ll retry automatically.'
-                    : 'Waiting for a print slot.'}{' '}
-                  Queue waits are limited to five minutes. Your design is saved.
+                  Loading product options…
+                </p>
+              )}
+              <div className="shirt-action" aria-live="polite">
+                {garment && config?.ordering ? (
+                  <PriceOverview
+                    estimate={garment.prices?.find(
+                      (price) => price.color === chosenColor?.name && price.size === chosenSize,
+                    )}
+                    status={design?.status}
+                  />
+                ) : null}
+                {unavailableMockups || (!frame && !design) ? null : design?.status === 'ready' &&
+                  design.checkout_url ? (
+                  <a className="primary" href={design.checkout_url}>
+                    Checkout <span aria-hidden="true">↗</span>
+                  </a>
+                ) : (
+                  <button
+                    className="primary"
+                    disabled={
+                      pending ||
+                      !config?.ordering ||
+                      !garment ||
+                      design?.status === 'review' ||
+                      (!['preview_ready', 'preview_busy', 'checkout_busy'].includes(
+                        design?.status ?? '',
+                      ) &&
+                        !frame)
+                    }
+                    onClick={() =>
+                      void (needsOwnerWallet
+                        ? setWalletOpen(true)
+                        : design?.status === 'preview_busy'
+                          ? retryPreview()
+                          : ['preview_ready', 'checkout_busy'].includes(design?.status ?? '')
+                            ? prepareCheckout()
+                            : generatePreview())
+                    }
+                  >
+                    {actionLabel} <span aria-hidden="true">↗</span>
+                  </button>
+                )}
+                {design?.status === 'preview_queued' ||
+                design?.status === 'queued' ||
+                (pending && design?.queue_reason === 'rate_limit') ? (
+                  <p className="small-note" role="status">
+                    {design.queue_reason === 'rate_limit'
+                      ? 'The print service is busy. We’ll retry automatically.'
+                      : 'Waiting for a print slot.'}{' '}
+                    Queue waits are limited to five minutes. Your design is saved.
+                  </p>
+                ) : null}
+                {config?.ordering === false ? (
+                  <p className="small-note">
+                    Ordering opens soon. You can still download your artwork.
+                  </p>
+                ) : design?.status !== 'preview_ready' &&
+                  design?.status !== 'ready' &&
+                  hasParcel &&
+                  !frame ? (
+                  <p className="small-note">Capture a frame to preview your {productKind}.</p>
+                ) : null}
+                {design?.error ? (
+                  <p className="error" role="alert">
+                    {design.error}
+                  </p>
+                ) : null}
+              </div>
+              {needsOwnerWallet ? (
+                <p className="small-note">
+                  Confirm you own this terraform to purchase. Connect its owner’s wallet when you’re
+                  ready.
                 </p>
               ) : null}
-              {config?.ordering === false ? (
-                <p className="small-note">
-                  Ordering opens soon. You can still download your artwork.
-                </p>
-              ) : design?.status === 'preview_ready' || design?.status === 'ready' ? (
-                <p className="small-note">
-                  {design.color} · {design.size} ·{' '}
-                  {isPoster
-                    ? 'Poster'
-                    : design.region?.startsWith('back')
-                      ? 'Back only'
-                      : 'Front only'}{' '}
-                  · Shipping and taxes at checkout.
-                </p>
-              ) : hasParcel && !frame ? (
-                <p className="small-note">Capture a frame to preview your {productKind}.</p>
-              ) : null}
-              {design?.error ? (
-                <p className="error" role="alert">
-                  {design.error}
+              {orderError ? (
+                <p role="alert" className="error">
+                  {orderError}
                 </p>
               ) : null}
             </div>
-            {address && artwork && !owned ? (
-              <p className="small-note">
-                This wallet doesn’t own this parcel. You can still explore and capture frames.
-              </p>
-            ) : null}
-            {orderError ? (
-              <p role="alert" className="error">
-                {orderError}
-              </p>
-            ) : null}
-          </div>
-        </section>
+          </section>
+        ) : null}
       </main>
-      <footer>
-        <a href="https://terraforms.art/terraforms" target="_blank" rel="noreferrer">
-          explore parcels ↗
-        </a>
-        <a href="https://mathcastles.xyz" target="_blank" rel="noreferrer">
-          Terraforms by Mathcastles ↗
-        </a>
-      </footer>
-      {parcelPickerOpen ? (
-        <Modal title="Choose a Parcel" onClose={() => setParcelPickerOpen(false)}>
-          {parcelPicker}
-        </Modal>
-      ) : null}
       {walletOpen ? (
         <WalletDialog
           onClose={() => setWalletOpen(false)}
@@ -1017,6 +923,6 @@ export default function App() {
           ) : null}
         </Modal>
       ) : null}
-    </>
+    </div>
   );
 }

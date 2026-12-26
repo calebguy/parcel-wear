@@ -1,6 +1,5 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers';
 import { getDesign } from './designs';
-import { assertOwnership } from './ethereum';
 import { customizationSchema, getPrintProduct, mockupGallery, selectedRegion } from './fourthwall';
 import { uploadArtwork, uploadBlankPreview } from './rendering';
 import {
@@ -29,7 +28,6 @@ export class PreviewWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
     const scheduler = new FourthwallScheduler(this.env, step, job);
     try {
       const oppositeRegion = await step.do('check-selection', async () => {
-        await assertOwnership(this.env, { address, tokenId: design.token_id });
         const garment = await getPrintProduct(
           this.env,
           design.template_id ?? this.env.FOURTHWALL_TEMPLATE_ID,
@@ -74,7 +72,6 @@ export class PreviewWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
             sizes: [design.size],
           },
           beforeSend: async () => {
-            await assertOwnership(this.env, { address, tokenId: design.token_id });
             const claimed = await this.env.DB.prepare(
               "UPDATE designs SET status='rendering',queue_reason=NULL WHERE id=? AND workflow_id=? AND status='preview_queued' RETURNING id",
             )

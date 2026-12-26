@@ -98,6 +98,7 @@
   async function capture() {
     paused = true;
     state();
+    await new Promise(nativeRaf);
     await document.fonts.ready;
     const root = document.querySelector('.r');
     const elements = [...document.querySelectorAll('.r p')];
@@ -112,34 +113,55 @@
     context.scale(scale, scale);
     context.fillStyle = getComputedStyle(root).backgroundColor;
     context.fillRect(0, 0, bounds.width, bounds.height);
-    const cells = [];
-    for (const element of elements) {
+    const snapshot = root.cloneNode(true);
+    const frozenProperties = [
+      'background-color',
+      'color',
+      'font',
+      'font-feature-settings',
+      'font-variation-settings',
+      'font-kerning',
+      'font-optical-sizing',
+      'font-synthesis',
+      'letter-spacing',
+      'line-height',
+      'opacity',
+      'text-shadow',
+      'text-transform',
+      'transform',
+      'transform-origin',
+      'word-spacing',
+    ];
+    function freezeStyle(element, target) {
       const style = getComputedStyle(element);
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      const rect = range.getBoundingClientRect();
-      const text = element.textContent || '';
-      if (!text.trim() || !rect.width) continue;
-      const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-      context.font = font;
-      context.fillStyle = style.color;
-      context.textBaseline = 'alphabetic';
-      const metrics = context.measureText(text);
-      const ascent = metrics.fontBoundingBoxAscent;
-      const descent = metrics.fontBoundingBoxDescent;
-      if (!Number.isFinite(ascent) || !Number.isFinite(descent))
-        throw new Error(
-          'This browser cannot export these font metrics. Try an up-to-date browser.',
-        );
-      const x = rect.left - bounds.left;
-      const y = rect.top - bounds.top + (rect.height - ascent - descent) / 2 + ascent;
-      context.fillText(text, x, y);
-      cells.push({ text, font, color: style.color, x, y });
+      for (const property of frozenProperties)
+        target.style.setProperty(property, style.getPropertyValue(property));
+      target.style.setProperty('animation', 'none', 'important');
+      target.style.setProperty('transition', 'none', 'important');
+      return style;
     }
+    freezeStyle(root, snapshot);
+    const targets = snapshot.querySelectorAll('p');
+    const cells = [];
+    for (let index = 0; index < elements.length; index++) {
+      const style = freezeStyle(elements[index], targets[index]);
+      cells.push({ text: elements[index].textContent, font: style.font, color: style.color });
+    }
+    const wrapper = document.createElement('div');
+    wrapper.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
+    for (const style of document.querySelectorAll('style')) wrapper.append(style.cloneNode(true));
+    wrapper.append(snapshot);
+    const serialized = new XMLSerializer().serializeToString(wrapper);
+    const image = new Image();
+    const source = `<svg xmlns="http://www.w3.org/2000/svg" width="${bounds.width}" height="${bounds.height}" viewBox="0 0 ${bounds.width} ${bounds.height}"><foreignObject width="${bounds.width}" height="${bounds.height}">${serialized}</foreignObject></svg>`;
+    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(source);
+    await image.decode();
+    context.drawImage(image, 0, 0, bounds.width, bounds.height);
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
     if (!blob) throw new Error('The frame could not be exported.');
     const bytes = await blob.arrayBuffer();
     const recipe = {
+      exporter: 'dom-snapshot-v1',
       elapsed,
       width: bounds.width,
       height: bounds.height,

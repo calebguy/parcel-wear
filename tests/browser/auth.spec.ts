@@ -44,3 +44,16 @@ test('requires a session to read previous designs', async ({ request }) => {
   const response = await request.get('/api/designs');
   expect(response.status()).toBe(401);
 });
+
+test('guest preview cookies never authorize checkout or wallet history', async ({ request }) => {
+  const started = await request.post('/api/preview-session', { headers: { origin }, data: {} });
+  expect(started.status()).toBe(200);
+  expect(started.headers()['set-cookie']).toContain('HttpOnly; SameSite=Strict');
+  expect(await (await request.get('/api/session')).json()).toEqual({ address: null });
+  const checkout = await request.post('/api/designs/00000000-0000-4000-8000-000000000001/product', {
+    headers: { origin },
+    data: {},
+  });
+  expect(checkout.status()).toBe(401);
+  expect((await request.get('/api/designs')).status()).toBe(401);
+});

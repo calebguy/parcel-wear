@@ -1,7 +1,20 @@
+import { indexedParcels, parcelMedia } from './parcel-index';
+import {
+  startPreviewSession,
+  previewPrincipal,
+  designPrincipal,
+  claimPreview,
+} from './preview-session';
 import { z } from 'zod';
 import { listDesigns } from './design-history';
 import { challenge, verify, logout, sessionAddress, requireSession } from './auth';
-import { getArtwork, getOwnedParcels, tokenIdSchema } from './ethereum';
+import {
+  getArtwork,
+  getOwnedParcels,
+  exploreParcels,
+  randomParcel,
+  tokenIdSchema,
+} from './ethereum';
 import { HttpError, requireSameOrigin, takeRateSlot } from './http';
 import { getPrintProduct, shopReady } from './fourthwall';
 import { saveDesign, designWithGallery, beginProduct, beginPreview } from './designs';
@@ -23,6 +36,7 @@ async function route(request: Request, env: Env) {
     if (!allowed) throw new HttpError(429, 'Please wait a moment before trying again.');
   }
   if (request.method === 'GET') {
+    if (path.startsWith('/api/parcel-media/')) return parcelMedia(env, request);
     if (path === '/api/config')
       return Response.json({
         ordering: shopReady(env),
@@ -47,6 +61,20 @@ async function route(request: Request, env: Env) {
       return Response.json(
         await listDesigns(env, { address, cursor: url.searchParams.get('cursor') }),
       );
+    }
+    if (path === '/api/explore' || path === '/api/random') {
+      if (
+        !(await takeRateSlot(env.DB, {
+          key: `explore:${request.headers.get('cf-connecting-ip') || 'local'}`,
+          limit: 30,
+          seconds: 60,
+        }))
+      )
+        throw new HttpError(429, 'Please wait before loading more parcels.');
+      if (path === '/api/random') return Response.json(await randomParcel(env));
+      const cursor = url.searchParams.get('cursor');
+      if (cursor && cursor.length > 512) throw new HttpError(400, 'Invalid gallery page.');
+      return Response.json((await indexedParcels(env, url)) ?? (await exploreParcels(env, cursor)));
     }
     if (path === '/api/parcels') {
       const address = await requireSession(request, env);
@@ -73,27 +101,35 @@ async function route(request: Request, env: Env) {
       return Response.json(
         await designWithGallery(env, {
           id: design[1],
-          address: await requireSession(request, env),
+          address: await designPrincipal(request, env, design[1]),
         }),
       );
   } else {
     if (path === '/api/auth/challenge') return challenge(request, env);
     if (path === '/api/auth/verify') return verify(request, env);
     if (path === '/api/auth/logout') return logout(request, env);
-    if (path === '/api/designs')
-      return saveDesign(request, env, await requireSession(request, env));
+    if (path === '/api/preview-session') return startPreviewSession(request, env);
+    if (path === '/api/designs') {
+      const allowed = await takeRateSlot(env.DB, {
+        key: `upload-ip:${request.headers.get('cf-connecting-ip') || 'local'}`,
+        limit: 10,
+        seconds: 3600,
+      });
+      if (!allowed) throw new HttpError(429, 'Please wait before saving more previews.');
+      return saveDesign(request, env, await previewPrincipal(request, env));
+    }
     const preview = path.match(/^\/api\/designs\/([a-f0-9-]{36})\/preview$/);
     if (preview)
       return beginPreview(request, env, {
         id: preview[1],
-        address: await requireSession(request, env),
+        address: await designPrincipal(request, env, preview[1]),
       });
     const product = path.match(/^\/api\/designs\/([a-f0-9-]{36})\/product$/);
-    if (product)
-      return beginProduct(request, env, {
-        id: product[1],
-        address: await requireSession(request, env),
-      });
+    if (product) {
+      const input = { id: product[1], address: await requireSession(request, env) };
+      await claimPreview(request, env, input);
+      return beginProduct(request, env, input);
+    }
   }
   throw new HttpError(404, 'This page could not be found.');
 }
@@ -101,13 +137,20 @@ async function route(request: Request, env: Env) {
 const SCHEDULER_HISTORY_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, context) {
     try {
+      const isMedia =
+        request.method === 'GET' && new URL(request.url).pathname.startsWith('/api/parcel-media/');
+      const cached = isMedia ? await caches.default.match(request) : undefined;
+      if (cached) return cached;
       const response = await route(request, env);
       if (new URL(request.url).pathname.startsWith('/api/')) {
-        response.headers.set('cache-control', 'no-store');
+        if (!response.headers.has('cache-control'))
+          response.headers.set('cache-control', 'no-store');
         response.headers.set('x-content-type-options', 'nosniff');
       }
+      if (isMedia && response.status === 200)
+        context.waitUntil(caches.default.put(request, response.clone()));
       return response;
     } catch (error) {
       const status =

@@ -1,5 +1,9 @@
 import { expect, test } from 'bun:test';
-import { COMFORT_COLORS_TEMPLATE_ID, productOnlyShirtMockups } from '../../shared/shirt-mockups';
+import {
+  COMFORT_COLORS_TEMPLATE_ID,
+  productOnlyShirtMockups,
+  shirtPreviewMockups,
+} from '../../shared/shirt-mockups';
 import type { Mockup } from '../../shared/types';
 
 // Original Fourthwall catalog order; numbers match the reviewed 22-photo sheet.
@@ -108,6 +112,9 @@ test('filters the live two-sided preview layout with interleaved front and back 
     url: `https://example.com/${index + 1}.png`,
   }));
   expect(visible(images)).toEqual(urls([1, 2, 3, 4, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]));
+  expect(
+    shirtPreviewMockups(images, COMFORT_COLORS_TEMPLATE_ID, 'front').map((image) => image.url),
+  ).toEqual(urls([1, 16]));
 });
 
 test('legacy catalog views identify front and back independently of the printed side', () => {
@@ -136,4 +143,34 @@ test('ambiguous sleeve metadata in a combined gallery is not labeled as either s
   expect(
     images.filter((image) => image.region === 'sleeve_right').map((image) => image.viewSide),
   ).toEqual([undefined, undefined, undefined, undefined]);
+});
+
+for (const side of ['front', 'back'] as const) {
+  test(`shirt preview shows one view per side with ${side} first`, () => {
+    const images = shirtPreviewMockups(catalog, COMFORT_COLORS_TEMPLATE_ID, side);
+    expect(images.map(({ url, viewSide }) => ({ url, viewSide }))).toEqual(
+      (side === 'front' ? [1, 19] : [19, 1]).map((position) => ({
+        url: urls([position])[0],
+        viewSide: position === 1 ? 'front' : 'back',
+      })),
+    );
+  });
+}
+
+test('legacy shirt previews show one approved image per side', () => {
+  const images = shirtPreviewMockups(
+    catalog.map(({ url }) => ({ url })),
+    COMFORT_COLORS_TEMPLATE_ID,
+    'back',
+  );
+  expect(images.map((image) => image.url)).toEqual(urls([19, 1]));
+});
+
+test('old single-side previews do not fabricate an opposite view', () => {
+  const images = shirtPreviewMockups(catalog.slice(0, 12), COMFORT_COLORS_TEMPLATE_ID, 'front');
+  expect(images.map((image) => image.url)).toEqual(urls([1]));
+});
+
+test('unknown shirt layouts stay hidden in the compact gallery', () => {
+  expect(shirtPreviewMockups(catalog.slice(1), COMFORT_COLORS_TEMPLATE_ID, 'front')).toEqual([]);
 });

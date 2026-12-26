@@ -4,6 +4,16 @@ import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 const artwork = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 388 560"><foreignObject width="388" height="560"><div xmlns="http://www.w3.org/1999/xhtml"><style>.r{box-sizing:border-box;width:388px;height:560px;padding:24px;display:grid;grid-template-columns:repeat(32,1fr);grid-template-rows:repeat(32,16px);background:#35453c}.r p{margin:0;display:flex;align-items:center;justify-content:center;font:14px monospace;color:#b7daea;animation:color 2s linear infinite}@keyframes color{50%{color:#fcaed4}}</style><div class="r">${'<p>+</p>'.repeat(1024)}</div><script>let i=0;setInterval(()=>{document.querySelector('.r p').textContent=String(++i%10)},100)</script></div></foreignObject></svg>`;
 async function openEntry(page: Page) {
+  await page.route('**/api/explore*', (route) =>
+    route.fulfill({
+      json: {
+        parcels: [4795, 7913, 1679].map((id) => ({ id, name: `level 10 at {24, 3}`, traits: [] })),
+        cursor: null,
+        filters: { levels: [7, 10, 13], zones: ['Nightrose', 'Everglades'] },
+      },
+    }),
+  );
+  await page.route('**/api/preview-session', (route) => route.fulfill({ json: { ready: true } }));
   await page.route('**/api/tokens/*', (route) =>
     route.fulfill({
       json: {
@@ -24,18 +34,27 @@ async function openEntry(page: Page) {
     route.fulfill({ json: { designs: [], cursor: null } }),
   );
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Choose a parcel' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Explore terraforms' })).toBeVisible();
+}
+async function openSearch(page: Page) {
+  const search = page.getByRole('combobox', { name: 'Search parcels, levels, and zones' });
+  await search.click();
+  return search;
 }
 async function enterParcel(page: Page, id: number) {
-  await page.getByRole('textbox', { name: 'Token ID', exact: true }).fill(String(id));
-  await page.getByRole('button', { name: 'Open parcel', exact: true }).click();
+  const backToArtwork = page.getByRole('button', { name: /back to artwork/ });
+  if (await backToArtwork.isVisible()) await backToArtwork.click();
+  const search = await openSearch(page);
+  await search.fill(String(id));
+  await search.press('Enter');
+  await page.getByRole('button', { name: 'make a print', exact: false }).click();
   await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
 }
 async function openStudio(page: Page) {
   await openEntry(page);
   await enterParcel(page, 1674);
 }
-test('starts with wallet or token entry and fetches only the parcel requested', async ({
+test('starts with header search and opens a parcel without connecting a wallet', async ({
   page,
 }) => {
   const artworkRequests: string[] = [];
@@ -44,34 +63,497 @@ test('starts with wallet or token entry and fetches only the parcel requested', 
     if (path.startsWith('/api/tokens/')) artworkRequests.push(path);
   });
   await openEntry(page);
-  await expect(page.getByRole('button', { name: 'saved designs', exact: true })).toHaveCount(0);
-  await expect(
-    page.locator('.entry-panel').getByRole('button', { name: 'Connect wallet' }),
-  ).toHaveCount(1);
+  const header = page.getByRole('banner');
+  const search = header.getByRole('combobox', { name: 'Search parcels, levels, and zones' });
+  await expect(search).toBeVisible();
+  await openSearch(page);
+  await expect(search).toBeFocused();
+  await expect(header.getByRole('button', { name: /connect wallet/i })).toHaveCount(0);
+  await expect(header.getByRole('button', { name: 'choose a parcel' })).toHaveCount(0);
+  await expect(page.getByRole('contentinfo')).toHaveCount(0);
+  await expect(page.locator('.explore-home > .moment')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'capture', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('group', { name: 'Product', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'preview', exact: true })).toHaveCount(0);
-  await expect(
-    page.getByText(
-      'Explore any parcel. Connect its owner’s wallet for print previews and checkout.',
-    ),
-  ).toBeVisible();
-  await expect(page.locator('.shirt')).toBeVisible();
   await expect(page.locator('iframe')).toHaveCount(0);
-  await page.getByRole('textbox', { name: 'Token ID', exact: true }).fill('0');
-  await page.getByRole('button', { name: 'Open parcel', exact: true }).click();
-  await expect(page.getByRole('status')).toHaveText('Enter a token ID from 1 to 11104.');
+  await search.fill('#0');
+  await search.press('Enter');
+  await expect(page.getByText('no matches — try a token id, level, or zone')).toBeVisible();
   expect(artworkRequests).toEqual([]);
-  await page.getByRole('textbox', { name: 'Token ID', exact: true }).fill('4795');
-  await page.getByRole('textbox', { name: 'Token ID', exact: true }).press('Enter');
-  await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
-  await expect(page.getByRole('button', { name: /Choose parcel, current #4795/ })).toBeVisible();
+  await enterParcel(page, 4795);
+  await expect(page.locator('.moment-heading .parcel-selector')).toHaveText('Parcel #4795');
   expect(artworkRequests).toEqual(['/api/tokens/4795']);
 });
 
-test('lists a connected wallet collection without automatically selecting a parcel', async ({
+test('search is always visible and preserves active filters when focus leaves', async ({
   page,
 }) => {
+  await openEntry(page);
+  const trigger = page.getByRole('button', { name: 'Search parcels', exact: true });
+  const search = page.getByRole('combobox', { name: 'Search parcels, levels, and zones' });
+  await expect(search).toBeVisible();
+  await expect(search).not.toBeFocused();
+  await expect(search).toHaveAttribute('aria-expanded', 'false');
+  await trigger.focus();
+  await trigger.press('Enter');
+  await expect(search).toBeFocused();
+  await search.press('Escape');
+  await expect(search).toBeVisible();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveAttribute('aria-expanded', 'false');
+  await trigger.click();
+  await page.getByRole('slider', { name: 'Parcel size' }).focus();
+  await expect(search).toBeVisible();
+  await trigger.click();
+  await search.fill('level 13');
+  await search.press('Enter');
+  await page.getByRole('slider', { name: 'Parcel size' }).focus();
+  await expect(search).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove level 13 filter' })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.getByRole('button', { name: 'Remove level 13 filter' }).click();
+  await expect(search).toBeFocused();
+  await search.press('Escape');
+  await expect(search).toBeVisible();
+});
+
+test('guest gallery controls align with the right page inset', async ({ page }) => {
+  await openEntry(page);
+  for (const width of [1440, 900, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await expect
+      .poll(() =>
+        page.getByRole('banner').evaluate((header) => {
+          const controls = header.querySelector('.header-gallery-controls')!;
+          const inset = parseFloat(getComputedStyle(header).paddingRight);
+          return (
+            header.getBoundingClientRect().right - inset - controls.getBoundingClientRect().right
+          );
+        }),
+      )
+      .toBeCloseTo(0, 1);
+  }
+});
+
+test('focusing search keeps the header and artwork positions stable', async ({ page }) => {
+  await openEntry(page);
+  const trigger = page.getByRole('button', { name: 'Search parcels', exact: true });
+  const search = page.getByRole('combobox', { name: 'Search parcels, levels, and zones' });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await expect(page.getByRole('slider', { name: 'Parcel size' })).toHaveAttribute(
+      'max',
+      String(width === 390 ? 4 : 10),
+    );
+    for (const mode of ['gallery', 'viewer']) {
+      if (mode === 'viewer') await page.locator('.explore-card').first().click();
+      const header = page.getByRole('banner');
+      const grid = page.locator('.parcel-grid');
+      const headerBefore = await header.boundingBox();
+      const gridBefore = await grid.boundingBox();
+      await trigger.click();
+      await expect(search).toBeFocused();
+      expect(await header.boundingBox()).toEqual(headerBefore);
+      expect(await grid.boundingBox()).toEqual(gridBefore);
+      await search.press('Escape');
+      await expect(search).toBeVisible();
+      expect(await header.boundingBox()).toEqual(headerBefore);
+      if (mode === 'viewer')
+        await page.getByRole('button', { name: 'Close parcel viewer' }).click();
+    }
+  }
+});
+
+test('gallery density responds to screen size, keyboard, and dragging without fetching again', async ({
+  page,
+}) => {
+  let galleryRequests = 0;
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/explore') galleryRequests++;
+  });
+  await openEntry(page);
+  await expect(page.locator('.explore-card')).toHaveCount(3);
+  const initialRequests = galleryRequests;
+  const slider = page.getByRole('slider', { name: 'Parcel size' });
+  const ticks = page.locator('.gallery-density-ticks > span');
+  await expect(slider).toHaveValue('7');
+  await expect(ticks).toHaveCount(8);
+  await page.setViewportSize({ width: 900, height: 900 });
+  await expect(slider).toHaveValue('5');
+  await expect(ticks).toHaveCount(6);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(slider).toHaveValue('3');
+  await expect(ticks).toHaveCount(4);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await expect(slider).toHaveValue('7');
+  const card = page.locator('.explore-card').first();
+  const initialWidth = (await card.boundingBox())!.width;
+  await slider.focus();
+  await slider.press('End');
+  await expect(slider).toHaveValue('10');
+  expect((await card.boundingBox())!.width).toBeGreaterThan(initialWidth);
+  await slider.press('Home');
+  await expect(slider).toHaveValue('3');
+  expect((await card.boundingBox())!.width).toBeLessThan(initialWidth);
+  const bounds = (await slider.boundingBox())!;
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(1000);
+  await page.mouse.move(bounds.x + 4, bounds.y + bounds.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width - 4, bounds.y + bounds.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(slider).toHaveValue('10');
+  expect(galleryRequests).toBe(initialRequests);
+});
+
+test('density ticks align with every allowed thumb position in the gallery and split viewer', async ({
+  page,
+}) => {
+  await openEntry(page);
+  const slider = page.getByRole('slider', { name: 'Parcel size' });
+  const ticks = page.locator('.gallery-density-ticks > span');
+  for (const width of [390, 900, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const modes = width === 390 ? ['gallery'] : ['gallery', 'viewer'];
+    for (const mode of modes) {
+      if (mode === 'viewer') await page.locator('.explore-card').first().click();
+      const fullMax = width === 390 ? 4 : width === 900 ? 7 : 10;
+      await expect(slider).toHaveAttribute(
+        'max',
+        String(mode === 'viewer' ? Math.ceil(fullMax / 2) : fullMax),
+      );
+      const min = Number(await slider.getAttribute('min'));
+      const max = Number(await slider.getAttribute('max'));
+      await expect(ticks).toHaveCount(max - min + 1);
+      for (let value = min; value <= max; value++) {
+        await slider.fill(String(value));
+        const tick = (await ticks.nth(value - min).boundingBox())!;
+        const track = (await slider.boundingBox())!;
+        const thumbWidth = await slider.evaluate((input) =>
+          parseFloat(getComputedStyle(input).getPropertyValue('--density-thumb-width')),
+        );
+        const thumbCenter =
+          track.x + thumbWidth / 2 + ((value - min) / (max - min)) * (track.width - thumbWidth);
+        expect(tick.x + tick.width / 2).toBeCloseTo(thumbCenter, 1);
+        await page.mouse.click(tick.x + tick.width / 2, track.y + track.height / 2);
+        await expect(slider).toHaveValue(String(value));
+      }
+      if (mode === 'viewer')
+        await page.getByRole('button', { name: 'Close parcel viewer' }).click();
+    }
+  }
+});
+
+test('size buttons enlarge and shrink parcels and stop at the limits', async ({ page }) => {
+  await openEntry(page);
+  const slider = page.getByRole('slider', { name: 'Parcel size' });
+  const smaller = page.getByRole('button', { name: 'Smaller parcels' });
+  const larger = page.getByRole('button', { name: 'Larger parcels' });
+  for (const mode of ['gallery', 'viewer', 'mobile']) {
+    if (mode === 'viewer') await page.locator('.explore-card').first().click();
+    if (mode === 'mobile') {
+      await page.getByRole('button', { name: 'Close parcel viewer' }).click();
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(slider).toHaveAttribute('max', '4');
+    }
+    const min = Number(await slider.getAttribute('min'));
+    const max = Number(await slider.getAttribute('max'));
+    await slider.fill(String(min));
+    await expect(smaller).toBeDisabled();
+    const card = page.locator('.explore-card').first();
+    const smallestWidth = (await card.boundingBox())!.width;
+    await larger.click();
+    await expect(slider).toHaveValue(String(min + 1));
+    expect((await card.boundingBox())!.width).toBeGreaterThan(smallestWidth);
+    await smaller.focus();
+    await smaller.press('Enter');
+    await expect(slider).toHaveValue(String(min));
+    expect((await card.boundingBox())!.width).toBeCloseTo(smallestWidth, 1);
+    await slider.fill(String(max - 1));
+    await larger.click();
+    await expect(slider).toHaveValue(String(max));
+    await expect(larger).toBeDisabled();
+    await smaller.click();
+    await expect(slider).toHaveValue(String(max - 1));
+  }
+});
+
+test('gallery shimmers while results and images load and respects reduced motion', async ({
+  page,
+}) => {
+  await openEntry(page);
+  let releaseResults!: () => void;
+  let releaseImage!: () => void;
+  const resultsReady = new Promise<void>((resolve) => {
+    releaseResults = resolve;
+  });
+  const imageReady = new Promise<void>((resolve) => {
+    releaseImage = resolve;
+  });
+  await page.route('**/api/explore*', async (route) => {
+    await resultsReady;
+    await route.fulfill({
+      json: {
+        parcels: [
+          { id: 1, name: 'level 1 at {0, 0}', traits: [], image: '/test-parcel.svg' },
+          { id: 2, name: 'level 2 at {0, 0}', traits: [], image: '/missing-parcel.svg' },
+        ],
+        cursor: null,
+        total: 2,
+      },
+    });
+  });
+  await page.route('**/test-parcel.svg', async (route) => {
+    await imageReady;
+    await route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="388" height="560"><rect width="388" height="560" fill="red"/></svg>',
+    });
+  });
+  await page.route('**/missing-parcel.svg', (route) => route.fulfill({ status: 404 }));
+  try {
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('.parcel-grid > .parcel-skeleton')).toHaveCount(12);
+    const skeleton = page.locator('.parcel-skeleton').first();
+    await expect
+      .poll(() =>
+        skeleton.evaluate((element) => getComputedStyle(element, '::after').animationName),
+      )
+      .toBe('parcel-shimmer');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect
+      .poll(() =>
+        skeleton.evaluate((element) => getComputedStyle(element, '::after').animationName),
+      )
+      .toBe('none');
+    releaseResults();
+    await expect(page.locator('.explore-card')).toHaveCount(2);
+    await expect(page.locator('.parcel-grid > .parcel-skeleton')).toHaveCount(0);
+    await expect(page.locator('.parcel-image').first().locator('.parcel-skeleton')).toBeVisible();
+    await expect(page.getByText('preview unavailable')).toBeVisible();
+    releaseImage();
+    await expect(page.locator('.parcel-image').first().locator('img')).toHaveClass('is-ready');
+    await expect(page.locator('.parcel-skeleton')).toHaveCount(0);
+  } finally {
+    releaseResults();
+    releaseImage();
+  }
+});
+
+test('trackpad pinch changes columns within bounds and leaves ordinary scrolling alone', async ({
+  page,
+}) => {
+  await openEntry(page);
+  const grid = page.locator('.parcel-grid');
+  const slider = page.getByRole('slider', { name: 'Parcel size' });
+  await expect(slider).toHaveValue('7');
+  const ordinaryScrollAllowed = await grid.evaluate((element) =>
+    element.dispatchEvent(new WheelEvent('wheel', { deltaY: 80, bubbles: true, cancelable: true })),
+  );
+  expect(ordinaryScrollAllowed).toBe(true);
+  await expect(slider).toHaveValue('7');
+  const pinchAllowed = await grid.evaluate((element) =>
+    element.dispatchEvent(
+      new WheelEvent('wheel', {
+        deltaY: 80,
+        ctrlKey: true,
+        clientX: 200,
+        clientY: 180,
+        bubbles: true,
+        cancelable: true,
+      }),
+    ),
+  );
+  expect(pinchAllowed).toBe(false);
+  await expect(slider).toHaveValue('4');
+  await grid.dispatchEvent('wheel', {
+    deltaY: -2000,
+    ctrlKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  await expect(slider).toHaveValue('10');
+  await grid.dispatchEvent('wheel', {
+    deltaY: 2000,
+    ctrlKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  await expect(slider).toHaveValue('3');
+  expect(
+    await page
+      .getByRole('banner')
+      .evaluate((element) =>
+        element.dispatchEvent(
+          new WheelEvent('wheel', { ctrlKey: true, deltaY: -80, bubbles: true, cancelable: true }),
+        ),
+      ),
+  ).toBe(true);
+  await expect(slider).toHaveValue('3');
+});
+
+test('touch pinch and Safari gesture events use the same density control', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openEntry(page);
+  const grid = page.locator('.parcel-grid');
+  const slider = page.getByRole('slider', { name: 'Parcel size' });
+  await expect(slider).toHaveValue('3');
+  await grid.evaluate((element) => {
+    const touches = [120, 200].map(
+      (clientX, identifier) => new Touch({ identifier, target: element, clientX, clientY: 220 }),
+    );
+    element.dispatchEvent(
+      new TouchEvent('touchstart', { touches, bubbles: true, cancelable: true }),
+    );
+    const spread = [80, 240].map(
+      (clientX, identifier) => new Touch({ identifier, target: element, clientX, clientY: 220 }),
+    );
+    element.dispatchEvent(
+      new TouchEvent('touchmove', { touches: spread, bubbles: true, cancelable: true }),
+    );
+  });
+  await expect(slider).toHaveValue('4');
+  await grid.evaluate((element) => {
+    const touches = [150, 170].map(
+      (clientX, identifier) => new Touch({ identifier, target: element, clientX, clientY: 220 }),
+    );
+    element.dispatchEvent(
+      new TouchEvent('touchmove', { touches, bubbles: true, cancelable: true }),
+    );
+    element.dispatchEvent(new TouchEvent('touchend', { touches: [], bubbles: true }));
+  });
+  await expect(slider).toHaveValue('1');
+  expect(
+    await page
+      .locator('.explore-card')
+      .first()
+      .evaluate((element) =>
+        element.dispatchEvent(
+          new MouseEvent('click', { detail: 1, bubbles: true, cancelable: true }),
+        ),
+      ),
+  ).toBe(false);
+  await expect(page.locator('.explore-home')).toBeVisible();
+  await grid.evaluate((element) => {
+    element.dispatchEvent(new Event('gesturestart', { bubbles: true, cancelable: true }));
+    const gesture = new Event('gesturechange', { bubbles: true, cancelable: true });
+    Object.defineProperty(gesture, 'scale', { value: 2 });
+    element.dispatchEvent(gesture);
+    element.dispatchEvent(new Event('gestureend', { bubbles: true, cancelable: true }));
+  });
+  await expect(slider).toHaveValue('3');
+});
+
+test('combined search applies and removes level and zone filters', async ({ page }) => {
+  const queries: URLSearchParams[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/explore') queries.push(url.searchParams);
+  });
+  await openEntry(page);
+  const search = await openSearch(page);
+  await search.fill('level 13');
+  await search.press('Enter');
+  await expect.poll(() => queries.at(-1)?.get('level')).toBe('13');
+  await search.fill('night');
+  await page.getByRole('option', { name: 'zone Nightrose' }).click();
+  await expect.poll(() => queries.at(-1)?.get('zone')).toBe('Nightrose');
+  expect(queries.at(-1)?.get('level')).toBe('13');
+  await search.fill('level 13');
+  await search.press('Enter');
+  await expect(page.getByText('loading parcels…')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Remove level 13 filter' }).click();
+  await expect.poll(() => queries.at(-1)?.get('level')).toBe(null);
+  expect(queries.at(-1)?.get('zone')).toBe('Nightrose');
+  await page.getByRole('button', { name: 'Remove zone Nightrose filter' }).click();
+  await expect.poll(() => queries.at(-1)?.get('zone')).toBe(null);
+});
+
+test('search supports keyboard suggestions, no matches, and direct parcel navigation', async ({
+  page,
+}) => {
+  await openEntry(page);
+  const search = await openSearch(page);
+  await search.fill('level');
+  await search.press('ArrowDown');
+  await search.press('Enter');
+  await expect(page.getByRole('button', { name: 'Remove level 10 filter' })).toBeVisible();
+  await search.fill('not a real zone');
+  await expect(page.getByText('no matches — try a token id, level, or zone')).toBeVisible();
+  await search.press('Escape');
+  await expect(search).toHaveAttribute('aria-expanded', 'false');
+  await search.fill('#1674');
+  await search.press('Enter');
+  await expect(page.getByRole('region', { name: 'Viewing parcel 1674' })).toBeVisible();
+  await expect(page.getByRole('slider', { name: 'Parcel size' })).toBeVisible();
+});
+
+test('infinite scrolling appends results, recovers failed loads, and resets filtered results', async ({
+  page,
+}) => {
+  await openEntry(page);
+  let failNextBatch = true;
+  const cursors: (string | null)[] = [];
+  await page.route('**/api/explore*', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const cursor = params.get('cursor');
+    cursors.push(cursor);
+    const total = params.get('zone') === 'Empty' ? 0 : params.has('level') ? 5 : 50;
+    const after = Number(cursor?.split(':')[1] || 0);
+    if (after === 24 && failNextBatch) {
+      failNextBatch = false;
+      return route.fulfill({ status: 503, json: { error: 'Gallery temporarily unavailable' } });
+    }
+    const end = Math.min(after + 24, total);
+    return route.fulfill({
+      json: {
+        parcels: Array.from({ length: Math.max(0, end - after) }, (_, index) => ({
+          id: after + index + 1,
+          name: 'level 13 at {1, 1}',
+          traits: [],
+        })),
+        total,
+        cursor: end < total ? `index:${end}` : null,
+        filters: { levels: [13], zones: ['Empty'] },
+      },
+    });
+  });
+  await page.reload();
+  await expect(page.locator('.explore-card')).toHaveCount(24);
+  await expect(page.getByText('50 parcels', { exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Gallery pagination' })).toHaveCount(0);
+  await page.locator('.gallery-sentinel').scrollIntoViewIfNeeded();
+  await expect(page.getByRole('alert')).toHaveText('Gallery temporarily unavailable');
+  await expect(page.locator('.explore-card')).toHaveCount(24);
+  await page.getByRole('button', { name: 'retry gallery' }).click();
+  await expect(page.locator('.explore-card')).toHaveCount(48);
+  await expect(page.locator('.explore-card').first()).toContainText('#1');
+  await page.locator('.gallery-sentinel').scrollIntoViewIfNeeded();
+  await expect(page.locator('.explore-card')).toHaveCount(50);
+  const completedRequestCount = cursors.length;
+  await page.locator('.gallery-sentinel').scrollIntoViewIfNeeded();
+  await expect(page.getByText('loading parcels…')).toHaveCount(0);
+  expect(cursors.length).toBe(completedRequestCount);
+  const search = await openSearch(page);
+  await search.fill('level 13');
+  await search.press('Enter');
+  await expect(page.locator('.explore-card')).toHaveCount(5);
+  await expect(page.getByText('5 parcels', { exact: true })).toBeVisible();
+  expect(cursors.at(-1)).toBe(null);
+  await page.getByRole('button', { name: 'Remove level 13 filter' }).click();
+  await search.press('Escape');
+  await expect(page.locator('.explore-card')).toHaveCount(24);
+  await openSearch(page);
+  await search.fill('Empty');
+  await search.press('Enter');
+  await expect(page.getByText('0 parcels', { exact: true })).toBeVisible();
+  await expect(page.locator('.explore-card')).toHaveCount(0);
+  await expect(page.getByRole('status')).toContainText('No parcels in Empty.');
+  await page.getByRole('button', { name: 'remove zone Empty', exact: true }).click();
+  await expect(page.locator('.gallery-result-count')).toHaveText('50 parcels');
+  await expect(page.getByRole('button', { name: 'Remove zone Empty filter' })).toHaveCount(0);
+});
+
+test('connecting a wallet keeps the gallery open without a parcel picker', async ({ page }) => {
   await openEntry(page);
   const address = '0x0000000000000000000000000000000000000001';
   await page.route('**/api/session', (route) => route.fulfill({ json: { address } }));
@@ -84,11 +566,11 @@ test('lists a connected wallet collection without automatically selecting a parc
     }),
   );
   await page.reload();
-  await expect(page.locator('.parcel-card')).toHaveCount(2);
-  await expect(page.getByRole('heading', { name: 'Choose a parcel' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'capture', exact: true })).toHaveCount(0);
-  await page.locator('.parcel-card').filter({ hasText: '#4795' }).click();
-  await expect(page.getByRole('button', { name: /Choose parcel, current #4795/ })).toBeVisible();
+  await expect(page.getByTitle('Disconnect wallet')).toBeVisible();
+  await expect(page.locator('iframe')).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Choose a Parcel' })).toHaveCount(0);
+  await enterParcel(page, 4795);
+  await expect(page.locator('.moment-heading .parcel-selector')).toHaveText('Parcel #4795');
   await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
 });
 
@@ -101,12 +583,10 @@ test('keeps token entry available for a wallet without parcels', async ({ page }
     route.fulfill({ json: { parcels: [], cursor: null } }),
   );
   await page.reload();
-  await expect(
-    page.getByText('No parcels found in this wallet. Try another account.'),
-  ).toBeVisible();
+  await expect(await openSearch(page)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await enterParcel(page, 1674);
-  await expect(page.getByRole('button', { name: /Choose parcel, current #1674/ })).toBeVisible();
+  await expect(page.locator('.moment-heading .parcel-selector')).toHaveText('Parcel #1674');
 });
 
 test('captures a printable frame and downloads it', async ({ page }) => {
@@ -121,6 +601,7 @@ test('captures a printable frame and downloads it', async ({ page }) => {
 test('pause freezes JavaScript and CSS; stepping advances exactly 100ms', async ({ page }) => {
   await openStudio(page);
   await page.getByRole('button', { name: 'Pause animation' }).click();
+  await expect(page.getByRole('button', { name: 'Play animation', exact: true })).toBeVisible();
   const art = page.frames().find((frame) => frame.parentFrame())!;
   const before = await art
     .locator('.r p')
@@ -146,11 +627,6 @@ test('fits the mobile viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openStudio(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-});
-test('explains wallet availability without a provider', async ({ page }) => {
-  await openEntry(page);
-  await page.getByRole('button', { name: 'Connect wallet', exact: false }).first().click();
-  await expect(page.getByRole('dialog')).toContainText('wallet');
 });
 test('limits saved frames to five', async ({ page }) => {
   await openStudio(page);
@@ -309,11 +785,8 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
     }),
   );
   await page.goto('/');
-  await page.getByRole('button', { name: 'Connect wallet', exact: false }).first().click();
-  await page.getByRole('button', { name: 'Browser wallet' }).click();
-  await expect(page.getByTitle('Disconnect wallet')).toBeVisible();
   await expect(page.getByRole('button', { name: 'capture', exact: true })).toHaveCount(0);
-  await page.locator('.parcel-card').filter({ hasText: '#1674' }).click();
+  await enterParcel(page, 1674);
   await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'capture', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Front only', exact: true })).toHaveAttribute(
@@ -330,19 +803,22 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
   await page.getByRole('slider', { name: 'Horizontal' }).fill('25');
   await page.getByRole('slider', { name: 'Vertical' }).fill('75');
   await page.getByRole('button', { name: 'preview', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'View mockup 2' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /View mockup / })).toHaveCount(6);
+  await expect(page.getByRole('button', { name: 'View mockup 1' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /View mockup / })).toHaveCount(1);
   await expect(
     page.locator('.mockup-gallery img[src="https://example.com/back-0.png"]'),
   ).toHaveCount(0);
   expect(productRequests).toBe(0);
   expect(savedPlacement).toEqual({ scale: 0.6, x: 0.25, y: 0.75 });
+  await page.getByRole('button', { name: 'confirm ownership to purchase', exact: true }).click();
+  await page.getByRole('button', { name: 'Browser wallet' }).click();
+  await expect(page.getByTitle('Disconnect wallet')).toBeVisible();
   await page.getByRole('button', { name: 'Select captured frame 1' }).click();
   await page.getByRole('button', { name: 'Back only', exact: true }).click();
   await page.getByRole('button', { name: 'M', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'View mockup 2' }).click();
-  await expect(page.getByRole('img', { name: 'Fourthwall mockup 2' })).toHaveAttribute(
+  await page.getByRole('button', { name: 'View mockup 1' }).click();
+  await expect(page.getByRole('img', { name: 'Fourthwall mockup 1' })).toHaveAttribute(
     'src',
     mockups[2].url,
   );
@@ -413,28 +889,31 @@ test('restores only product photos for a prepared shirt on mobile', async ({ pag
     }),
   );
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Choose a parcel' })).toBeVisible();
   await page.getByRole('button', { name: 'saved designs', exact: true }).click();
   await page.locator('.design-card').click();
-  await expect(page.getByRole('button', { name: /Choose parcel, current #1674/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /View mockup / })).toHaveCount(14);
-  await expect(page.locator('.mockup-view-label')).toHaveText('front · blank');
+  await expect(page.locator('.moment-heading .parcel-selector')).toHaveText('Parcel #1674');
+  await expect(page.getByRole('button', { name: /View mockup / })).toHaveCount(2);
+  await expect(page.locator('.mockup-main img')).toHaveAttribute('alt', /back · printed/);
+  await expect(page.getByRole('img', { name: 'Fourthwall mockup 1' })).toHaveAttribute(
+    'src',
+    'https://example.com/view-18.png',
+  );
   await expect(page.getByRole('button', { name: 'Back only', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
   await expect(page.getByRole('slider', { name: 'Size' })).not.toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.getByRole('button', { name: 'View mockup 14', exact: true }).click();
-  await expect(page.locator('.mockup-view-label')).toHaveText('back · printed');
-  await expect(page.getByRole('img', { name: 'Fourthwall mockup 14' })).toBeVisible();
-  await expect(page.getByRole('img', { name: 'Fourthwall mockup 14' })).toHaveAttribute(
+  await page.getByRole('button', { name: 'View mockup 2', exact: true }).click();
+  await expect(page.locator('.mockup-main img')).toHaveAttribute('alt', /front · blank/);
+  await expect(page.getByRole('img', { name: 'Fourthwall mockup 2' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Fourthwall mockup 2' })).toHaveAttribute(
     'src',
-    'https://example.com/view-19.png',
+    'https://example.com/view-0.png',
   );
   await page.getByRole('button', { name: 'Enlarge mockup' }).click();
   await expect(page.getByRole('dialog', { name: 'Shirt preview' })).toBeVisible();
-  await expect(page.locator('.enlarged-mockup-label')).toHaveText('back · printed');
+  await expect(page.locator('.enlarged-mockup-label')).toHaveText('front · blank');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByText('Adjust', { exact: true }).click();
@@ -442,7 +921,9 @@ test('restores only product photos for a prepared shirt on mobile', async ({ pag
   await expect(page.getByRole('link', { name: 'Checkout', exact: true })).toHaveCount(0);
 });
 
-test('parcel picker and optional controls stay hidden until requested', async ({ page }) => {
+test('optional print controls stay hidden and parcel selection returns to the gallery', async ({
+  page,
+}) => {
   await openStudio(page);
   await expect(page.getByRole('textbox', { name: 'Token ID' })).toHaveCount(0);
   await expect(page.getByRole('slider', { name: 'Horizontal' })).not.toBeVisible();
@@ -452,16 +933,10 @@ test('parcel picker and optional controls stay hidden until requested', async ({
   await expect(page.getByText('More options', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Save frame details' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'White', exact: true })).not.toBeVisible();
-  const picker = page.getByRole('button', { name: /Choose parcel/ });
-  await picker.click();
-  await expect(page.getByRole('dialog', { name: 'Choose a Parcel' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(picker).toBeFocused();
-  await picker.click();
-  await page.getByRole('textbox', { name: 'Token ID' }).fill('4795');
-  await page.getByRole('button', { name: 'Open parcel', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Choose parcel/ })).toHaveCount(0);
+  await page.getByRole('button', { name: /back to artwork/ }).click();
+  await enterParcel(page, 4795);
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Choose parcel/ })).toContainText('Parcel #4795');
   await page.locator('.color-picker summary').click();
   await page.getByRole('button', { name: 'White', exact: true }).click();
   await expect(page.locator('.color-picker summary')).toContainText('White');
@@ -584,7 +1059,8 @@ test('poster selection preserves captured background colors through preview, exp
     route.fulfill({ contentType: 'text/html', body: '<h1>Mock poster checkout</h1>' }),
   );
   await page.reload();
-  await enterParcel(page, 1674);
+  await page.getByRole('button', { name: 'make a print', exact: false }).click();
+  await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'capture', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Select captured frame 1' })).toBeVisible();
   const nativeFrame = page.frames().find((frame) => frame.parentFrame())!;
@@ -679,16 +1155,13 @@ test('poster selection preserves captured background colors through preview, exp
   expect(productRequests).toBe(1);
 });
 
-test('parcel input accepts token IDs and rejects links and non-integer values', async ({
+test('parcel input accepts token IDs and rejects unrelated links and non-integer values', async ({
   page,
 }) => {
-  await openStudio(page);
-  await page.getByRole('button', { name: /Choose parcel/ }).click();
-  const dialog = page.getByRole('dialog', { name: 'Choose a Parcel' });
-  const input = page.getByRole('textbox', { name: 'Token ID', exact: true });
-  await expect(dialog.getByText('Find your Parcels', { exact: true })).toBeVisible();
+  await openEntry(page);
+  const input = await openSearch(page);
   for (const value of [
-    'https://opensea.io/item/ethereum/0x4e1f41613c9084fdb9e34e11fae9412427480e56/4795',
+    'https://example.com/item/ethereum/0x4e1f41613c9084fdb9e34e11fae9412427480e56/4795',
     '',
     '0',
     '11105',
@@ -697,13 +1170,13 @@ test('parcel input accepts token IDs and rejects links and non-integer values', 
     'abc4795',
   ]) {
     await input.fill(value);
-    await page.getByRole('button', { name: 'Open parcel', exact: true }).click();
-    await expect(dialog.getByRole('status')).toHaveText('Enter a token ID from 1 to 11104.');
+    await input.press('Enter');
+    await expect(page.locator('iframe')).toHaveCount(0);
   }
   await input.fill(' 11104 ');
-  await page.getByRole('button', { name: 'Open parcel', exact: true }).click();
-  await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Choose parcel/ })).toContainText('Parcel #11104');
+  await input.press('Enter');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'parcel #11104', exact: true })).toBeVisible();
 });
 
 test('shows parcel coordinates and keeps technical sliders keyboard accessible', async ({
@@ -741,7 +1214,7 @@ const catalogShirt = {
 };
 
 for (const address of [null, '0x0000000000000000000000000000000000000002']) {
-  test(`asks ${address ? 'a non-owner' : 'a guest'} to connect the owner wallet before preview`, async ({
+  test(`allows ${address ? 'a non-owner' : 'a guest'} to preview and confirms ownership at purchase`, async ({
     page,
   }) => {
     await openEntry(page);
@@ -753,31 +1226,37 @@ for (const address of [null, '0x0000000000000000000000000000000000000002']) {
     await page.route('**/api/parcels*', (route) =>
       route.fulfill({ json: { parcels: [], cursor: null } }),
     );
-    const designWrites: string[] = [];
+    await page.route('**/api/designs', (route) => route.fulfill({ json: { id: 'guest-design' } }));
+    await page.route('**/api/designs/*/preview', (route) =>
+      route.fulfill({
+        json: {
+          id: 'guest-design',
+          token_id: 1674,
+          template_id: COMFORT_COLORS_TEMPLATE_ID,
+          status: 'preview_ready',
+          region: 'front_large',
+          color: 'Black',
+          size: 'M',
+          mockups: Array.from({ length: 22 }, (_, index) => ({
+            url: `https://example.com/${index}.png`,
+          })),
+        },
+      }),
+    );
+    const products: string[] = [];
     page.on('request', (request) => {
-      if (request.method() === 'POST' && new URL(request.url()).pathname.startsWith('/api/designs'))
-        designWrites.push(request.url());
+      if (request.url().endsWith('/product')) products.push(request.url());
     });
     await page.reload();
     await enterParcel(page, 1674);
     await page.getByRole('button', { name: 'capture', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Select captured frame 1' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-    await page
-      .getByRole('button', {
-        name: address ? 'connect owner wallet' : 'connect wallet to preview',
-        exact: true,
-      })
-      .click();
+    await page.getByRole('button', { name: 'preview', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /View mockup/ })).toHaveCount(2);
+    await page.getByRole('button', { name: 'confirm ownership to purchase', exact: true }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
-    await expect(
-      page.getByText(
-        'Sign a message to verify your wallet. No transaction, gas fee, or token approval.',
-      ),
-    ).toBeVisible();
-    expect(designWrites).toEqual([]);
+    await expect(page.getByRole('dialog')).toContainText('wallet');
+    expect(products).toEqual([]);
   });
 }
 
@@ -817,6 +1296,7 @@ test('shows variant pricing before capture and updates poster materials and esti
     }),
   );
   await page.reload();
+  await enterParcel(page, 1674);
   const overview = page.getByRole('region', { name: 'Price overview' });
   await expect(overview).toContainText('$18.95 usd');
   await expect(page.getByRole('button', { name: 'preview', exact: true })).toHaveCount(0);
@@ -846,6 +1326,7 @@ test('missing catalog pricing does not show a guessed estimate', async ({ page }
   );
   await page.route('**/api/garment', (route) => route.fulfill({ json: catalogShirt }));
   await page.reload();
+  await enterParcel(page, 1674);
   await expect(
     page.getByText('Price estimate unavailable. Final price at checkout.'),
   ).toBeVisible();
@@ -861,6 +1342,7 @@ test('loads real catalog colors even when wallet session restoration fails', asy
   );
   await page.route('**/api/garment', (route) => route.fulfill({ json: catalogShirt }));
   await page.reload();
+  await enterParcel(page, 1674);
   await expect(page.getByRole('heading', { name: catalogShirt.name })).toBeVisible();
   await page.locator('.color-picker summary').click();
   await expect(page.getByRole('button', { name: 'Neon Pink', exact: true })).toBeVisible();
@@ -875,13 +1357,16 @@ test('catalog failure offers a retry instead of substitute colors', async ({ pag
     route.fulfill({ status: 502, json: { error: 'unavailable' } }),
   );
   await page.reload();
+  await enterParcel(page, 1674);
   await expect(page.getByText('Could not load product options.')).toBeVisible();
   await expect(page.locator('.color-picker')).toHaveCount(0);
   await page.route('**/api/garment', (route) => route.fulfill({ json: catalogShirt }));
   await page.getByRole('button', { name: 'Retry product options' }).click();
   await expect(page.getByRole('heading', { name: catalogShirt.name })).toBeVisible();
 });
-test('saved designs handles errors and refreshes its empty state when reopened', async ({ page }) => {
+test('saved designs handles errors and refreshes its empty state when reopened', async ({
+  page,
+}) => {
   await openEntry(page);
   await page.route('**/api/session', (route) =>
     route.fulfill({ json: { address: '0x0000000000000000000000000000000000000001' } }),
@@ -999,11 +1484,11 @@ test('reopens a previous design from the header without creating another product
   await page.getByRole('button', { name: 'saved designs', exact: true }).click();
   await page.getByRole('dialog').locator('.design-card').click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Choose parcel, current #4795/ })).toBeVisible();
+  await expect(page.locator('.moment-heading .parcel-selector')).toHaveText('Parcel #4795');
   await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeEnabled();
-  await expect(page.locator('.mockup-view-label')).toHaveText('front · printed');
-  await page.getByRole('button', { name: 'View mockup 9', exact: true }).click();
-  await expect(page.locator('.mockup-view-label')).toHaveText('back · blank');
+  await expect(page.locator('.mockup-main img')).toHaveAttribute('alt', /front · printed/);
+  await page.getByRole('button', { name: 'View mockup 2', exact: true }).click();
+  await expect(page.locator('.mockup-main img')).toHaveAttribute('alt', /back · blank/);
   expect(writes).toEqual([]);
 });
 
@@ -1155,3 +1640,270 @@ for (const phase of ['preview', 'checkout'] as const) {
     expect(writes).toEqual([retryPath]);
   });
 }
+
+test('exploration has shareable parcel URLs and separates viewing from printing', async ({
+  page,
+}) => {
+  await openEntry(page);
+  await expect(page.locator('.explore-card')).toHaveCount(3);
+  await page.locator('.explore-card').first().click();
+  await expect(page).toHaveURL(/parcel=4795/);
+  await expect(page.locator('iframe')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Product', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'capture', exact: true })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'parcel #4795', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'make a print', exact: false }).click();
+  await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'back to artwork', exact: false }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.goBack();
+  await expect(page.getByRole('region', { name: 'Explore terraforms' })).toBeVisible();
+});
+
+test('split viewer preserves loaded neighbors, scroll position, and browser history', async ({
+  page,
+}) => {
+  await openEntry(page);
+  let galleryRequests = 0;
+  await page.route('**/api/explore*', (route) => {
+    galleryRequests++;
+    return route.fulfill({
+      json: {
+        parcels: Array.from({ length: 60 }, (_, index) => ({
+          id: index + 1,
+          name: 'level 10 at {24, 3}',
+          image: `data:image/svg+xml,${encodeURIComponent(artwork)}`,
+          traits: [],
+        })),
+        cursor: null,
+        total: 60,
+        filters: { levels: [10], zones: ['Nightrose'] },
+      },
+    });
+  });
+  await page.reload();
+  await expect(page.locator('.explore-card')).toHaveCount(60);
+  const initialRequests = galleryRequests;
+  const selected = page.locator('[data-parcel-id="40"]');
+  await selected.scrollIntoViewIfNeeded();
+  const scrollBefore = await page.evaluate(() => scrollY);
+  expect(scrollBefore).toBeGreaterThan(300);
+  await selected.click();
+  const viewer = page.getByRole('region', { name: 'Viewing parcel 40' });
+  await expect(viewer).toBeVisible();
+  await expect(page.locator('iframe')).toHaveCount(1);
+  expect((await viewer.boundingBox())!.width).toBeLessThan(720);
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const artwork = document
+          .querySelector('.viewer-artwork .artwork-mount')!
+          .getBoundingClientRect();
+        const grid = document.querySelector('.is-viewing .parcel-grid')!.getBoundingClientRect();
+        return grid.left - artwork.right;
+      }),
+    )
+    .toBeCloseTo(12, 0);
+  await expect(selected).toHaveAttribute('aria-current', 'true');
+  await expect
+    .poll(() =>
+      selected.evaluate((card) => {
+        const rect = card.getBoundingClientRect();
+        return rect.top >= 0 && rect.bottom <= innerHeight;
+      }),
+    )
+    .toBe(true);
+  const explorer = page.locator('.is-viewing .explorer');
+  for (const [id, edge] of [
+    [41, 'top'],
+    [42, 'bottom'],
+  ] as const) {
+    const card = page.locator(`[data-parcel-id="${id}"]`);
+    await card.evaluate((element, edge) => {
+      const pane = element.closest('.explorer')!;
+      const bounds = element.getBoundingClientRect();
+      const paneBounds = pane.getBoundingClientRect();
+      const offset = edge === 'top' ? 16 : pane.clientHeight - bounds.height - 16;
+      pane.scrollTop += bounds.top - paneBounds.top - offset;
+    }, edge);
+    const scrollBeforeSelection = await explorer.evaluate((element) => element.scrollTop);
+    const positionBeforeSelection = (await card.boundingBox())!.y;
+    await card.click();
+    await expect(page.getByRole('region', { name: `Viewing parcel ${id}` })).toBeVisible();
+    expect(await explorer.evaluate((element) => element.scrollTop)).toBe(scrollBeforeSelection);
+    expect((await card.boundingBox())!.y).toBe(positionBeforeSelection);
+  }
+  await expect(page.locator('iframe')).toHaveCount(1);
+  const scrollBeforeBack = await explorer.evaluate((element) => element.scrollTop);
+  await page.goBack();
+  await expect(page.getByRole('region', { name: 'Viewing parcel 41' })).toBeVisible();
+  expect(await explorer.evaluate((element) => element.scrollTop)).toBe(scrollBeforeBack);
+  await page.goBack();
+  await expect(viewer).toBeVisible();
+  await page.getByRole('button', { name: 'Close parcel viewer' }).click();
+  await expect(page.locator('.parcel-viewer')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeCloseTo(scrollBefore, 0);
+  await expect(page.locator('.explore-card')).toHaveCount(60);
+  expect(galleryRequests).toBe(initialRequests);
+});
+
+test('split viewer retains search filters and escapes back to the gallery', async ({ page }) => {
+  await openEntry(page);
+  const search = await openSearch(page);
+  await search.fill('Nightrose');
+  await page.getByRole('option', { name: 'zone Nightrose' }).click();
+  await page.locator('.explore-card').first().click();
+  await expect(page.getByRole('button', { name: 'Remove zone Nightrose filter' })).toBeVisible();
+  await expect(page.locator('iframe')).toBeVisible();
+  await page.frameLocator('iframe').locator('body').click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.parcel-viewer')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Remove zone Nightrose filter' })).toBeVisible();
+  await expect(page.locator('.explore-card').first()).toBeFocused();
+});
+
+test('mobile split viewer fits artwork above a scrollable parcel strip', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openEntry(page);
+  await page.locator('.explore-card').first().click();
+  const viewer = page.locator('.parcel-viewer');
+  await expect(viewer).toBeVisible();
+  const frame = page.locator('iframe');
+  await expect(frame).toBeVisible();
+  await expect
+    .poll(async () => {
+      const bounds = (await frame.boundingBox())!;
+      const strip = (await page.locator('.parcel-grid').boundingBox())!;
+      return bounds.x >= 0 && bounds.x + bounds.width <= 390 && bounds.y + bounds.height <= strip.y;
+    })
+    .toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await expect(page.getByRole('button', { name: 'make a print', exact: false })).toBeVisible();
+  const strip = page.locator('.parcel-grid');
+  const scrollBeforeSelection = await strip.evaluate((element) => element.scrollLeft);
+  await page.locator('.explore-card').nth(1).click();
+  await expect(page.getByRole('heading', { name: 'parcel #7913' })).toBeVisible();
+  expect(await strip.evaluate((element) => element.scrollLeft)).toBe(scrollBeforeSelection);
+  await page.getByRole('button', { name: 'Close parcel viewer' }).click();
+  await expect(page.locator('iframe')).toHaveCount(0);
+});
+
+test('viewer uses the grid shimmer and gallery controls live in the header', async ({ page }) => {
+  await openEntry(page);
+  let finishLoading!: () => void;
+  const loading = new Promise<void>((resolve) => {
+    finishLoading = resolve;
+  });
+  await page.route('**/api/tokens/*', async (route) => {
+    await loading;
+    await route.fulfill({
+      json: { id: 4795, html: artwork, location: 'level 10 at {24, 3}', owner: '', block: '123' },
+    });
+  });
+  try {
+    await page.locator('.explore-card').first().click();
+    const shimmer = page.locator('.viewer-loading .parcel-skeleton');
+    await expect(shimmer).toBeVisible();
+    await expect(page.getByRole('status', { name: 'Loading artwork' })).toHaveText('');
+    expect(
+      await shimmer.evaluate((element) => getComputedStyle(element, '::after').animationName),
+    ).toBe('parcel-shimmer');
+    await expect(
+      page.getByRole('banner').getByRole('slider', { name: 'Parcel size' }),
+    ).toBeVisible();
+    await expect(page.locator('.gallery-density-bar')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Choose parcel/ })).toHaveCount(0);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    expect(
+      await shimmer.evaluate((element) => getComputedStyle(element, '::after').animationName),
+    ).toBe('none');
+  } finally {
+    finishLoading();
+  }
+  await expect(page.locator('.viewer-loading')).toHaveCount(0);
+  await page.getByRole('button', { name: 'view live artwork' }).click();
+  await expect(page.locator('iframe')).toBeVisible();
+});
+
+test('contextual search counts combinations and makes filter recovery explicit', async ({
+  page,
+}) => {
+  await openEntry(page);
+  const combinations = [
+    { level: 1, zone: 'Kairo', count: 13 },
+    { level: 17, zone: 'Alto', count: 2 },
+    { level: 18, zone: 'Alto', count: 3 },
+    { level: 17, zone: 'Nightrose', count: 4 },
+  ];
+  await page.route('**/api/explore*', (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const total = combinations
+      .filter(
+        (row) =>
+          (!params.has('level') || params.get('level') === String(row.level)) &&
+          (!params.has('zone') || params.get('zone') === row.zone),
+      )
+      .reduce((sum, row) => sum + row.count, 0);
+    return route.fulfill({
+      json: {
+        parcels: [{ id: 589, name: 'level 17 at {1, 1}', traits: [] }],
+        cursor: null,
+        total,
+        filters: { levels: [1, 17, 18], zones: ['Alto', 'Kairo', 'Nightrose'], combinations },
+      },
+    });
+  });
+  await page.reload();
+  await expect(page.locator('.gallery-result-count')).toHaveText('22 parcels');
+  const search = await openSearch(page);
+  await search.fill('level 1');
+  await search.press('Enter');
+  await expect(page.locator('.gallery-result-count')).toHaveText('13 parcels');
+  await search.fill('zone');
+  await expect(
+    page.getByRole('group', { name: 'Zones', exact: true }).getByRole('option'),
+  ).toHaveCount(1);
+  await expect(page.getByRole('option', { name: 'zone Kairo', exact: true })).toContainText(
+    '13 parcels',
+  );
+  await search.fill('alto');
+  const recovery = page.getByRole('option', { name: 'View Alto across all levels' });
+  await expect(recovery).toContainText('Alto isn’t on level 1.');
+  await expect(recovery).toContainText('5 parcels');
+  await expect(page.getByRole('button', { name: 'Remove level 1 filter' })).toBeVisible();
+  await recovery.click();
+  await expect(page.getByRole('button', { name: 'Remove level 1 filter' })).toHaveCount(0);
+  await expect(page.locator('.gallery-result-count')).toHaveText('5 parcels');
+  await search.fill('level');
+  await expect(
+    page.getByRole('group', { name: 'Levels', exact: true }).getByRole('option'),
+  ).toHaveCount(2);
+  await search.fill('lvl 17 alto');
+  await search.press('Enter');
+  await expect(page.locator('.gallery-result-count')).toHaveText('2 parcels');
+  await expect(page.getByRole('button', { name: 'Remove level 17 filter' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove zone Alto filter' })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'clear all', exact: true }).click();
+  await expect(page.locator('.gallery-result-count')).toHaveText('22 parcels');
+  await search.fill('level 1 alto');
+  await expect(page.getByRole('option')).toHaveCount(2);
+  await search.press('ArrowDown');
+  await search.press('Enter');
+  await expect(page.getByRole('button', { name: 'Remove level 1 filter' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove zone Alto filter' })).toHaveCount(0);
+});
+
+test('a Terraforms OpenSea link opens the native parcel viewer', async ({ page }) => {
+  await openEntry(page);
+  const search = await openSearch(page);
+  await search.fill(
+    'https://opensea.io/item/ethereum/0x4e1f41613c9084fdb9e34e11fae9412427480e56/589',
+  );
+  await search.press('Enter');
+  await expect(page.getByRole('heading', { name: 'parcel #589', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/parcel=589/);
+});

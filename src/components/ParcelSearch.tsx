@@ -1,0 +1,204 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import type { ParcelFacets } from '../../shared/types';
+import { searchOptions, type ParcelFilters, type SearchOption } from '../lib/parcel-search';
+export type { ParcelFacets } from '../../shared/types';
+export type { ParcelFilters } from '../lib/parcel-search';
+
+const SEARCH_GROUPS = ['Parcels', 'Matches', 'Levels', 'Zones', 'Other results'] as const;
+
+export function ParcelSearch({
+  facets,
+  filters,
+  onChange,
+  onSelect,
+}: {
+  facets: ParcelFacets;
+  filters: ParcelFilters;
+  onChange: (filters: ParcelFilters) => void;
+  onSelect: (id: number) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const options = [
+    ...new Map(
+      searchOptions(query, facets, filters).map((option) => [option.key, option]),
+    ).values(),
+  ].sort((a, b) => SEARCH_GROUPS.indexOf(a.group) - SEARCH_GROUPS.indexOf(b.group));
+  const activeIndex = Math.min(active, options.length - 1);
+
+  useEffect(() => {
+    if (open)
+      list.current
+        ?.querySelectorAll('[role=option]')
+        [activeIndex]?.scrollIntoView({ block: 'nearest' });
+  }, [activeIndex, open, query]);
+
+  function choose(option: SearchOption) {
+    setQuery('');
+    setOpen(false);
+    setActive(0);
+    if (option.parcelId !== undefined) onSelect(option.parcelId);
+    else if (option.filters) onChange(option.filters);
+  }
+
+  return (
+    <div
+      className="parcel-search"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          setOpen(false);
+        }
+      }}
+    >
+      <button
+        type="button"
+        className="search-trigger"
+        aria-label="Search parcels"
+        onClick={() => {
+          setOpen(true);
+          input.current?.focus({ preventScroll: true });
+        }}
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" strokeWidth="1.5" />
+          <path d="m15.5 15.5 5 5" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+      </button>
+      <div className="parcel-search-field">
+        {(['level', 'zone'] as const)
+          .filter((kind) => filters[kind])
+          .map((kind) => (
+            <button
+              className="search-filter"
+              key={kind}
+              aria-label={`Remove ${kind} ${filters[kind]} filter`}
+              onClick={() => {
+                onChange({ ...filters, [kind]: '' });
+                input.current?.focus();
+              }}
+            >
+              {kind === 'level' ? 'lvl' : 'zone'} {filters[kind]} <span aria-hidden="true">×</span>
+            </button>
+          ))}
+        {filters.level && filters.zone ? (
+          <button
+            type="button"
+            className="search-reset"
+            onClick={() => {
+              onChange({ level: '', zone: '' });
+              input.current?.focus();
+            }}
+          >
+            clear all
+          </button>
+        ) : null}
+        <input
+          ref={input}
+          role="combobox"
+          aria-label="Search parcels, levels, and zones"
+          aria-autocomplete="list"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-activedescendant={open && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
+          placeholder="search parcels, levels, zones…"
+          value={query}
+          autoComplete="off"
+          onFocus={() => setOpen(true)}
+          onClick={() => setOpen(true)}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setActive(0);
+            setOpen(true);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              setOpen(false);
+              return;
+            }
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault();
+              setOpen(true);
+              const direction = event.key === 'ArrowDown' ? 1 : -1;
+              setActive(
+                open ? Math.max(0, Math.min(options.length - 1, activeIndex + direction)) : 0,
+              );
+            }
+            if (event.key === 'Enter' && open && options[activeIndex]) {
+              event.preventDefault();
+              choose(options[activeIndex]);
+            }
+          }}
+        />
+        {query ? (
+          <button
+            className="search-clear"
+            aria-label="Clear search"
+            onClick={() => {
+              setQuery('');
+              setActive(0);
+              input.current?.focus();
+            }}
+          >
+            ×
+          </button>
+        ) : null}
+      </div>
+      {open ? (
+        <div className="parcel-search-menu">
+          <div ref={list} id={listId} role="listbox" aria-label="Parcel search suggestions">
+            {SEARCH_GROUPS.map((group) => {
+              const matches = options.filter((option) => option.group === group);
+              if (!matches.length) return null;
+              return (
+                <div role="group" aria-label={group} key={group}>
+                  <div className="search-group-heading" aria-hidden="true">
+                    {group}
+                  </div>
+                  {matches.map((option) => {
+                    const index = options.indexOf(option);
+                    return (
+                      <div
+                        key={option.key}
+                        id={`${listId}-${index}`}
+                        role="option"
+                        aria-label={option.label}
+                        aria-description={[
+                          option.description,
+                          option.count === undefined ? '' : `${option.count} parcels`,
+                        ]
+                          .filter(Boolean)
+                          .join(' ')}
+                        aria-selected={index === activeIndex}
+                        onPointerDown={(event) => event.preventDefault()}
+                        onClick={() => choose(option)}
+                      >
+                        <span className="search-option-label">{option.label}</span>
+                        {option.count !== undefined ? (
+                          <span className="search-option-count">
+                            {option.count.toLocaleString()}{' '}
+                            {option.count === 1 ? 'parcel' : 'parcels'}
+                          </span>
+                        ) : null}
+                        {option.description ? (
+                          <small className="search-option-description">{option.description}</small>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+          {!options.length ? (
+            <p role="status">no matches — try a token id, level, or zone</p>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

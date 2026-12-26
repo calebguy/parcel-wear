@@ -35,9 +35,7 @@ export function ArtworkPlayer({
     iframe.current?.contentWindow?.postMessage({ channel, type }, '*');
   }
   useEffect(() => {
-    const observer = new ResizeObserver((entries) =>
-      setScale(Math.min(entries[0].contentRect.width / 388, 1)),
-    );
+    const observer = new ResizeObserver((entries) => setScale(entries[0].contentRect.width / 388));
     if (container.current) observer.observe(container.current);
     return () => observer.disconnect();
   }, []);

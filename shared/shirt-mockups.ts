@@ -32,6 +32,8 @@ const BACK_REGIONS = [
 ];
 const PRODUCT_ONLY_POSITIONS = new Set([1, 2, 3, 6, 7, 8, 9, 10, 13, 16, 17, 18, 19, 20]);
 const PRODUCT_IMAGE_COUNT = 22;
+// Catalog photo 19 is view 16 in the interleaved two-sided preview.
+const STRAIGHT_BACK_CATALOG_INDEX = 18;
 const MODEL_OCCURRENCES: Record<string, readonly number[]> = {
   front: [3],
   front_large: [1],
@@ -52,6 +54,37 @@ const KNOWN_SIGNATURES = new Set(
     [...regions].sort().join(','),
   ),
 );
+
+export function shirtPreviewMockups(
+  images: readonly Mockup[],
+  templateId: string | null | undefined,
+  printedSide: 'front' | 'back',
+): Mockup[] {
+  const approved = productOnlyShirtMockups(images, templateId);
+  const sides = printedSide === 'back' ? ['back', 'front'] : ['front', 'back'];
+  return sides.flatMap((side) => {
+    if (!approved.some((image) => image.viewSide === side)) return [];
+    // The straight-on front photo is the first sleeve_right layout in the reviewed galleries.
+    if (side === 'front') {
+      const straightOn = approved.find(
+        (image) => image.region === 'sleeve_right' && image.viewSide !== 'back',
+      );
+      if (straightOn) return [{ ...straightOn, viewSide: 'front' as const }];
+    }
+    if (side === 'back') {
+      const straightOn =
+        approved.findLast((image) => image.region === 'back') ??
+        approved.find(
+          (image) => !image.region && image.url === images[STRAIGHT_BACK_CATALOG_INDEX]?.url,
+        );
+      if (straightOn) return [straightOn];
+    }
+    const image =
+      approved.find((candidate) => candidate.viewSide === side && candidate.region === side) ??
+      approved.find((candidate) => candidate.viewSide === side);
+    return image ? [image] : [];
+  });
+}
 
 export function productOnlyShirtMockups(
   images: readonly Mockup[],

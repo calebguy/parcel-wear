@@ -1,9 +1,18 @@
 export const TERRAFORMS = '0x4e1f41613c9084fdb9e34e11fae9412427480e56' as const;
+
+export type ParcelFacetCount = { level: number | null; zone: string | null; count: number };
+export type ParcelFacets = {
+  levels: number[];
+  zones: string[];
+  combinations?: ParcelFacetCount[];
+};
 export const MAX_TOKEN_ID = 11104;
+export const GALLERY_PAGE_SIZE = 60;
 export type Parcel = {
   id: number;
   name: string;
   image?: string;
+  imageSrcSet?: string;
   traits: { name: string; value: string }[];
 };
 export type TokenArtwork = {

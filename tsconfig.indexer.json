@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.worker.json",
+  "compilerOptions": { "lib": ["ES2023", "DOM"] },
+  "include": ["indexer", "shared", "indexer-configuration.d.ts"]
+}

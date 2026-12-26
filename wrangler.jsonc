@@ -14,6 +14,7 @@
   "triggers": { "crons": ["17 * * * *"] },
   "observability": { "enabled": true, "traces": { "enabled": true, "head_sampling_rate": 0.1 } },
   "d1_databases": [
+    { "binding": "PARCEL_INDEX", "database_name": "parcel-wear-index", "database_id": "1d85236c-f6c2-4a64-9379-9acd1adf0dce", "migrations_dir": "indexer/migrations", "remote": true },
     {
       "binding": "DB",
       "database_name": "terraform-shirts",
@@ -21,7 +22,7 @@
       "migrations_dir": "migrations",
     },
   ],
-  "r2_buckets": [{ "binding": "ARTWORK", "bucket_name": "terraform-shirts-artwork" }],
+  "r2_buckets": [{ "binding": "PARCEL_MEDIA", "bucket_name": "parcel-wear-media", "remote": true },{ "binding": "ARTWORK", "bucket_name": "terraform-shirts-artwork" }],
   "workflows": [
     { "binding": "PRODUCTS", "name": "terraform-shirts-products", "class_name": "ProductWorkflow" },
     { "binding": "PREVIEWS", "name": "terraform-shirts-previews", "class_name": "PreviewWorkflow" },

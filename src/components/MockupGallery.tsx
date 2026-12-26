@@ -55,12 +55,6 @@ export function MockupGallery({
           </button>
         ))}
       </div>
-      <p className="mockup-caption">
-        {label ? <span className="mockup-view-label">{label}</span> : null}
-        <span>
-          {selected + 1} / {images.length}
-        </span>
-      </p>
       {enlarged ? (
         <Modal title={title} onClose={() => setEnlarged(false)}>
           <img

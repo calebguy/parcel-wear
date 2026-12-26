@@ -28,3 +28,20 @@ export function artworkDocument(
   document.head.append(style);
   return '<!doctype html>' + document.documentElement.outerHTML;
 }
+
+export function nativeArtworkDocument(html: string, channel?: string) {
+  const document = new DOMParser().parseFromString(html, 'text/html');
+  const policy = document.createElement('meta');
+  policy.httpEquiv = 'Content-Security-Policy';
+  policy.content =
+    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'";
+  document.head.prepend(policy);
+  if (channel) {
+    const keyboard = document.createElement('script');
+    keyboard.textContent = `addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') parent.postMessage({ channel: ${JSON.stringify(channel)}, type: 'escape' }, '*');
+    });`;
+    document.head.append(keyboard);
+  }
+  return '<!doctype html>' + document.documentElement.outerHTML;
+}

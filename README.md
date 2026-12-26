@@ -4,7 +4,7 @@ An independent Terraforms print studio.
 
 Local project: `~/Documents/projects/parcel-wear` · [GitHub](https://github.com/calebguy/parcel-wear).
 
-Connect an Ethereum wallet, browse its parcels, play the native artwork, capture a moment, and prepare that frame for a shirt or poster.
+Explore the Terraforms gallery, open a parcel by token ID, play its native artwork, and choose **Make a print** to capture a moment for a shirt or poster. A wallet is required only to confirm ownership at purchase.
 
 A separate project from `shirt-everyday`: React + TypeScript + Vite, with a Cloudflare Worker, D1, R2, and Workflows. No contract writes, token approvals, or gas payments are requested.
 
@@ -20,7 +20,7 @@ bun run dev
 
 Open http://127.0.0.1:5174. Startup applies pending migrations to the local database before starting Vite, including after a database binding changes. Set `ALCHEMY_API_KEY` in `.dev.vars` before loading artwork or connecting a wallet. Enable **NFT API** and **Node API** on **Ethereum Mainnet** in the same Alchemy app. The server derives both API URLs from this one key; there is no separate RPC setting or public-provider fallback.
 
-Wallet connection supports injected Ethereum wallets and EIP-6963 discovery, including wallet browsers. WalletConnect QR pairing is not included. Signing in creates a 12-hour session without initiating a transaction. Ownership is checked again before saving a print and creating a product.
+Wallet connection supports injected Ethereum wallets and EIP-6963 discovery, including wallet browsers. WalletConnect QR pairing is not included. Signing in creates a 12-hour session without initiating a transaction. Ownership is checked when a preview is claimed for purchase and again before product creation. Previews use a private 12-hour guest session.
 
 Wallet listings exclusively use Alchemy’s NFT API (`getNFTsForOwner`), filtered to the Terraforms collection, with metadata, thumbnails, and 100 parcels per page. `ALCHEMY_API_KEY` is required for this gallery; a missing key or Alchemy failure does not trigger an onchain fallback. The source artwork always comes from the mainnet contract's `tokenHTML`; purchases use fresh `ownerOf` reads.
 
@@ -58,15 +58,15 @@ The checkout value is a hostname, without `https://` or a path. `FOURTHWALL_PROF
 
 The studio shows a USD estimate before preview: the selected color/size's current Fourthwall catalog cost plus the configured margin. The UI shows the total estimate without a cost breakdown. Shipping and taxes are calculated at checkout. Missing or non-USD catalog prices are shown as unavailable. Already-created designs keep their original Fourthwall price; the studio does not replace that price with today's estimate. Poster material details use Fourthwall's [Enhanced Matte Paper Poster specifications](https://products.fourthwall.com/enhanced-matte-paper-poster-printed): 189 g/m² matte paper, 0.26 mm thick, with water-based printing.
 
-The studio starts with wallet connection and token-ID entry in the left column and a blank product preview with options in the right column. No parcel is preselected or fetched. Connecting a wallet lists its parcels for selection; manual token entry works without a wallet. Artwork and capture controls appear only after a selection, and **Resume last design** can reopen a saved design directly from the initial view.
+The home page is a paginated collection gallery, with token-ID entry, random navigation, and optional wallet collection loading. Parcel links use `/?parcel=1674` and support browser back/forward. The parcel view keeps native artwork central, with details on the left and more parcels on the right. Only the selected artwork is animated; gallery images are metadata thumbnails and are never used as print sources. **Make a print** opens the capture and product controls.
 
 Choose **Shirt** or **Poster** above the product preview. Switching products keeps your captured frames and clears the previous mockups/checkout. Posters have centered artwork with margins filled from the captured frame’s background color, with scale and position controls; shirt colors and front/back controls are hidden.
 
 Use the Parcel selector above the artwork to switch parcels or enter a numeric token ID. The adjacent level and coordinates come from Alchemy NFT metadata; if that optional lookup is unavailable, the native artwork still loads. Choose **Front only** or **Back only**; optional placement controls stay collapsed until needed. Artwork scale and horizontal/vertical positioning live together under **Adjust**, and the color palette opens from the selected-color control. The download button above captured frames exports the selected frame. **Saved designs** beside the connected wallet opens saved previews and checkouts directly. The list is scoped to the signed-in wallet and refreshes each time it opens. Placement preserves the artwork's proportions and stays within the selected region. The selected Comfort Colors tee supports `front_large` and `back_large`, both 2250 × 2700 pixels (15 × 18 inches).
 
-The primary action appears after capture, asks for the owner’s wallet when needed, and changes to **Update preview** when a generated design is edited. **Preview** saves the composed PNG and runs a preview Workflow using Fourthwall's customization API. It does not create a purchasable product. The main preview shows the returned image gallery, with thumbnails and full-size image links. Comfort Colors shirt galleries show only the reviewed product-only photos (flat lays, close-ups, and ghost mannequins); model photos are hidden in new and restored previews. New previews include both sides, showing the unprinted side blank, for fourteen approved views. Older single-side previews retain eight front or six back views until a new preview is generated. Poster galleries are unchanged. Rendering happens on demand, not on every slider movement.
+The primary action appears after capture, allows previews without a wallet, and changes to **Update preview** when a generated design is edited. **Preview** saves the composed PNG and runs a preview Workflow using Fourthwall's customization API. It does not create a purchasable product. The main preview shows the returned image gallery, with thumbnails and full-size image links. Comfort Colors shirt galleries show one reviewed product-only front view and one back view, with the printed side first. Side descriptions remain in image alt text and thumbnail tooltips; captions and image counters are hidden. Model photos and extra angles are hidden in new and restored previews. Older single-side previews show only the available side until a new preview is generated. Poster galleries are unchanged. Rendering happens on demand, not on every slider movement.
 
-After reviewing the gallery, **Checkout** creates a hidden product using the same uploaded image, region, color, and size, then takes you to Fourthwall automatically. Click the large mockup to enlarge it. Scale and position are baked into transparent margins in the PNG with `FULL_REGION`. Changing the frame, product, or any size/color/placement setting invalidates the preview and checkout link. Explicit Fourthwall rate-limit rejections wait and retry through the shared scheduler. Ambiguous product-creation failures never retry automatically.
+After reviewing the gallery, **Confirm ownership to purchase** asks guests and non-owners to connect the owning wallet. This is a signed-wallet check, not a checkbox. **Checkout** then creates a hidden product using the same uploaded image, region, color, and size, then takes you to Fourthwall automatically. Click the large mockup to enlarge it. Scale and position are baked into transparent margins in the PNG with `FULL_REGION`. Changing the frame, product, or any size/color/placement setting invalidates the preview and checkout link. Explicit Fourthwall rate-limit rejections wait and retry through the shared scheduler. Ambiguous product-creation failures never retry automatically.
 
 Restoring a prepared design selects its saved product and settings. Restoring an older prepared shirt retrieves and caches its complete product image gallery. Local frame exploration and placement editing do not call Fourthwall.
 
@@ -76,7 +76,7 @@ Restoring a prepared design selects its saved product and settings. Restoring an
 
 The native document runs in an opaque-origin sandbox with external connections blocked. Play/pause and 0.1-second stepping control JavaScript timers, animation frames, and CSS animations. Compare up to five captures locally.
 
-Capture reads the frozen 32×32 glyph layout and computed colors and draws with the loaded embedded font at 10× resolution: 3880×5600 for the original renderer. The artwork background is preserved. Shirt margins are transparent; poster margins match the captured background color. Preview and production PNG use the same placement calculation.
+Capture snapshots the frozen 32×32 DOM layout and computed styles, embeds the native fonts, and rasterizes that SVG/foreignObject snapshot at 10× resolution (3880×5600). This preserves browser font fallback and baseline layout. The artwork background is preserved. Shirt margins are transparent; poster margins match the captured background color. Preview and production PNG use the same placement calculation.
 
 The exporter supports native `.r p` grid renderers and reports an explicit error for unrecognized structures. Live captures were exercised with the selected parcels; compatibility with every later renderer, mode, and browser is not established. Browser rasterizers can differ.
 
@@ -117,3 +117,20 @@ Artwork terms and implementation references are in [research](docs/research.md).
 Parcel Wear's original source code is available under the [MIT License](LICENSE).
 
 This license does not grant rights to Terraforms artwork, Fourthwall product images, or other third-party assets and dependencies. Those remain subject to their respective licenses and terms. It also does not grant trademark rights to the Parcel Wear or Mathcastles names and branding.
+
+## Guest previews
+
+Guest previews are private to an HttpOnly, SameSite=Strict cookie and expire from browser access after 12 hours. Existing session cleanup handles expiration; no database migration is needed. Guest upload admission is limited by IP (10 per hour) as well as the existing principal and write limits. The shared render scheduler remains in use. Previews never create a purchasable product.
+
+At purchase the server checks the signed-in wallet and current onchain ownership, then atomically assigns the completed guest preview to that wallet. The product endpoint and workflow retain ownership checks. Only claimed previews appear in wallet **Saved designs** across devices; unclaimed guest previews are temporary and their current editor state is not restored after a page reload. Expiring a guest session does not delete its stored PNG or design; storage retention remains an operator policy.
+
+
+## Canonical artwork index
+
+Local development connects `PARCEL_INDEX` and `PARCEL_MEDIA` to the live Cloudflare index through `remote: true` bindings. Run `bun run dev` with an authenticated Wrangler session, then refresh or load more to see completed parcels as indexing progresses. The commerce `DB` and uploaded-design `ARTWORK` bindings remain local. To use the isolated local gallery fixtures instead, set those two gallery bindings to `remote: false` and restart Vite. `bun run db:local` explicitly applies local migrations only.
+
+Exploration uses original `tokenHTML` in an opaque sandbox with native clocks, randomness, and pointer interaction. Print mode explicitly switches to controlled pause/step/replay playback. Live HTML, metadata and ownership are read at the same current block. Native animation is opt-in when reduced motion is enabled.
+
+A separate `parcel-wear-indexer` Worker owns collection indexing. D1 stores searchable metadata and resumable jobs; R2 stores content-addressed original HTML, SVG, raw tokenURI, decoded metadata and 776/1164px-wide PNG stills. The main app reads the index and serves only PNGs through an immutable, edge-cached endpoint. Empty indexes retain the Alchemy gallery fallback. Random selection uses `totalSupply`/`tokenByIndex`, so gaps in minted IDs cannot select a nonexistent parcel.
+
+See [index operation and pilot results](docs/operations.md#canonical-collection-index) and the [fidelity audit](docs/artwork-fidelity-audit.md). Indexing has separate resources and no Fourthwall or wallet credentials. It cannot create products or orders.
