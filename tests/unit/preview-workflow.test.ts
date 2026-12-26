@@ -598,3 +598,19 @@ test('a guest can render a preview without ownership or product creation', async
     products: calls.filter((call) => call.path.endsWith('/products')).length,
   }).toEqual({ status: 'preview_ready', products: 0 });
 });
+
+for (const buyer of ['guest:buyer', '0x0000000000000000000000000000000000000002']) {
+  test(`a ${buyer.startsWith('guest:') ? 'guest' : 'non-owner'} can prepare checkout without an ownership RPC`, async () => {
+    sqlite.query('UPDATE designs SET address=?').run(buyer);
+    const buyerInput = { id: 'design', address: buyer };
+    const buyerEvent = {
+      payload: { designId: 'design', address: buyer },
+    } as WorkflowEvent<ProductParams>;
+    await beginPreview(request(), env, buyerInput);
+    await new PreviewWorkflow({} as ExecutionContext, env).run(buyerEvent, step);
+    await beginProduct(request(), env, buyerInput);
+    await new ProductWorkflow({} as ExecutionContext, env).run(buyerEvent, step);
+    expect((await getDesign(env, buyerInput)).status).toBe('ready');
+    expect(fetchSpy.mock.calls.some(([url]) => String(url).includes('alchemy.com'))).toBe(false);
+  });
+}

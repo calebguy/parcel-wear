@@ -65,24 +65,21 @@ test('expired guest sessions cannot read a design', async () => {
   sqlite.query('UPDATE sessions SET expires=0').run();
   await expect(designPrincipal(request, env, 'design')).rejects.toMatchObject({ status: 404 });
 });
-test('ownership is checked before a guest preview is assigned to a wallet', async () => {
-  const request = await guest();
-  const principal = await seed(request);
-  await claimPreview(request, env, {
-    id: 'design',
-    address: '0x0000000000000000000000000000000000000002',
-  }).catch(() => undefined);
-  expect(sqlite.query('SELECT address FROM designs WHERE id=?').get('design')).toEqual({
-    address: principal,
-  });
-});
-test('a verified owner can claim only their current browser preview', async () => {
+test('a signed-in non-owner can save their own browser preview to their wallet', async () => {
   const request = await guest();
   await seed(request);
-  await claimPreview(request, env, { id: 'design', address: owner });
+  const buyer = '0x0000000000000000000000000000000000000002';
+  await claimPreview(request, env, { id: 'design', address: buyer });
   expect(sqlite.query('SELECT address FROM designs WHERE id=?').get('design')).toEqual({
-    address: owner,
+    address: buyer,
   });
+  expect(fetchSpy).not.toHaveBeenCalled();
+});
+test('another browser cannot claim someone else’s guest design', async () => {
+  await seed(await guest());
+  await expect(
+    claimPreview(await guest(), env, { id: 'design', address: owner }),
+  ).rejects.toMatchObject({ status: 404 });
 });
 test('a running preview cannot be moved to a wallet', async () => {
   const request = await guest();

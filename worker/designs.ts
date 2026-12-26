@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { tokenIdSchema, assertOwnership } from './ethereum';
+import { tokenIdSchema } from './ethereum';
 import { HttpError, readBytes, readJson, takeRateSlot } from './http';
 import {
   getPrintProduct,
@@ -229,7 +229,6 @@ export async function beginProduct(
     throw new HttpError(409, 'Print dimensions changed. Generate a new preview first.');
   if (garment.id !== design.template_id)
     throw new HttpError(409, 'The product template changed. Generate a new preview first.');
-  await assertOwnership(env, { address: input.address, tokenId: design.token_id });
   const runId = crypto.randomUUID();
   const changed = await env.DB.prepare(
     "UPDATE designs SET status='queued',workflow_id=?,queue_deadline=?,queue_reason=NULL,error=NULL WHERE id=? AND status IN ('preview_ready','checkout_busy') RETURNING id",

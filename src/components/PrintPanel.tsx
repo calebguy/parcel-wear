@@ -1,0 +1,41 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+
+export function PrintPanel({
+  children,
+  header,
+  onClose,
+}: {
+  children: ReactNode;
+  header: ReactNode;
+  onClose: () => void;
+}) {
+  const panel = useRef<HTMLElement>(null);
+  const close = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const opener =
+      document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+        ? document.activeElement
+        : document.querySelector<HTMLButtonElement>('.frame-strip button.selected');
+    const element = panel.current;
+    close.current?.focus({ preventScroll: true });
+    return () => {
+      if (element?.contains(document.activeElement) || document.activeElement === document.body)
+        opener?.focus({ preventScroll: true });
+    };
+  }, []);
+
+  return (
+    <aside ref={panel} className="print-panel" role="dialog" aria-label="your print">
+      <div className="print-panel-heading">
+        {header}
+        <button ref={close} type="button" onClick={onClose} aria-label="Close print panel">
+          <svg viewBox="0 0 32 32" width="24" height="24" fill="none" aria-hidden="true">
+            <path d="M2 2 30 30M30 2 2 30" stroke="currentColor" strokeWidth="1" />
+          </svg>
+        </button>
+      </div>
+      <div className="print-panel-content">{children}</div>
+    </aside>
+  );
+}

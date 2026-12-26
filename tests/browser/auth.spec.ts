@@ -45,7 +45,7 @@ test('requires a session to read previous designs', async ({ request }) => {
   expect(response.status()).toBe(401);
 });
 
-test('guest preview cookies never authorize checkout or wallet history', async ({ request }) => {
+test('guest sessions cannot access another design or wallet history', async ({ request }) => {
   const started = await request.post('/api/preview-session', { headers: { origin }, data: {} });
   expect(started.status()).toBe(200);
   expect(started.headers()['set-cookie']).toContain('HttpOnly; SameSite=Strict');
@@ -54,6 +54,6 @@ test('guest preview cookies never authorize checkout or wallet history', async (
     headers: { origin },
     data: {},
   });
-  expect(checkout.status()).toBe(401);
+  expect(checkout.status()).toBe(404);
   expect((await request.get('/api/designs')).status()).toBe(401);
 });

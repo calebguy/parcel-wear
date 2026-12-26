@@ -51,13 +51,6 @@ export function ParcelExplorer({
     : fullDensity;
   const pane = useRef<HTMLElement>(null);
   const fullScroll = useRef(0);
-  const paneScroll = useRef(0);
-  const gridScroll = useRef(0);
-  const hasPanel = Boolean(panel);
-  useLayoutEffect(() => {
-    if (!hasPanel && pane.current) pane.current.scrollTop = paneScroll.current;
-    if (!hasPanel && grid.current) grid.current.scrollLeft = gridScroll.current;
-  }, [hasPanel]);
   const lastSelection = useRef<number | null>(null);
   const hasAnchoredViewer = useRef(false);
   useEffect(() => {
@@ -147,8 +140,7 @@ export function ParcelExplorer({
   }, [cursor, reload, level, zone]);
 
   useEffect(() => {
-    if (compact || hidden || hasPanel || loading || error || !page.cursor || !sentinel.current)
-      return;
+    if (compact || hidden || loading || error || !page.cursor || !sentinel.current) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (!entries.some((entry) => entry.isIntersecting)) return;
@@ -160,7 +152,7 @@ export function ParcelExplorer({
     );
     observer.observe(sentinel.current);
     return () => observer.disconnect();
-  }, [compact, hidden, hasPanel, loading, error, page.cursor]);
+  }, [compact, hidden, loading, error, page.cursor]);
 
   function changeFilters(next: ParcelFilters) {
     if (next.level === level && next.zone === zone) return;
@@ -224,16 +216,12 @@ export function ParcelExplorer({
   );
   return (
     <div
-      className={`gallery-workspace${split ? ' is-viewing' : ''}${printing ? ' is-printing' : ''}${hasPanel ? ' has-product' : ''}`}
+      className={`gallery-workspace${split ? ' is-viewing' : ''}${printing ? ' is-printing' : ''}`}
       hidden={hidden}
     >
       {viewer}
       <section
         ref={pane}
-        hidden={hasPanel}
-        onScroll={(event) => {
-          if (!hasPanel) paneScroll.current = event.currentTarget.scrollTop;
-        }}
         className={compact ? 'explorer explorer-compact' : 'explorer'}
         aria-label="Explore terraforms"
       >
@@ -256,9 +244,6 @@ export function ParcelExplorer({
           : null}
         <div
           ref={grid}
-          onScroll={(event) => {
-            if (!hasPanel) gridScroll.current = event.currentTarget.scrollLeft;
-          }}
           className="parcel-grid"
           aria-busy={loading}
           style={

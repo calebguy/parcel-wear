@@ -1,5 +1,5 @@
 import { decodeMetadata } from '../shared/canonical-artwork';
-import { createPublicClient, http, parseAbi, getAddress } from 'viem';
+import { createPublicClient, http, parseAbi } from 'viem';
 import { mainnet } from 'viem/chains';
 import { z } from 'zod';
 import { GALLERY_PAGE_SIZE, TERRAFORMS, MAX_TOKEN_ID } from '../shared/types';
@@ -30,16 +30,6 @@ export function ethereum(env: Env) {
       retryCount: 1,
     }),
   });
-}
-export async function assertOwnership(env: Env, input: { address: string; tokenId: number }) {
-  const owner = await ethereum(env).readContract({
-    address: TERRAFORMS,
-    abi,
-    functionName: 'ownerOf',
-    args: [BigInt(input.tokenId)],
-  });
-  if (getAddress(input.address) !== getAddress(owner))
-    throw new HttpError(403, 'This Terraform is no longer owned by the connected wallet.');
 }
 export async function getArtwork(env: Env, tokenId: number): Promise<TokenArtwork> {
   const client = ethereum(env);

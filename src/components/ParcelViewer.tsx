@@ -8,6 +8,7 @@ export function ParcelViewer({
   artwork,
   error,
   onClose,
+  onEscape,
   onRetry,
   onPrint,
   hasDraft = false,
@@ -22,6 +23,7 @@ export function ParcelViewer({
   artwork: TokenArtwork | null;
   error: string;
   onClose: () => void;
+  onEscape: () => void;
   onRetry: () => void;
   onPrint: () => void;
   hasDraft?: boolean;
@@ -45,11 +47,11 @@ export function ParcelViewer({
       )
         return;
       event.preventDefault();
-      onClose();
+      onEscape();
     };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
-  }, [onClose]);
+  }, [onEscape]);
 
   const details = (
     <div className="viewer-details">
@@ -60,7 +62,7 @@ export function ParcelViewer({
         ) : null}
       </div>
       {hasDraft && !showingPrint ? (
-        <button className="viewer-print" onClick={onPrint} disabled={pending}>
+        <button className="viewer-print" onClick={onPrint}>
           resume print ↗
         </button>
       ) : null}
@@ -94,10 +96,9 @@ export function ParcelViewer({
           frames={frames}
           frame={frame}
           pending={pending}
-          showingPrint={showingPrint}
           onCapture={onCapture}
           onSelectFrame={onSelectFrame}
-          onEscape={onClose}
+          onEscape={onEscape}
           details={details}
         />
       ) : error ? (

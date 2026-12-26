@@ -1354,15 +1354,25 @@ dialog p {
   background: #000;
 }
 .gallery-workspace.is-viewing {
+  --viewer-controls-height: 68px;
   position: fixed;
   inset: var(--masthead-height, 60px) 0 0;
   display: grid;
   grid-template-columns:
-    minmax(0, min(50%, calc((100dvh - var(--masthead-height, 60px) - 68px) * 388 / 560)))
+    minmax(
+      0,
+      min(
+        50%,
+        calc((100dvh - var(--masthead-height, 60px) - var(--viewer-controls-height)) * 388 / 560)
+      )
+    )
     minmax(0, 1fr);
   gap: 12px;
   padding-inline: var(--page-inset);
   background: #000;
+}
+.gallery-workspace.is-viewing:has(.captured-frames:not([hidden])) {
+  --viewer-controls-height: 140px;
 }
 .is-viewing > .explorer {
   min-height: 0;
@@ -1584,9 +1594,6 @@ dialog p {
   }
 }
 
-.gallery-workspace > .explorer[hidden] {
-  display: none;
-}
 .print-moment {
   position: relative;
   min-width: 0;
@@ -1596,27 +1603,10 @@ dialog p {
   gap: 8px;
   padding-bottom: 12px;
 }
-.print-heading {
-  flex: 0 0 auto;
-  min-height: 36px;
-}
-.print-heading .text-button,
-.captured-moment .text-button {
-  margin: 0;
-  padding: 8px 0;
-  font-size: 11px;
-}
-.capture-player,
-.captured-moment {
+.capture-player {
   flex: 1;
   min-height: 0;
   min-width: 0;
-}
-.capture-player.is-inactive {
-  position: absolute;
-  inset: 0 0 12px;
-  visibility: hidden;
-  pointer-events: none;
 }
 .print-moment .player {
   height: 100%;
@@ -1690,19 +1680,6 @@ dialog p {
 .print-moment .capture[aria-busy='true'] {
   opacity: 0.45;
 }
-.captured-moment {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-}
-.captured-moment > img {
-  width: 100%;
-  flex: 1;
-  min-height: 0;
-  object-fit: contain;
-  object-position: top;
-}
 .print-moment .moment-heading {
   display: flex;
   flex: 1;
@@ -1714,39 +1691,82 @@ dialog p {
 .print-moment .parcel-selector {
   font-size: 11px;
 }
-.print-moment .frames-heading {
-  margin: 0;
-  max-width: none;
+.captured-frames {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 64px;
+  min-width: 0;
+}
+.captured-frames[hidden] {
+  display: none;
+}
+.captured-frames .frame-download {
+  order: 1;
+  margin-left: auto;
 }
 .print-moment .frame-strip {
   max-width: none;
   min-height: 0;
+  margin: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 .print-moment .frame-strip button {
-  width: 42px;
-  flex: 0 0 42px;
+  width: 36px;
+  flex: 0 0 36px;
+  background: transparent;
+}
+.print-moment .frame-strip button > span {
+  padding: 2px 0 0;
 }
 .print-moment .frame-strip img {
   display: block;
 }
-.is-printing > .garment {
+.print-panel {
+  position: fixed;
+  z-index: 5;
+  top: var(--masthead-height, 60px);
+  right: var(--page-inset);
+  bottom: 12px;
+  width: min(440px, calc(50vw - 24px));
+  display: flex;
+  flex-direction: column;
+  background: #080808;
+  border: 1px solid #303030;
+  box-shadow: -12px 0 32px #0006;
+}
+.print-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px 16px 20px;
+  gap: 12px;
+  flex-shrink: 0;
+}
+.print-panel-heading .product-selector {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.print-panel-heading > button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.print-panel-content {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  padding: 0 16px 32px;
+  padding: 0 20px 24px;
 }
-.print-panel-title {
-  margin: 0;
-  min-height: 36px;
-  padding: 8px 0;
-  font-size: 12px;
-}
-.print-panel-title:focus {
-  outline: none;
-}
-.is-printing .product-selector {
-  margin-bottom: 16px;
+.print-panel .garment {
+  min-width: 0;
 }
 .is-printing .shirt-stage {
   min-height: 0;
@@ -1779,15 +1799,21 @@ dialog p {
     flex-shrink: 0;
     padding-inline: 12px;
   }
-  .is-printing.has-product .print-moment {
-    height: calc(85dvh - var(--masthead-height, 76px));
-  }
   .is-printing > .explorer {
     flex-shrink: 0;
   }
-  .is-printing > .garment {
-    flex-shrink: 0;
-    overflow: visible;
-    padding-inline: 12px;
+  .print-panel {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    max-height: 70dvh;
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -12px 32px #0006;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .print-panel .shirt-stage,
+  .print-panel .mockup-zoom > img {
+    height: 30dvh;
   }
 }

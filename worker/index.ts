@@ -126,8 +126,9 @@ async function route(request: Request, env: Env) {
       });
     const product = path.match(/^\/api\/designs\/([a-f0-9-]{36})\/product$/);
     if (product) {
-      const input = { id: product[1], address: await requireSession(request, env) };
-      await claimPreview(request, env, input);
+      const wallet = await sessionAddress(request, env);
+      if (wallet) await claimPreview(request, env, { id: product[1], address: wallet });
+      const input = { id: product[1], address: await designPrincipal(request, env, product[1]) };
       return beginProduct(request, env, input);
     }
   }

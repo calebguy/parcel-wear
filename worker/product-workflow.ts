@@ -1,5 +1,4 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers';
-import { assertOwnership } from './ethereum';
 import { getDesign } from './designs';
 import {
   getPrintProduct,
@@ -40,9 +39,6 @@ export class ProductWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
     });
     const scheduler = new FourthwallScheduler(this.env, step, job);
     try {
-      await step.do('check-ownership', () =>
-        assertOwnership(this.env, { address, tokenId: design.token_id }),
-      );
       const garment = await step.do('load-shirt', async () => {
         const current = await getPrintProduct(
           this.env,
@@ -74,7 +70,6 @@ export class ProductWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
             profit,
           }),
           beforeSend: async () => {
-            await assertOwnership(this.env, { address, tokenId: design.token_id });
             const claimed = await this.env.DB.prepare(
               "UPDATE designs SET status='creating',queue_reason=NULL WHERE id=? AND workflow_id=? AND status='queued' RETURNING id",
             )

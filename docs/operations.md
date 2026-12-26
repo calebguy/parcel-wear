@@ -23,7 +23,7 @@ D1 stores wallet addresses, hashed sessions, expiring nonces/rate counters, and 
 
 A stable design UUID is reused for retries in the current editor. Upload retries cannot replace its saved PNG. Only `saved` can become `preview_queued`. Preview rendering claims `rendering` once and stores `preview_ready` plus the full gallery. A reviewed preview can become `queued`; only `queued` can claim the external product creation step. The design UUID and saved PNG remain stable. Each explicitly requested preparation attempt has a separate persisted `workflow_id`, passed as `runId` and used as the Workflow instance ID. Duplicate requests atomically reuse the active attempt; a safe busy-state retry creates a new attempt for the same design. Older attempts cannot acquire permits after being superseded. Legacy jobs without `runId` retain their original design-based lookup.
 
-Preview: check private session/region → queue upload URL → upload/register media → queue/claim/render customization → save gallery. Checkout: recheck ownership/selection → reuse the registered image → queue/claim/create product → fetch selected variant → save gallery/checkout.
+Preview: check private session/region → queue upload URL → upload/register media → queue/claim/render customization → save gallery. Checkout: check private session/selection → reuse the registered image → queue/claim/create product → fetch selected variant → save gallery/checkout.
 
 Workflows use a D1-backed scheduler, not a Cloudflare Queue. The `fourthwall_queue` table orders waiting requests by checkout priority, then enqueue time and request ID. `fourthwall_limits` holds each bucket’s next available time and upstream cooldown. A transactional D1 batch grants one waiter and marks it in flight. No extra binding or service subscription is required.
 
@@ -43,7 +43,7 @@ The product name includes the first eight characters of the design UUID. To inve
 
 1. Find the D1 row by full design UUID, then the Workflow instance using its `workflow_id` (or the design UUID for legacy jobs).
 2. Inspect step history and shop products. If the product exists, verify artwork/color/size and recover its variant, mockup, and checkout URL. Never blindly reset/replay the creation step.
-3. If no product exists, establish which step failed before allowing a new attempt. A transferred parcel needs its new owner's sign-in.
+3. If no product exists, establish which step failed before allowing a new attempt.
 
 A design can stay `preview_queued` or `queued` if starting its Workflow returned an ambiguous failure. Check whether the persisted `workflow_id` exists and inspect scheduler records before manually starting it with the original ID/parameters. The bounded queue can safely expose a new-attempt retry only when no request is in flight; superseded jobs are fenced out. Do not turn a lost response into a new design.
 
@@ -51,13 +51,13 @@ The **Saved designs** header link lists saved designs for the signed-in wallet, 
 
 ## Launch boundaries
 
-Hidden products are unlisted, not wallet-private: anyone with a checkout link can purchase. Ownership checks apply during preparation. Hidden products count against the catalog limit. Establish an archival policy that preserves active checkouts and fulfillment. Automated archival and order-paid webhooks are not implemented.
+Hidden products are unlisted, not wallet-private: anyone with a checkout link can purchase. Anyone can prepare a checkout from their own preview, without NFT ownership. Hidden products count against the catalog limit. Establish an archival policy that preserves active checkouts and fulfillment. Automated archival and order-paid webhooks are not implemented.
 
 The local shirt drawing illustrates placement on the selected side. Scale/position are baked into the exact PNG used for both customization previews and the product. Editing invalidates the prior preview. Generated Fourthwall images replace the drawing in the main preview area. Fourthwall's real mockup is the review point; the job does not release checkout without a valid mockup URL. Sample-print fine glyph details before launch.
 
-The server validates ownership, PNG header/dimensions, and size limits. It does not independently render/attest every uploaded pixel. The browser creates the print, so this is not an artwork-authenticity certificate.
+The server validates private session access, PNG header/dimensions, and size limits. It does not independently render/attest every uploaded pixel. The browser creates the print, so this is not an artwork-authenticity certificate.
 
-The server derives its Alchemy Ethereum Mainnet RPC endpoint from `ALCHEMY_API_KEY` for native artwork, ownership checks, and smart-contract wallet verification. There is no separate RPC environment variable or public-provider fallback. Wallet pages use only Alchemy’s NFT API, with up to 100 results per page. Set `ALCHEMY_API_KEY` as a Worker secret; missing credentials or upstream errors never fall back to onchain enumeration. The exporter supports compatible 32×32 HTML glyph grids; test later renderers and non-Terrain modes before advertising support. QR wallet pairing is not included.
+The server derives its Alchemy Ethereum Mainnet RPC endpoint from `ALCHEMY_API_KEY` for native artwork and smart-contract wallet verification. There is no separate RPC environment variable or public-provider fallback. Wallet pages use only Alchemy’s NFT API, with up to 100 results per page. Set `ALCHEMY_API_KEY` as a Worker secret; missing credentials or upstream errors never fall back to onchain enumeration. The exporter supports compatible 32×32 HTML glyph grids; test later renderers and non-Terrain modes before advertising support. QR wallet pairing is not included.
 
 Resolve current Mathcastles terms for the owner/fulfillment arrangement before commercial launch. The research note records the license encountered; ownership checks alone do not establish unrestricted commercial rights.
 
@@ -69,7 +69,7 @@ Live calibration on December 24, 2026 used a full-page border, four colored corn
 
 `GET /api/garment?product=poster` returns the poster; the existing route without a query still returns the shirt. Designs already store `template_id` and `size`, so no new migration is needed. New uploads include `x-print-size` and persist it alongside the PNG dimensions. Preview requests cannot change this snapshot; both workflows validate size-specific dimensions. Older saved 5 × 7 designs without a size snapshot remain compatible only when their dimensions match the requested size. Upload, preview, and checkout resolve that saved ID against the configured templates, rather than the current shirt default. Removing or changing a template blocks unfinished designs tied to the old template. Existing ready checkout links remain usable.
 
-Poster previews and exports fill the page with the background color saved in the selected frame’s capture recipe. The fill uses the captured color, not the currently playing animation. Missing or unsupported colors fall back to white, and translucent colors composite over white paper. Shirts keep transparent margins. Previously prepared previews retain their immutable uploaded PNG; capture or select a frame and generate a new preview to apply a changed fill. Product selection invalidates the active preview and submission ID. Both products retain ownership checks at purchase, product creation that retries only explicit rate-limit rejections, and the requirement to review Fourthwall mockups before checkout.
+Poster previews and exports fill the page with the background color saved in the selected frame’s capture recipe. The fill uses the captured color, not the currently playing animation. Missing or unsupported colors fall back to white, and translucent colors composite over white paper. Shirts keep transparent margins. Previously prepared previews retain their immutable uploaded PNG; capture or select a frame and generate a new preview to apply a changed fill. Product selection invalidates the active preview and submission ID. Both products support guest checkout, product creation that retries only explicit rate-limit rejections, and the requirement to review Fourthwall mockups before checkout.
 
 ## Shirt gallery curation
 
@@ -97,7 +97,7 @@ Unit tests simulate bursts, priority, minute-boundary pacing, both Retry-After f
 
 `POST /api/preview-session` creates a separate 12-hour HttpOnly guest cookie using hashed keys in the existing sessions table. Guest identities cannot authenticate wallet endpoints. Design access requires the matching guest or wallet session; IDs alone grant no access. Uploads are capped at 10 per IP per hour and 10 per principal per hour. The existing render queue controls Fourthwall requests. Guest preview rendering does not check token ownership and never creates a product.
 
-Purchase requires a verified wallet session. Claiming a completed guest preview checks current token ownership before changing its D1 principal. Active preview jobs cannot be claimed; the PNG and design UUID stay unchanged. The product endpoint and ProductWorkflow recheck ownership. No migration is needed. Guest sessions expire through existing cleanup, but abandoned design/PNG retention still needs an operator policy. The wallet history includes previews after they are claimed for purchase.
+Purchase accepts the buyer’s private guest or wallet session. A signed-in buyer may claim their own completed browser preview for wallet history without NFT ownership. Active preview jobs cannot be claimed; the PNG and design UUID stay unchanged. The product endpoint and ProductWorkflow do not require NFT ownership. No migration is needed. Guest sessions expire through existing cleanup, but abandoned design/PNG retention still needs an operator policy. The wallet history includes previews after they are claimed for purchase.
 
 ## Canonical collection index
 

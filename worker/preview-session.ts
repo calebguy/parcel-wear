@@ -1,5 +1,4 @@
 import { sessionAddress } from './auth';
-import { assertOwnership } from './ethereum';
 import { HttpError } from './http';
 
 const GUEST_SECONDS = 12 * 60 * 60;
@@ -65,8 +64,7 @@ export async function claimPreview(
     .bind(input.id, principal)
     .first<{ token_id: number; status: string }>();
   if (!row || !['preview_ready', 'checkout_busy'].includes(row.status))
-    throw new HttpError(409, 'Wait for the preview before confirming ownership.');
-  await assertOwnership(env, { address: input.address, tokenId: row.token_id });
+    throw new HttpError(409, 'Wait for the preview before saving it to your account.');
   await env.DB.prepare(
     "UPDATE designs SET address=? WHERE id=? AND address=? AND status IN ('preview_ready','checkout_busy')",
   )

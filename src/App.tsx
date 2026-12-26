@@ -15,17 +15,16 @@ import { POSTER_TEMPLATE_ID, posterRegion } from '../shared/posters';
 import { Modal } from './components/Modal';
 import { DesignHistory } from './components/DesignHistory';
 import { ParcelViewer } from './components/ParcelViewer';
+import { PrintPanel } from './components/PrintPanel';
 import { PosterPreview } from './components/PosterPreview';
 import { ShirtPreview } from './components/ShirtPreview';
 import { PlacementControls } from './components/PlacementControls';
 import { PriceOverview } from './components/PriceOverview';
 import { MockupGallery } from './components/MockupGallery';
-import { WalletDialog } from './components/WalletDialog';
 import { api, message, post } from './lib/api';
 import { COMFORT_COLORS_TEMPLATE_ID, shirtPreviewMockups } from '../shared/shirt-mockups';
 import { capturedBackground, composePrint, DEFAULT_PLACEMENT, POSTER_PLACEMENT } from './lib/print';
 import type { CapturedFrame } from './lib/print';
-import type { Wallet } from './lib/wallet';
 import './App.css';
 
 const STUDY_REGIONS: PrintRegion[] = [
@@ -68,8 +67,6 @@ export default function App() {
   const [configError, setConfigError] = useState('');
   const [catalogReload, setCatalogReload] = useState(0);
   const [address, setAddress] = useState<string | null>(null);
-  const [wallet, setWallet] = useState<Wallet | null>(null);
-  const [walletOpen, setWalletOpen] = useState(false);
   const [designsOpen, setDesignsOpen] = useState(false);
   const restoreRequest = useRef<AbortController | null>(null);
   const [checkoutIntent, setCheckoutIntent] = useState<string | null>(null);
@@ -107,7 +104,6 @@ export default function App() {
     (isPoster && garment?.sizeRegions?.[chosenSize]) ||
     regions.find((item) => item.id === regionId) ||
     regions[0];
-  const owned = address && artwork?.owner.toLowerCase() === address.toLowerCase();
   const designId = design?.id;
   const designStatus = design?.status;
   const pending =
@@ -125,28 +121,16 @@ export default function App() {
         design?.region?.startsWith('back') ? 'back' : 'front',
       );
   const unavailableMockups = savedMockups.length > 0 && mockups.length === 0;
-  const needsOwnerWallet = Boolean(
-    design && ['preview_ready', 'checkout_busy'].includes(design.status) && !owned,
-  );
   const actionLabel = pending
     ? designStatus === 'queued' || designStatus === 'preview_queued'
       ? DESIGN_ACTION_LABELS[designStatus]
       : designStatus === 'creating' || checkoutIntent === designId
         ? 'preparing checkout…'
         : 'generating preview…'
-    : needsOwnerWallet
-      ? 'confirm ownership to purchase'
-      : (designStatus && DESIGN_ACTION_LABELS[designStatus]) ||
-        (previewNeedsUpdate ? 'update preview' : 'preview');
+    : (designStatus && DESIGN_ACTION_LABELS[designStatus]) ||
+      (previewNeedsUpdate ? 'update preview' : 'preview');
 
-  const printPanelTitle = useRef<HTMLHeadingElement>(null);
   const showProductPanel = printMode && Boolean(frame || design || previewNeedsUpdate);
-  useEffect(() => {
-    if (!showProductPanel) return;
-    printPanelTitle.current?.focus({ preventScroll: true });
-    if (window.matchMedia('(max-width: 700px)').matches)
-      printPanelTitle.current?.scrollIntoView({ block: 'start' });
-  }, [showProductPanel]);
 
   const invalidatePreview = useCallback(() => {
     if (design) setPreviewNeedsUpdate(true);
@@ -188,14 +172,9 @@ export default function App() {
   }, []);
   useEffect(() => () => restoreRequest.current?.abort(), [address]);
   useEffect(() => {
-    if (
-      address &&
-      design?.status === 'ready' &&
-      design.id === checkoutIntent &&
-      design.checkout_url
-    )
+    if (design?.status === 'ready' && design.id === checkoutIntent && design.checkout_url)
       window.location.assign(design.checkout_url);
-  }, [address, design, checkoutIntent]);
+  }, [design, checkoutIntent]);
 
   useEffect(() => {
     let active = true;
@@ -269,23 +248,6 @@ export default function App() {
     [],
   );
   useEffect(() => {
-    if (!wallet) return;
-    const changed = () => {
-      void post('/api/auth/logout', {}).catch(() => undefined);
-      setAddress(null);
-      setWallet(null);
-      setDesign(null);
-      setDesignsOpen(false);
-      setOrderError('Your wallet account changed. Reconnect to continue.');
-    };
-    wallet.provider.on?.('accountsChanged', changed);
-    wallet.provider.on?.('disconnect', changed);
-    return () => {
-      wallet.provider.removeListener?.('accountsChanged', changed);
-      wallet.provider.removeListener?.('disconnect', changed);
-    };
-  }, [wallet]);
-  useEffect(() => {
     if (
       !designId ||
       !designStatus ||
@@ -315,13 +277,13 @@ export default function App() {
 
   const capture = useCallback(
     (next: CapturedFrame) => {
+      if (frameResources.current.length === 0) setPrintMode(true);
       const updated = [...frameResources.current, next].slice(-5);
       for (const removed of frameResources.current.filter((item) => !updated.includes(item)))
         URL.revokeObjectURL(removed.url);
       frameResources.current = updated;
       setFrames(updated);
       setSelected(next.id);
-      setPrintMode(true);
       invalidatePreview();
     },
     [invalidatePreview],
@@ -330,7 +292,6 @@ export default function App() {
     try {
       await post('/api/auth/logout', {});
       setAddress(null);
-      setWallet(null);
       setDesign(null);
       setDesignsOpen(false);
     } catch (error) {
@@ -405,10 +366,6 @@ export default function App() {
   }
   async function prepareCheckout() {
     if (!design || !['preview_ready', 'checkout_busy'].includes(design.status)) return;
-    if (!owned) {
-      setWalletOpen(true);
-      return;
-    }
     setBusy(true);
     setCheckoutIntent(design.id);
     setOrderError('');
@@ -482,29 +439,23 @@ export default function App() {
     setCheckoutIntent(null);
     setOrderError('');
   }
+  const productSelector = (
+    <div className="product-selector" role="group" aria-label="Product">
+      {(['shirt', 'poster'] as const).map((kind) => (
+        <button
+          key={kind}
+          type="button"
+          aria-pressed={productKind === kind}
+          disabled={pending || (kind === 'poster' && !config?.posters)}
+          onClick={() => changeProduct(kind)}
+        >
+          {kind === 'shirt' ? 'Shirt' : 'Poster'}
+        </button>
+      ))}
+    </div>
+  );
   const productPanel = (
     <section className="garment" aria-label={`Preview your ${productKind}`}>
-      <div className="print-heading">
-        <button className="text-button" disabled={pending} onClick={() => setPrintMode(false)}>
-          ← back to exploring
-        </button>
-      </div>
-      <h2 className="print-panel-title" ref={printPanelTitle} tabIndex={-1}>
-        your print
-      </h2>
-      <div className="product-selector" role="group" aria-label="Product">
-        {(['shirt', 'poster'] as const).map((kind) => (
-          <button
-            key={kind}
-            type="button"
-            aria-pressed={productKind === kind}
-            disabled={pending || (kind === 'poster' && !config?.posters)}
-            onClick={() => changeProduct(kind)}
-          >
-            {kind === 'shirt' ? 'Shirt' : 'Poster'}
-          </button>
-        ))}
-      </div>
       {mockups.length ? (
         <MockupGallery
           key={`${design?.id}:${design?.status}`}
@@ -680,13 +631,11 @@ export default function App() {
                   !frame)
               }
               onClick={() =>
-                void (needsOwnerWallet
-                  ? setWalletOpen(true)
-                  : design?.status === 'preview_busy'
-                    ? retryPreview()
-                    : ['preview_ready', 'checkout_busy'].includes(design?.status ?? '')
-                      ? prepareCheckout()
-                      : generatePreview())
+                void (design?.status === 'preview_busy'
+                  ? retryPreview()
+                  : ['preview_ready', 'checkout_busy'].includes(design?.status ?? '')
+                    ? prepareCheckout()
+                    : generatePreview())
               }
             >
               {actionLabel} <span aria-hidden="true">↗</span>
@@ -716,12 +665,6 @@ export default function App() {
             </p>
           ) : null}
         </div>
-        {needsOwnerWallet ? (
-          <p className="small-note">
-            Confirm you own this terraform to purchase. Connect its owner’s wallet when you’re
-            ready.
-          </p>
-        ) : null}
         {orderError ? (
           <p role="alert" className="error">
             {orderError}
@@ -777,7 +720,13 @@ export default function App() {
           selectedId={tokenId}
           printing={hasParcel}
           navigationLocked={pending}
-          panel={showProductPanel ? productPanel : null}
+          panel={
+            showProductPanel ? (
+              <PrintPanel header={productSelector} onClose={() => setPrintMode(false)}>
+                {productPanel}
+              </PrintPanel>
+            ) : null
+          }
           viewer={
             hasParcel ? (
               <ParcelViewer
@@ -786,12 +735,13 @@ export default function App() {
                 artwork={artwork?.id === tokenId ? artwork : null}
                 error={artError}
                 onClose={closeViewer}
+                onEscape={showProductPanel ? () => setPrintMode(false) : closeViewer}
                 onRetry={() => setReload((value) => value + 1)}
                 frames={frames}
                 frame={frame}
                 pending={pending}
                 showingPrint={showProductPanel}
-                hasDraft={Boolean(frame || design || previewNeedsUpdate)}
+                hasDraft={Boolean(design || previewNeedsUpdate) && !frames.length}
                 onCapture={capture}
                 onPrint={() => setPrintMode(true)}
                 onSelectFrame={(id) => {
@@ -799,22 +749,13 @@ export default function App() {
                     setSelected(id);
                     invalidatePreview();
                   }
+                  setPrintMode(true);
                 }}
               />
             ) : null
           }
         />
       </main>
-      {walletOpen ? (
-        <WalletDialog
-          onClose={() => setWalletOpen(false)}
-          onConnect={(nextAddress, nextWallet) => {
-            setAddress(nextAddress);
-            setWallet(nextWallet);
-            setWalletOpen(false);
-          }}
-        />
-      ) : null}
       {address && designsOpen ? (
         <Modal title="saved designs" onClose={() => setDesignsOpen(false)}>
           <DesignHistory

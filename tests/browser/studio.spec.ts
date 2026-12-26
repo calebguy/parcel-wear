@@ -42,7 +42,7 @@ async function openSearch(page: Page) {
   return search;
 }
 async function enterParcel(page: Page, id: number) {
-  const backToArtwork = page.getByRole('button', { name: /back to exploring/ });
+  const backToArtwork = page.getByRole('button', { name: 'Close print panel' });
   if (await backToArtwork.isVisible()) await backToArtwork.click();
   const search = await openSearch(page);
   await search.fill(String(id));
@@ -630,12 +630,11 @@ test('fits the mobile viewport', async ({ page }) => {
 test('limits saved frames to five', async ({ page }) => {
   await openStudio(page);
   for (let count = 0; count < 6; count++) {
-    if (count > 0)
-      await page.getByRole('button', { name: 'choose another moment', exact: true }).click();
     await page.getByRole('button', { name: 'capture', exact: true }).click();
-    await expect(
-      page.getByRole('button', { name: 'choose another moment', exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
+    await expect(page.getByRole('button', { name: /Select captured frame/ })).toHaveCount(
+      Math.min(count + 1, 5),
+    );
   }
   await expect(page.getByRole('button', { name: /Select captured frame/ })).toHaveCount(5);
 });
@@ -813,9 +812,6 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
   ).toHaveCount(0);
   expect(productRequests).toBe(0);
   expect(savedPlacement).toEqual({ scale: 0.6, x: 0.25, y: 0.75 });
-  await page.getByRole('button', { name: 'confirm ownership to purchase', exact: true }).click();
-  await page.getByRole('button', { name: 'Browser wallet' }).click();
-  await expect(page.getByTitle('Disconnect wallet')).toBeVisible();
   await page.getByRole('button', { name: 'Select captured frame 1' }).click();
   await page.getByRole('button', { name: 'Back only', exact: true }).click();
   await page.getByRole('button', { name: 'M', exact: true }).click();
@@ -918,7 +914,7 @@ test('restores only product photos for a prepared shirt on mobile', async ({ pag
   await expect(page.getByRole('dialog', { name: 'Shirt preview' })).toBeVisible();
   await expect(page.locator('.enlarged-mockup-label')).toHaveText('front · blank');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
   await page.getByText('Adjust', { exact: true }).click();
   await page.getByRole('slider', { name: 'Vertical' }).fill('50');
   await expect(page.getByRole('link', { name: 'Checkout', exact: true })).toHaveCount(0);
@@ -938,7 +934,7 @@ test('optional print controls stay hidden and parcel selection returns to the ga
   await expect(page.getByRole('button', { name: 'White', exact: true })).not.toBeVisible();
   await expect(page.getByRole('button', { name: /Choose parcel/ })).toHaveCount(0);
   await enterParcel(page, 4795);
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
   await page.getByRole('button', { name: 'capture', exact: true }).click();
   await page.locator('.color-picker summary').click();
   await page.getByRole('button', { name: 'White', exact: true }).click();
@@ -1177,7 +1173,7 @@ test('parcel input accepts token IDs and rejects unrelated links and non-integer
   }
   await input.fill(' 11104 ');
   await input.press('Enter');
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Parcel #11104', exact: true })).toBeVisible();
 });
 
@@ -1217,7 +1213,7 @@ const catalogShirt = {
 };
 
 for (const address of [null, '0x0000000000000000000000000000000000000002']) {
-  test(`allows ${address ? 'a non-owner' : 'a guest'} to preview and confirms ownership at purchase`, async ({
+  test(`allows ${address ? 'a non-owner' : 'a guest'} to preview and checkout without connecting a wallet`, async ({
     page,
   }) => {
     await openEntry(page);
@@ -1254,12 +1250,26 @@ for (const address of [null, '0x0000000000000000000000000000000000000002']) {
     await enterParcel(page, 1674);
     await page.getByRole('button', { name: 'capture', exact: true }).click();
     await page.getByRole('button', { name: 'preview', exact: true }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /View mockup/ })).toHaveCount(2);
-    await page.getByRole('button', { name: 'confirm ownership to purchase', exact: true }).click();
-    await expect(page.getByRole('dialog')).toBeVisible();
-    await expect(page.getByRole('dialog')).toContainText('wallet');
     expect(products).toEqual([]);
+    await page.route('**/api/designs/*/product', (route) =>
+      route.fulfill({
+        json: {
+          id: 'guest-design',
+          token_id: 1674,
+          status: 'ready',
+          checkout_url: 'https://example.fourthwall.com/guest-checkout',
+          mockups: [],
+        },
+      }),
+    );
+    await page.route('https://example.fourthwall.com/**', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<h1>Mock checkout</h1>' }),
+    );
+    await page.getByRole('button', { name: 'Checkout', exact: true }).click();
+    await expect(page).toHaveURL('https://example.fourthwall.com/guest-checkout');
+    expect(products).toHaveLength(1);
   });
 }
 
@@ -1489,8 +1499,8 @@ test('reopens a previous design from the header without creating another product
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'saved designs', exact: true })).toBeFocused();
   await page.getByRole('button', { name: 'saved designs', exact: true }).click();
-  await page.getByRole('dialog').locator('.design-card').click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.locator('dialog[open]').locator('.design-card').click();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
   await expect(page.locator('.moment-heading .parcel-selector')).toHaveText('Parcel #4795');
   await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeEnabled();
   await expect(page.locator('.mockup-main img')).toHaveAttribute('alt', /front · printed/);
@@ -1559,7 +1569,6 @@ test('rewinds JavaScript, random values, and CSS by 100ms and stops at zero', as
   await expect(page.getByRole('button', { name: 'Play animation' })).toBeVisible();
   await page.getByRole('button', { name: 'capture', exact: true }).click();
   await expect(page.locator('.frame-strip')).toContainText('0.1s');
-  await page.getByRole('button', { name: 'choose another moment', exact: true }).click();
   await forward.click();
   await forward.click();
   await expect(page.locator('output')).toHaveText('0.3 s');
@@ -1632,6 +1641,11 @@ for (const phase of ['preview', 'checkout'] as const) {
       page.getByRole('button', { name: `${phase} queued…`, exact: true }),
     ).toBeDisabled();
     await expect(page.getByText(/The print service is busy/)).toBeVisible();
+    await page.getByRole('button', { name: 'Close print panel' }).click();
+    await expect(page.getByRole('dialog', { name: 'your print' })).toHaveCount(0);
+    await page.getByRole('button', { name: /resume print/ }).click();
+    await expect(page.getByText(/The print service is busy/)).toBeVisible();
+    expect(writes).toEqual([]);
     status = phase === 'preview' ? 'rendering' : 'creating';
     reason = null;
     await expect(
@@ -1938,7 +1952,6 @@ test('printing stays in the gallery workspace and preserves the current print wh
   await page.reload();
   await page.locator('[data-parcel-id="40"]').click();
   const gallery = page.locator('.explorer');
-  const scrollBefore = await gallery.evaluate((element) => element.scrollTop);
   const requestsBefore = galleryRequests;
   await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
   const playerDocument = page.frameLocator('iframe').locator('body');
@@ -1950,29 +1963,48 @@ test('printing stays in the gallery workspace and preserves the current print wh
   await expect(page.locator('.gallery-workspace .print-moment')).toBeVisible();
   await expect(page.getByRole('combobox')).toBeVisible();
   await expect(page.getByRole('group', { name: 'Product', exact: true })).toHaveCount(0);
+  await expect(page.locator('.captured-frames')).toBeHidden();
+  const fullArtwork = await page.locator('.artwork-mount').boundingBox();
   await page.getByRole('button', { name: 'capture', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'your print', exact: true })).toBeFocused();
-  await expect(gallery).toBeHidden();
+  const thumbnail = page.getByRole('button', { name: 'Select captured frame 1' });
+  await expect(thumbnail).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'your print' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
+  await expect
+    .poll(async () => (await page.locator('.artwork-mount').boundingBox())!.height)
+    .toBeLessThan(fullArtwork!.height);
+  const playerBounds = await page.locator('.artwork-mount').boundingBox();
+  const galleryBounds = await gallery.boundingBox();
+  const scrollBefore = await gallery.evaluate((element) => element.scrollTop);
+  await expect(gallery).toBeVisible();
+  const frameUrl = await thumbnail.locator('img').getAttribute('src');
+  const panel = page.getByRole('dialog', { name: 'your print' });
+  await expect(panel).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Close print panel' })).toBeFocused();
+  await expect(gallery).toBeVisible();
   await expect(page.locator('iframe')).toHaveCount(1);
   await expect(playerDocument).toHaveAttribute('data-session-marker', 'persistent-player');
   const pausedTime = await page.locator('.transport output').textContent();
   await expect(page.locator('.explore-card')).toHaveCount(60);
-  const still = page.getByRole('img', { name: 'Selected frame for parcel 40' });
-  await expect(still).toBeVisible();
-  const frameUrl = await still.getAttribute('src');
+  const panelBounds = (await panel.boundingBox())!;
+  expect(panelBounds.width).toBe(440);
+  expect(panelBounds.x).toBeGreaterThan(galleryBounds!.x);
+  expect(await gallery.boundingBox()).toEqual(galleryBounds);
+  expect(await page.locator('.artwork-mount').boundingBox()).toEqual(playerBounds);
   await page.getByRole('button', { name: 'Back only', exact: true }).click();
   await page.getByText('Adjust', { exact: true }).click();
   await page.getByRole('slider', { name: /^Size\b/ }).fill('65');
-  await page.screenshot({ path: '/tmp/parcel-integrated-print-desktop.png' });
-  await page.getByRole('button', { name: /back to exploring/ }).click();
-  await expect(gallery).toBeVisible();
+  await page.screenshot({ path: '/tmp/parcel-print-panel-desktop.png' });
+  await page.getByRole('button', { name: 'Close print panel' }).click();
+  await expect(thumbnail).toBeFocused();
+  await expect(panel).toHaveCount(0);
   await expect
     .poll(() => gallery.evaluate((element) => element.scrollTop))
     .toBeCloseTo(scrollBefore, 0);
   await expect(playerDocument).toHaveAttribute('data-session-marker', 'persistent-player');
   await expect(page.locator('.transport output')).toHaveText(pausedTime!);
-  await page.getByRole('button', { name: /resume print/ }).click();
-  await expect(still).toHaveAttribute('src', frameUrl!);
+  await thumbnail.click();
+  await expect(thumbnail.locator('img')).toHaveAttribute('src', frameUrl!);
   await expect(page.getByRole('button', { name: 'Back only', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -1980,15 +2012,27 @@ test('printing stays in the gallery workspace and preserves the current print wh
   await page.getByText('Adjust', { exact: true }).click();
   await expect(page.getByRole('slider', { name: /^Size\b/ })).toHaveValue('65');
   expect(galleryRequests).toBe(requestsBefore);
-  await page.getByRole('button', { name: 'choose another moment', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
-  await expect(page.getByRole('button', { name: 'Select captured frame 1' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(thumbnail).toBeFocused();
+  await expect(page.getByRole('region', { name: 'Viewing parcel 40' })).toBeVisible();
+  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Select captured frame/ })).toHaveCount(2);
+  await expect(panel).toHaveCount(0);
   await expect(playerDocument).toHaveAttribute('data-session-marker', 'persistent-player');
+  await enterParcel(page, 41);
+  await expect(page.locator('.captured-frames')).toBeHidden();
+  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await expect(panel).toBeVisible();
+  await expect(page.getByRole('button', { name: /Select captured frame/ })).toHaveCount(1);
 });
 
-test('mobile printing places product controls below the captured artwork', async ({ page }) => {
+test('mobile printing overlays a bottom sheet without moving the explorer', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openEntry(page);
+  await page.route('**/api/config', (route) =>
+    route.fulfill({ json: { ordering: false, posters: true, gallery: true } }),
+  );
   await page.route('**/api/explore*', (route) =>
     route.fulfill({
       json: {
@@ -2009,17 +2053,39 @@ test('mobile printing places product controls below the captured artwork', async
     element.scrollLeft = 200;
   });
   await expect.poll(() => grid.evaluate((element) => element.scrollLeft)).toBe(200);
+  const viewer = page.getByRole('region', { name: 'Viewing parcel 1674' });
+  const bounds = await viewer.boundingBox();
   await page.getByRole('button', { name: 'capture', exact: true }).click();
-  const still = page.getByRole('img', { name: 'Selected frame for parcel 1674' });
-  const products = page.getByRole('region', { name: 'Preview your shirt' });
-  await expect(products).toBeVisible();
-  expect((await products.boundingBox())!.y).toBeGreaterThan((await still.boundingBox())!.y);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.screenshot({ path: '/tmp/parcel-integrated-print-mobile.png' });
-  await page.getByRole('button', { name: /back to exploring/ }).click();
-  await expect(page.getByRole('region', { name: 'Viewing parcel 1674' })).toBeVisible();
+  const thumbnail = page.getByRole('button', { name: 'Select captured frame 1' });
+  await expect(thumbnail).toBeVisible();
+  expect(await viewer.boundingBox()).toEqual(bounds);
+  const panel = page.getByRole('dialog', { name: 'your print' });
+  await expect(panel).toBeVisible();
+  const sheet = (await panel.boundingBox())!;
+  expect(sheet.y).toBeGreaterThan(200);
+  expect(sheet.y + sheet.height).toBeCloseTo(844, 0);
+  expect(sheet.width).toBe(390);
+  expect(await viewer.boundingBox()).toEqual(bounds);
+  expect(await grid.evaluate((element) => element.scrollLeft)).toBe(200);
+  await page.getByRole('button', { name: 'Poster', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Preview your poster' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Explore terraforms' })).toBeVisible();
+  await expect(page).toHaveURL(/parcel=1674/);
+  await expect(page.locator('iframe')).toHaveCount(1);
+  await page.screenshot({ path: '/tmp/parcel-print-panel-mobile.png' });
+  await page.getByRole('button', { name: 'Close print panel' }).click();
+  await expect(thumbnail).toBeFocused();
+  await thumbnail.click();
+  await expect(page.getByRole('button', { name: 'Poster', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.getByRole('button', { name: 'Shirt', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Preview your shirt' })).toBeVisible();
+  await page.getByRole('button', { name: 'Close print panel' }).click();
+  await expect(viewer).toBeVisible();
   await expect.poll(() => grid.evaluate((element) => element.scrollLeft)).toBe(200);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 test('split player stays within its column when desktop width shrinks', async ({ page }) => {
