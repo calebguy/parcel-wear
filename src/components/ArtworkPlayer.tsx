@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { artworkDocument } from '../render/document';
 import type { PlaybackSnapshot } from '../render/document';
 import type { TokenArtwork } from '../../shared/types';
@@ -8,14 +8,26 @@ export function ArtworkPlayer({
   artwork,
   onCapture,
   disabled = false,
+  fit = 'width',
+  active = true,
+  onEscape,
+  details,
 }: {
   artwork: TokenArtwork;
+  fit?: 'width' | 'contain';
+  active?: boolean;
+  onEscape?: () => void;
+  details?: ReactNode;
   disabled?: boolean;
   onCapture: (frame: CapturedFrame) => void;
 }) {
   const iframe = useRef<HTMLIFrameElement>(null);
   const container = useRef<HTMLDivElement>(null);
   const captureHandler = useRef(onCapture);
+  const escapeHandler = useRef(onEscape);
+  useEffect(() => {
+    escapeHandler.current = onEscape;
+  }, [onEscape]);
   useEffect(() => {
     captureHandler.current = onCapture;
   }, [onCapture]);
@@ -31,23 +43,35 @@ export function ArtworkPlayer({
     () => artworkDocument(artwork.html, channel, playback),
     [artwork.html, channel, playback],
   );
-  function send(type: string) {
-    iframe.current?.contentWindow?.postMessage({ channel, type }, '*');
-  }
+  const send = useCallback(
+    (type: string) => {
+      iframe.current?.contentWindow?.postMessage({ channel, type }, '*');
+    },
+    [channel],
+  );
   useEffect(() => {
-    const observer = new ResizeObserver((entries) => setScale(entries[0].contentRect.width / 388));
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (width > 0 && height > 0)
+        setScale(fit === 'contain' ? Math.min(width / 388, height / 560) : width / 388);
+    });
     if (container.current) observer.observe(container.current);
     return () => observer.disconnect();
-  }, []);
+  }, [fit]);
   useEffect(() => {
     const receive = (event: MessageEvent) => {
       if (event.source !== iframe.current?.contentWindow || event.data?.channel !== channel) return;
       const data = event.data;
       if (data.type === 'ready') {
         setReady(true);
-        if (!data.restored && !window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+        if (
+          active &&
+          !data.restored &&
+          !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        )
           iframe.current?.contentWindow?.postMessage({ channel, type: 'play' }, '*');
       }
+      if (data.type === 'escape') escapeHandler.current?.();
       if (data.type === 'rewind') {
         setReady(false);
         setPaused(true);
@@ -90,14 +114,17 @@ export function ArtworkPlayer({
       window.removeEventListener('message', receive);
       window.clearTimeout(timeout);
     };
-  }, [channel]);
+  }, [channel, active]);
+  useEffect(() => {
+    if (!active || disabled) send('pause');
+  }, [active, disabled, send]);
   useEffect(() => {
     const hide = () => {
       if (document.hidden) send('pause');
     };
     document.addEventListener('visibilitychange', hide);
     return () => document.removeEventListener('visibilitychange', hide);
-  });
+  }, [send]);
   return (
     <div className="player">
       <div ref={container} className="artwork-container">
@@ -113,38 +140,77 @@ export function ArtworkPlayer({
           />
         </div>
       </div>
-      <div className="transport">
-        <button
-          disabled={!ready || capturing}
-          onClick={() => send(paused ? 'play' : 'pause')}
-          aria-label={paused ? 'Play animation' : 'Pause animation'}
-        >
-          {paused ? '▶ Play' : 'Ⅱ Pause'}
-        </button>
-        <button
-          disabled={!ready || capturing || elapsed <= 0}
-          onClick={() => send('back')}
-          aria-label="Back 0.1 seconds"
-        >
-          − 0.1 s
-        </button>
-        <button disabled={!ready || capturing} onClick={() => send('step')}>
-          + 0.1 s
-        </button>
-        <output>{(elapsed / 1000).toFixed(1)} s</output>
-        <span className={`status-dot ${paused ? '' : 'live'}`} />
+      <div className="player-toolbar">
+        {active ? details : null}
+        <div className="transport">
+          <button
+            disabled={!ready || capturing || disabled}
+            onClick={() => send(paused ? 'play' : 'pause')}
+            aria-label={paused ? 'Play animation' : 'Pause animation'}
+            title={paused ? 'Play' : 'Pause'}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+              {paused ? (
+                <path d="M4 2.5 13 8 4 13.5Z" fill="currentColor" />
+              ) : (
+                <path d="M5 3v10M11 3v10" stroke="currentColor" strokeWidth="2" />
+              )}
+            </svg>
+          </button>
+          <button
+            disabled={!ready || capturing || disabled || elapsed <= 0}
+            onClick={() => send('back')}
+            aria-label="Back 0.1 seconds"
+            title="Step back 0.1 seconds"
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 18 18"
+              fill="none"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="m9 4-5 5 5 5m6-10-5 5 5 5" stroke="currentColor" strokeWidth="1.25" />
+            </svg>
+          </button>
+          <button
+            disabled={!ready || capturing || disabled}
+            onClick={() => send('step')}
+            aria-label="Forward 0.1 seconds"
+            title="Step forward 0.1 seconds"
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 18 18"
+              fill="none"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="m3 4 5 5-5 5m6-10 5 5-5 5" stroke="currentColor" strokeWidth="1.25" />
+            </svg>
+          </button>
+          <output>{(elapsed / 1000).toFixed(1)} s</output>
+          <button
+            className="capture"
+            aria-label="capture"
+            title="Capture frame"
+            aria-busy={capturing}
+            disabled={!ready || capturing || disabled}
+            onClick={() => {
+              setCapturing(true);
+              setError('');
+              send('capture');
+            }}
+          >
+            <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true" focusable="false">
+              <circle cx="14" cy="14" r="11" fill="none" stroke="currentColor" strokeWidth="1" />
+              <circle cx="14" cy="14" r="8" fill="currentColor" />
+            </svg>
+          </button>
+        </div>
       </div>
-      <button
-        className="primary capture"
-        disabled={!ready || capturing || disabled}
-        onClick={() => {
-          setCapturing(true);
-          setError('');
-          send('capture');
-        }}
-      >
-        {capturing ? 'Capturing…' : 'capture'} <span aria-hidden="true">↗</span>
-      </button>
       {error && !ready ? (
         <p role="status" className="error">
           {error}

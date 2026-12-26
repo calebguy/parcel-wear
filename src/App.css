@@ -920,29 +920,6 @@ dialog p {
 .explorer-compact small {
   display: none;
 }
-.studio.print-studio {
-  position: relative;
-  padding-top: 90px;
-}
-.print-studio > .parcel-info {
-  position: absolute;
-  top: 24px;
-  left: var(--page-inset);
-  right: var(--page-inset);
-  display: flex;
-  align-items: center;
-  gap: 24px;
-}
-.print-studio > .parcel-info .primary,
-.print-studio > .parcel-info .text-button {
-  width: auto;
-  margin: 0;
-  padding: 8px 12px;
-  background: transparent;
-  color: var(--ink);
-  border: 0;
-  font-size: 12px;
-}
 @media (max-width: 1100px) {
   .studio.parcel-view {
     grid-template-columns: 200px minmax(0, 1fr);
@@ -988,9 +965,6 @@ dialog p {
   }
   .explorer-compact .parcel-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .print-studio > .parcel-info {
-    gap: 12px;
   }
 }
 
@@ -1384,7 +1358,7 @@ dialog p {
   inset: var(--masthead-height, 60px) 0 0;
   display: grid;
   grid-template-columns:
-    minmax(0, min(50%, calc((100dvh - var(--masthead-height, 60px) - 60px) * 388 / 560)))
+    minmax(0, min(50%, calc((100dvh - var(--masthead-height, 60px) - 68px) * 388 / 560)))
     minmax(0, 1fr);
   gap: 12px;
   padding-inline: var(--page-inset);
@@ -1462,11 +1436,9 @@ dialog p {
   background: #0009;
 }
 .viewer-details {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 60px;
+  position: relative;
+  flex: 0 0 auto;
+  min-height: 28px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1509,10 +1481,6 @@ dialog p {
   .viewer-heading {
     right: 20px;
   }
-  .viewer-details {
-    left: 12px;
-    right: 12px;
-  }
   .is-viewing > .explorer {
     overflow: hidden;
     padding: 0;
@@ -1546,17 +1514,10 @@ dialog p {
 .viewer-artwork {
   min-width: 0;
   min-height: 0;
-  padding-bottom: 60px;
 }
 .viewer-artwork .artwork-container {
   height: 100%;
   align-items: flex-start;
-}
-.viewer-artwork .artwork-mount > button {
-  width: 100%;
-  height: 100%;
-  border: 0;
-  background: transparent;
 }
 .header-gallery-controls {
   min-width: 0;
@@ -1614,11 +1575,219 @@ dialog p {
 }
 .viewer-loading-skeleton .parcel-skeleton {
   width: 100%;
-  max-width: calc((100dvh - var(--masthead-height, 60px) - 60px) * 388 / 560);
+  max-width: calc((100dvh - var(--masthead-height, 60px) - 68px) * 388 / 560);
   flex: none;
 }
 @media (max-width: 700px) {
   .viewer-loading-skeleton .parcel-skeleton {
     max-width: calc((100dvh - var(--masthead-height, 60px) - 178px) * 388 / 560);
+  }
+}
+
+.gallery-workspace > .explorer[hidden] {
+  display: none;
+}
+.print-moment {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 12px;
+}
+.print-heading {
+  flex: 0 0 auto;
+  min-height: 36px;
+}
+.print-heading .text-button,
+.captured-moment .text-button {
+  margin: 0;
+  padding: 8px 0;
+  font-size: 11px;
+}
+.capture-player,
+.captured-moment {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.capture-player.is-inactive {
+  position: absolute;
+  inset: 0 0 12px;
+  visibility: hidden;
+  pointer-events: none;
+}
+.print-moment .player {
+  height: 100%;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+.print-moment .artwork-container {
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  align-items: flex-start;
+}
+.player-toolbar {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 16px;
+}
+.player-toolbar .viewer-details {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.print-moment .player-toolbar .transport {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 8px 0;
+  gap: 4px;
+}
+.player-toolbar .transport output {
+  margin-left: 12px;
+  min-width: 5ch;
+  text-align: right;
+}
+@media (max-width: 700px) {
+  .player-toolbar {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .player-toolbar .viewer-details {
+    flex: 0 0 auto;
+  }
+}
+.print-moment .transport button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  font-size: 16px;
+  border: 0;
+  background: transparent;
+  padding: 8px;
+}
+.print-moment .transport .capture {
+  display: grid;
+  place-items: center;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  margin-left: 8px;
+  padding: 0;
+  color: #ddd;
+  border-radius: 50%;
+}
+.print-moment .capture[aria-busy='true'] {
+  opacity: 0.45;
+}
+.captured-moment {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.captured-moment > img {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  object-fit: contain;
+  object-position: top;
+}
+.print-moment .moment-heading {
+  display: flex;
+  flex: 1;
+  max-width: none;
+  min-height: 28px;
+  margin: 0;
+  justify-content: flex-start;
+}
+.print-moment .parcel-selector {
+  font-size: 11px;
+}
+.print-moment .frames-heading {
+  margin: 0;
+  max-width: none;
+}
+.print-moment .frame-strip {
+  max-width: none;
+  min-height: 0;
+}
+.print-moment .frame-strip button {
+  width: 42px;
+  flex: 0 0 42px;
+}
+.print-moment .frame-strip img {
+  display: block;
+}
+.is-printing > .garment {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 0 16px 32px;
+}
+.print-panel-title {
+  margin: 0;
+  min-height: 36px;
+  padding: 8px 0;
+  font-size: 12px;
+}
+.print-panel-title:focus {
+  outline: none;
+}
+.is-printing .product-selector {
+  margin-bottom: 16px;
+}
+.is-printing .shirt-stage {
+  min-height: 0;
+  height: min(48dvh, 500px);
+  background: #101010;
+}
+.is-printing .shirt,
+.is-printing .poster {
+  max-height: 100%;
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+}
+.is-printing .mockup-zoom > img {
+  height: min(48dvh, 500px);
+}
+.is-printing .mockup-thumbnails {
+  max-height: min(48dvh, 500px);
+}
+@media (max-width: 700px) {
+  .gallery-workspace.is-printing {
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .is-printing .print-moment {
+    height: calc(100dvh - var(--masthead-height, 76px) - 130px);
+    min-height: 430px;
+    flex-shrink: 0;
+    padding-inline: 12px;
+  }
+  .is-printing.has-product .print-moment {
+    height: calc(85dvh - var(--masthead-height, 76px));
+  }
+  .is-printing > .explorer {
+    flex-shrink: 0;
+  }
+  .is-printing > .garment {
+    flex-shrink: 0;
+    overflow: visible;
+    padding-inline: 12px;
   }
 }

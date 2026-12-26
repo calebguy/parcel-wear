@@ -10,6 +10,10 @@
   const nativeRandom = Math.random;
   const random = playback?.random ?? [];
   let randomIndex = 0;
+  const interactions = playback?.interactions ?? [];
+  let interactionIndex = 0;
+  let replayingInteraction = false;
+  let capturing = false;
   Math.random = () => {
     if (randomIndex === random.length) random.push(nativeRandom());
     return random[randomIndex++];
@@ -22,7 +26,7 @@
   let previous = nativeNow();
   let ready = false;
   let paused = true;
-  let animations = [];
+  const animations = new Map();
   let lastReport = 0;
   const emit = (type, payload = {}) => parent.postMessage({ channel, type, ...payload }, '*');
 
@@ -66,17 +70,159 @@
     frames.clear();
     for (const callback of pending) callback(elapsed);
   }
-  function advance(milliseconds) {
-    const target = elapsed + milliseconds;
+  function syncAnimations(time) {
+    const current = new Set(document.getAnimations());
+    for (const animation of current) {
+      if (!animations.has(animation)) {
+        animations.set(animation, time);
+        animation.pause();
+      }
+      animation.currentTime = time - animations.get(animation);
+    }
+    for (const animation of animations.keys()) {
+      if (!current.has(animation)) animations.delete(animation);
+    }
+  }
+  function advanceClock(target) {
     // Fixed ticks let replay restore JavaScript state independently of display refresh rate.
     while ((frameIndex + 1) * FRAME_DURATION <= target + 0.000001) {
       tick(++frameIndex * FRAME_DURATION);
+      syncAnimations(elapsed);
     }
     elapsed = target;
-    for (const animation of animations) animation.currentTime = elapsed;
+    syncAnimations(elapsed);
+  }
+  function advance(milliseconds) {
+    const target = elapsed + milliseconds;
+    while (
+      interactionIndex < interactions.length &&
+      interactions[interactionIndex].elapsed <= target
+    ) {
+      const interaction = interactions[interactionIndex++];
+      advanceClock(interaction.elapsed);
+      const element = interaction.target.reduce(
+        (parent, index) => parent?.children[index],
+        document.documentElement,
+      );
+      if (!element) continue;
+      const EventClass =
+        interaction.kind === 'keyboard'
+          ? KeyboardEvent
+          : interaction.kind === 'pointer'
+            ? PointerEvent
+            : MouseEvent;
+      replayingInteraction = true;
+      try {
+        element.dispatchEvent(new EventClass(interaction.type, interaction.init));
+      } finally {
+        replayingInteraction = false;
+        syncAnimations(elapsed);
+      }
+    }
+    advanceClock(target);
+  }
+  function recordInteraction(event) {
+    if (replayingInteraction || !event.isTrusted) return;
+    if (!ready || capturing) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+    if (event.key === 'Escape') {
+      if (event.type === 'keydown') emit('escape');
+      return;
+    }
+    const target = [];
+    let element = event.target;
+    while (element && element !== document.documentElement) {
+      const parent = element.parentElement;
+      if (!parent) return;
+      target.unshift(Array.prototype.indexOf.call(parent.children, element));
+      element = parent;
+    }
+    if (!element) return;
+    // A new gesture after rewind branches the session; discard the abandoned future.
+    interactions.length = interactionIndex;
+    const init = {};
+    for (const property of [
+      'bubbles',
+      'cancelable',
+      'composed',
+      'clientX',
+      'clientY',
+      'screenX',
+      'screenY',
+      'button',
+      'buttons',
+      'detail',
+      'ctrlKey',
+      'shiftKey',
+      'altKey',
+      'metaKey',
+      'pointerId',
+      'pointerType',
+      'isPrimary',
+      'pressure',
+      'tangentialPressure',
+      'width',
+      'height',
+      'tiltX',
+      'tiltY',
+      'twist',
+      'key',
+      'code',
+      'location',
+      'repeat',
+      'isComposing',
+      'keyCode',
+      'charCode',
+      'which',
+    ]) {
+      if (property in event) init[property] = event[property];
+    }
+    const kind =
+      event instanceof KeyboardEvent
+        ? 'keyboard'
+        : event instanceof PointerEvent
+          ? 'pointer'
+          : 'mouse';
+    interactions.push({ elapsed, type: event.type, target, kind, init });
+    interactionIndex++;
+    queueMicrotask(() => syncAnimations(elapsed));
+  }
+  for (const type of [
+    'pointerdown',
+    'pointerup',
+    'pointermove',
+    'pointerenter',
+    'pointerleave',
+    'pointerover',
+    'pointerout',
+    'pointercancel',
+    'mousedown',
+    'mouseup',
+    'mousemove',
+    'mouseenter',
+    'mouseleave',
+    'mouseover',
+    'mouseout',
+    'click',
+    'dblclick',
+    'contextmenu',
+    'keydown',
+    'keyup',
+  ])
+    addEventListener(type, recordInteraction, { capture: true, passive: false });
+  // Replayed gestures have no physical pointer to capture; their recorded targets route events.
+  for (const method of ['setPointerCapture', 'releasePointerCapture']) {
+    const nativeMethod = Element.prototype[method];
+    Element.prototype[method] = function (pointerId) {
+      if (!replayingInteraction) return nativeMethod.call(this, pointerId);
+    };
   }
   async function restore() {
     const target = playback?.elapsed ?? 0;
+    advance(0);
     while (elapsed < target) {
       advance(Math.min(REPLAY_BATCH_SIZE * FRAME_DURATION, target - elapsed));
       if (elapsed < target) await new Promise(nativeRaf);
@@ -195,20 +341,22 @@
     if (event.data.type === 'back') {
       paused = true;
       emit('rewind', {
-        playback: { elapsed: Math.max(0, elapsed - STEP_DURATION), epoch, random },
+        playback: { elapsed: Math.max(0, elapsed - STEP_DURATION), epoch, random, interactions },
       });
     }
-    if (event.data.type === 'capture')
-      capture().catch((error) => emit('error', { message: error.message }));
+    if (event.data.type === 'capture' && !capturing) {
+      capturing = true;
+      capture()
+        .catch((error) => emit('error', { message: error.message }))
+        .finally(() => {
+          capturing = false;
+        });
+    }
     state();
   });
   addEventListener('DOMContentLoaded', async () => {
     await document.fonts.ready;
-    animations = document.getAnimations();
-    for (const animation of animations) {
-      animation.pause();
-      animation.currentTime = 0;
-    }
+    syncAnimations(0);
     await restore();
     previous = nativeNow();
     ready = true;

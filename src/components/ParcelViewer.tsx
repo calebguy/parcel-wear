@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { TokenArtwork } from '../../shared/types';
-import { NativeArtwork } from './NativeArtwork';
+import { PrintCapture } from './PrintCapture';
+import type { CapturedFrame } from '../lib/print';
 
 export function ParcelViewer({
   tokenId,
@@ -9,6 +10,13 @@ export function ParcelViewer({
   onClose,
   onRetry,
   onPrint,
+  hasDraft = false,
+  frames,
+  frame,
+  pending,
+  showingPrint,
+  onCapture,
+  onSelectFrame,
 }: {
   tokenId: number;
   artwork: TokenArtwork | null;
@@ -16,6 +24,13 @@ export function ParcelViewer({
   onClose: () => void;
   onRetry: () => void;
   onPrint: () => void;
+  hasDraft?: boolean;
+  frames: CapturedFrame[];
+  frame: CapturedFrame | null;
+  pending: boolean;
+  showingPrint: boolean;
+  onCapture: (frame: CapturedFrame) => void;
+  onSelectFrame: (id: string) => void;
 }) {
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -36,10 +51,26 @@ export function ParcelViewer({
     return () => window.removeEventListener('keydown', escape);
   }, [onClose]);
 
+  const details = (
+    <div className="viewer-details">
+      <div className="viewer-caption moment-heading">
+        <h1 className="parcel-selector">Parcel #{tokenId}</h1>
+        {artwork?.location ? (
+          <span className="parcel-location">{artwork.location.replace(/^level\b/i, 'lvl')}</span>
+        ) : null}
+      </div>
+      {hasDraft && !showingPrint ? (
+        <button className="viewer-print" onClick={onPrint} disabled={pending}>
+          resume print ↗
+        </button>
+      ) : null}
+    </div>
+  );
+
   return (
-    <section className="parcel-viewer" aria-label={`Viewing parcel ${tokenId}`}>
+    <section className="parcel-viewer print-moment" aria-label={`Viewing parcel ${tokenId}`}>
       <div className="viewer-heading">
-        <button ref={close} onClick={onClose} aria-label="Close parcel viewer">
+        <button ref={close} disabled={pending} onClick={onClose} aria-label="Close parcel viewer">
           <svg
             width="28"
             height="28"
@@ -58,9 +89,17 @@ export function ParcelViewer({
         </button>
       </div>
       {artwork ? (
-        <div className="viewer-artwork">
-          <NativeArtwork key={artwork.id} artwork={artwork} fit="contain" onEscape={onClose} />
-        </div>
+        <PrintCapture
+          artwork={artwork}
+          frames={frames}
+          frame={frame}
+          pending={pending}
+          showingPrint={showingPrint}
+          onCapture={onCapture}
+          onSelectFrame={onSelectFrame}
+          onEscape={onClose}
+          details={details}
+        />
       ) : error ? (
         <div className="viewer-loading">
           <p role="alert">{error}</p>
@@ -75,15 +114,7 @@ export function ParcelViewer({
           <span className="parcel-skeleton" aria-hidden="true" />
         </div>
       )}
-      <div className="viewer-details">
-        <div className="viewer-caption">
-          <h1>parcel #{tokenId}</h1>
-          {artwork?.location ? <span>{artwork.location.replace(/^level\b/i, 'lvl')}</span> : null}
-        </div>
-        <button className="viewer-print" onClick={onPrint} disabled={!artwork}>
-          make a print ↗
-        </button>
-      </div>
+      {!artwork ? details : null}
     </section>
   );
 }

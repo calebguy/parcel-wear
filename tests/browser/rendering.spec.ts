@@ -69,7 +69,7 @@ test('mixed embedded fonts export exactly as the browser lays them out', async (
   expect(difference).toBe(0);
 });
 
-test('native viewing retains browser clocks, randomness and pointer interaction', async ({
+test('untouched reference retains browser clocks, randomness and pointer interaction', async ({
   page,
 }) => {
   await page.route('**/render-regression', (route) =>
@@ -103,4 +103,119 @@ test('native viewing retains browser clocks, randomness and pointer interaction'
     clockOverridden: false,
     nativeRandom: true,
   });
+});
+
+test('unified playback preserves pointer and keyboard edits when rewinding and replaying', async ({
+  page,
+}) => {
+  await page.route('**/render-regression', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<body style="margin:0"></body>' }),
+  );
+  await page.goto('/render-regression');
+  const interactive = source.replace(
+    '</svg>',
+    `<script>
+    const root = document.querySelector('.r');
+    const style = document.createElement('style');
+    style.textContent = '.r p.painted {animation:paint 1s linear infinite}@keyframes paint {from {color:rgb(255,0,0)} to {color:rgb(0,0,255)}}';
+    document.head.append(style);
+    let brush = 'a';
+    let count = 0;
+    document.addEventListener('keydown', event => { brush = event.key; });
+    for (const cell of document.querySelectorAll('.r p')) {
+      cell.onpointerenter = event => {
+        if (!event.buttons) return;
+        cell.textContent = brush;
+        cell.classList.add('painted');
+        root.dataset.count = String(++count);
+        root.dataset.random = String(Math.random());
+      };
+    }
+    document.body.onpointerdown = event => event.target.releasePointerCapture(event.pointerId);
+    setInterval(() => { root.dataset.time = String(Date.now()); }, 100);
+  </script></svg>`,
+  );
+  await page.evaluate(async (html) => {
+    const { artworkDocument } = await import('/src/render/document.ts');
+    const frame = document.createElement('iframe');
+    frame.sandbox.add('allow-scripts');
+    frame.style.cssText = 'display:block;border:0;width:388px;height:560px';
+    const channel = 'interaction-test';
+    addEventListener('message', (event) => {
+      if (event.source !== frame.contentWindow || event.data?.channel !== channel) return;
+      if (event.data.type === 'ready') document.body.dataset.ready = 'yes';
+      if (event.data.type === 'capture')
+        document.body.dataset.capturedText = event.data.recipe.cells
+          .map((cell: { text: string }) => cell.text)
+          .join('');
+      if (event.data.type === 'state') document.body.dataset.elapsed = String(event.data.elapsed);
+      if (event.data.type === 'rewind') {
+        document.body.dataset.ready = 'no';
+        frame.srcdoc = artworkDocument(html, channel, event.data.playback);
+      }
+    });
+    frame.srcdoc = artworkDocument(html, channel);
+    document.body.append(frame);
+  }, interactive);
+  const command = async (type: string, elapsed: number) => {
+    await page.evaluate(
+      (type) =>
+        document
+          .querySelector('iframe')!
+          .contentWindow!.postMessage({ channel: 'interaction-test', type }, '*'),
+      type,
+    );
+    await expect(page.locator('body')).toHaveAttribute('data-elapsed', String(elapsed));
+    await expect(page.locator('body')).toHaveAttribute('data-ready', 'yes');
+  };
+  await expect(page.locator('body')).toHaveAttribute('data-ready', 'yes');
+  const frame = page.frameLocator('iframe');
+  await frame.locator('.r p').first().click();
+  await command('step', 100);
+  const before = await frame.locator('.r').evaluate((root) => root.textContent);
+  await command('step', 200);
+  await frame.locator('.r p').first().click();
+  await page.keyboard.press('z');
+  const start = (await frame.locator('.r p').nth(32).boundingBox())!;
+  const end = (await frame.locator('.r p').nth(37).boundingBox())!;
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await page.mouse.move(600, 600);
+  await command('step', 300);
+  const state = () =>
+    frame.locator('.r').evaluate((root) => ({
+      text: root.textContent,
+      colors: [...root.querySelectorAll('.painted')].map((cell) => getComputedStyle(cell).color),
+      data: { ...(root as HTMLElement).dataset },
+    }));
+  const drawn = await state();
+  expect(drawn.text).toContain('z');
+  expect(Number(drawn.data.count)).toBeGreaterThan(0);
+  await expect
+    .poll(() =>
+      frame
+        .locator('.painted')
+        .first()
+        .evaluate((cell) =>
+          cell.getAnimations().every((animation) => animation.playState === 'paused'),
+        ),
+    )
+    .toBe(true);
+  await command('back', 200);
+  await command('back', 100);
+  expect((await state()).text).toBe(before);
+  await command('step', 200);
+  await command('step', 300);
+  expect(await state()).toEqual(drawn);
+  await command('capture', 300);
+  await expect(page.locator('body')).toHaveAttribute('data-captured-text', drawn.text!);
+  await command('back', 200);
+  await command('back', 100);
+  await frame.locator('.r p').first().click();
+  await page.keyboard.press('y');
+  await command('step', 200);
+  await command('step', 300);
+  expect((await state()).text).toBe(before);
 });

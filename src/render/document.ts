@@ -1,6 +1,18 @@
 import bridge from './bridge.js?raw';
 
-export type PlaybackSnapshot = { elapsed: number; epoch: number; random: number[] };
+export type RecordedInteraction = {
+  elapsed: number;
+  type: string;
+  target: number[];
+  kind: 'pointer' | 'mouse' | 'keyboard';
+  init: PointerEventInit & KeyboardEventInit;
+};
+export type PlaybackSnapshot = {
+  elapsed: number;
+  epoch: number;
+  random: number[];
+  interactions: RecordedInteraction[];
+};
 
 export function artworkDocument(
   html: string,
@@ -24,7 +36,7 @@ export function artworkDocument(
   document.head.prepend(policy);
   const style = document.createElement('style');
   style.textContent =
-    'html,body{width:388px!important;height:560px!important;margin:0!important;overflow:hidden!important}svg{width:388px!important;height:560px!important}body{pointer-events:none}';
+    'html,body{width:388px!important;height:560px!important;margin:0!important;overflow:hidden!important}svg{width:388px!important;height:560px!important}';
   document.head.append(style);
   return '<!doctype html>' + document.documentElement.outerHTML;
 }

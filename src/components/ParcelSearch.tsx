@@ -11,7 +11,9 @@ export function ParcelSearch({
   filters,
   onChange,
   onSelect,
+  disabled = false,
 }: {
+  disabled?: boolean;
   facets: ParcelFacets;
   filters: ParcelFilters;
   onChange: (filters: ParcelFilters) => void;
@@ -58,6 +60,7 @@ export function ParcelSearch({
         type="button"
         className="search-trigger"
         aria-label="Search parcels"
+        disabled={disabled}
         onClick={() => {
           setOpen(true);
           input.current?.focus({ preventScroll: true });
@@ -99,6 +102,7 @@ export function ParcelSearch({
         <input
           ref={input}
           role="combobox"
+          disabled={disabled}
           aria-label="Search parcels, levels, and zones"
           aria-autocomplete="list"
           aria-expanded={open}
