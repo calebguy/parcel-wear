@@ -16,7 +16,7 @@
 .wordmark {
   display: inline-block;
   color: var(--ink);
-  font: 400 var(--header-type-size) var(--mono);
+  font: 400 var(--header-type-size) var(--font-ui);
   letter-spacing: -0.025em;
   line-height: 1;
   white-space: nowrap;
@@ -41,7 +41,7 @@
   color: var(--ink);
   min-height: 38px;
   padding: 10px 14px;
-  font: 400 10px var(--mono);
+  font: 400 10px var(--font-ui);
   letter-spacing: 0.01em;
 }
 
@@ -88,7 +88,7 @@
 }
 .parcel-location {
   color: var(--muted);
-  font: 10px var(--mono);
+  font: 10px var(--font-ui);
   white-space: nowrap;
 }
 .parcel-selector {
@@ -153,13 +153,13 @@
   padding: 18px 0 12px;
 }
 .transport button {
-  font: 11px var(--mono);
+  font: 11px var(--font-ui);
   padding: 8px 12px;
 }
 .transport output {
   margin-left: auto;
   color: var(--muted);
-  font: 11px var(--mono);
+  font: 11px var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
 .status-dot {
@@ -184,7 +184,7 @@
   border-radius: 0;
   background: var(--ink);
   color: var(--canvas);
-  font: 400 11px var(--mono);
+  font: 400 11px var(--font-ui);
   letter-spacing: 0.035em;
   line-height: 1.4;
 }
@@ -206,7 +206,7 @@
   display: flex;
   justify-content: space-between;
   color: #999;
-  font: 10px var(--mono);
+  font: 10px var(--font-ui);
   letter-spacing: 0.065em;
   margin-top: 28px;
   margin-bottom: 12px;
@@ -227,7 +227,7 @@
   border: 0;
   background: transparent;
   color: var(--ink);
-  font: 18px var(--mono);
+  font: 18px var(--font-ui);
 }
 .frame-strip {
   display: flex;
@@ -251,7 +251,7 @@
 .frame-strip button > span {
   display: block;
   color: #aaa;
-  font: 9px var(--mono);
+  font: 9px var(--font-ui);
   padding: 6px 0 2px;
 }
 .art-loading {
@@ -406,7 +406,7 @@
 }
 .sizes button {
   min-width: 44px;
-  font: 11px var(--mono);
+  font: 11px var(--font-ui);
 }
 .sizes button.selected,
 .print-sides button[aria-pressed='true'] {
@@ -430,7 +430,7 @@
 }
 .print-sides button {
   flex: 1;
-  font: 11px var(--mono);
+  font: 11px var(--font-ui);
 }
 .placement-slider {
   display: block;
@@ -443,7 +443,7 @@
   gap: 16px;
 }
 .placement-slider > span > span {
-  font: 11px var(--mono);
+  font: 11px var(--font-ui);
   color: #999;
   font-variant-numeric: tabular-nums;
 }

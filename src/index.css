@@ -1,5 +1,29 @@
+@font-face {
+  font-family: 'Lunchtype';
+  src: url('/fonts/lunchtype/lunchtype22-regular-webfont.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Lunchtype';
+  src: url('/fonts/lunchtype/lunchtype22-medium-webfont.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Lunchtype';
+  src: url('/fonts/lunchtype/lunchtype23-regular-italic-webfont.woff2') format('woff2');
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+
 :root {
-  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font-family: var(--font-ui);
   color: var(--ink);
   background: var(--canvas);
   font-synthesis: none;
@@ -13,7 +37,7 @@
   --muted: #999;
   --line: #383838;
   --surface: #202020;
-  --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --font-ui: 'Lunchtype', Arial, sans-serif;
 }
 * {
   box-sizing: border-box;

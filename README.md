@@ -141,3 +141,7 @@ Exploration and capture share one `tokenHTML` player in an opaque sandbox. Origi
 A separate `parcel-wear-indexer` Worker owns collection indexing. D1 stores searchable metadata and resumable jobs; R2 stores content-addressed original HTML, SVG, raw tokenURI, decoded metadata and 776/1164px-wide PNG stills. The main app reads the index and serves only PNGs through an immutable, edge-cached endpoint. Empty indexes retain the Alchemy gallery fallback. Random selection uses `totalSupply`/`tokenByIndex`, so gaps in minted IDs cannot select a nonexistent parcel.
 
 See [index operation and pilot results](docs/operations.md#canonical-collection-index) and the [fidelity audit](docs/artwork-fidelity-audit.md). Indexing has separate resources and no Fourthwall or wallet credentials. It cannot create products or orders.
+
+## Site typography
+
+The interface uses self-hosted Lunchtype 22 Regular from [fontalternative/lunchtype](https://github.com/fontalternative/lunchtype). Medium and Lunchtype 23 Regular Italic are available on demand. The regular WOFF2 is preloaded; all faces use `font-display: swap`. Files, pinned source revision, and the SIL Open Font License are in `public/fonts/lunchtype`. The shared `--font-ui` token controls interface text. Native Terraform artwork retains its own embedded typography.
