@@ -95,7 +95,7 @@ Unit tests simulate bursts, priority, minute-boundary pacing, both Retry-After f
 
 ## Exploration and guest previews
 
-`GET /api/explore` reads a bounded 24-item Terraforms page through Alchemy NFT API, with upstream caching and an IP rate limit. It needs the existing Alchemy key, not a new service. Native artwork still comes from `tokenHTML` only.
+`GET /api/explore` uses 120-item pages from the canonical index, falling back to bounded 60-item Terraforms pages through Alchemy NFT API, with upstream caching and an IP rate limit. It needs the existing Alchemy key, not a new service. Native artwork still comes from `tokenHTML` only.
 
 `POST /api/preview-session` creates a separate 12-hour HttpOnly guest cookie using hashed keys in the existing sessions table. Guest identities cannot authenticate wallet endpoints. Design access requires the matching guest or wallet session; IDs alone grant no access. Uploads are capped at 10 per IP per hour and 10 per principal per hour. The existing render queue controls Fourthwall requests. Guest preview rendering does not check token ownership and never creates a product.
 

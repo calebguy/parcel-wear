@@ -148,7 +148,7 @@ export function ParcelExplorer({
         setLoading(true);
         setCursor(page.cursor);
       },
-      { rootMargin: '400px' },
+      { rootMargin: '1200px 0px' },
     );
     observer.observe(sentinel.current);
     return () => observer.disconnect();

@@ -329,34 +329,35 @@ test('gallery density responds to screen size, keyboard, and dragging without fe
   const initialRequests = galleryRequests;
   const slider = page.getByRole('slider', { name: 'Parcel size' });
   const ticks = page.locator('.gallery-density-ticks > span:visible');
-  await expect(slider).toHaveValue('7');
-  await expect(ticks).toHaveCount(8);
+  await expect(slider).toHaveValue('13');
+  await expect(ticks).toHaveCount(14);
   await page.setViewportSize({ width: 900, height: 900 });
-  await expect(slider).toHaveValue('5');
-  await expect(ticks).toHaveCount(6);
+  await expect(slider).toHaveValue('8');
+  await expect(ticks).toHaveCount(9);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('combobox', { name: 'Search parcels, levels, and zones' }).focus();
-  await expect(slider).toHaveValue('3');
-  await expect(ticks).toHaveCount(4);
+  await expect(slider).toHaveValue('4');
+  await expect(ticks).toHaveCount(5);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await expect(slider).toHaveValue('7');
+  await expect(slider).toHaveValue('13');
   const card = page.locator('.explore-card').first();
   const initialWidth = (await card.boundingBox())!.width;
   await slider.focus();
   await slider.press('End');
-  await expect(slider).toHaveValue('10');
+  await expect(slider).toHaveValue('16');
   expect((await card.boundingBox())!.width).toBeGreaterThan(initialWidth);
   await slider.press('Home');
   await expect(slider).toHaveValue('3');
-  expect((await card.boundingBox())!.width).toBeLessThan(initialWidth);
+  expect((await card.boundingBox())!.width).toBeLessThan(initialWidth / 2);
+  await expect(slider).toHaveAttribute('aria-valuetext', '16 parcels per row');
   const bounds = (await slider.boundingBox())!;
   expect(bounds.y + bounds.height).toBeLessThanOrEqual(1000);
   await page.mouse.move(bounds.x + 4, bounds.y + bounds.height / 2);
   await page.mouse.down();
   await page.mouse.move(bounds.x + bounds.width - 4, bounds.y + bounds.height / 2, { steps: 8 });
   await page.mouse.up();
-  await expect(slider).toHaveValue('10');
+  await expect(slider).toHaveValue('16');
   expect(galleryRequests).toBe(initialRequests);
 });
 
@@ -373,7 +374,7 @@ test('density ticks align with every allowed thumb position in the gallery and s
     const modes = width === 390 ? ['gallery'] : ['gallery', 'viewer'];
     for (const mode of modes) {
       if (mode === 'viewer') await page.locator('.explore-card').first().click();
-      const fullMax = width === 390 ? 4 : width === 900 ? 7 : 10;
+      const fullMax = width === 390 ? 5 : width === 900 ? 10 : 16;
       await expect(slider).toHaveAttribute(
         'max',
         String(mode === 'viewer' ? Math.ceil(fullMax / 2) : fullMax),
@@ -411,7 +412,7 @@ test('size buttons enlarge and shrink parcels and stop at the limits', async ({ 
       await page.getByRole('button', { name: 'Close parcel viewer' }).click();
       await page.setViewportSize({ width: 390, height: 844 });
       await page.getByRole('combobox', { name: 'Search parcels, levels, and zones' }).focus();
-      await expect(slider).toHaveAttribute('max', '4');
+      await expect(slider).toHaveAttribute('max', '5');
     }
     const min = Number(await slider.getAttribute('min'));
     const max = Number(await slider.getAttribute('max'));
@@ -503,12 +504,12 @@ test('trackpad pinch changes columns within bounds and leaves ordinary scrolling
   await openEntry(page);
   const grid = page.locator('.parcel-grid');
   const slider = page.getByRole('slider', { name: 'Parcel size' });
-  await expect(slider).toHaveValue('7');
+  await expect(slider).toHaveValue('13');
   const ordinaryScrollAllowed = await grid.evaluate((element) =>
     element.dispatchEvent(new WheelEvent('wheel', { deltaY: 80, bubbles: true, cancelable: true })),
   );
   expect(ordinaryScrollAllowed).toBe(true);
-  await expect(slider).toHaveValue('7');
+  await expect(slider).toHaveValue('13');
   const pinchAllowed = await grid.evaluate((element) =>
     element.dispatchEvent(
       new WheelEvent('wheel', {
@@ -522,14 +523,14 @@ test('trackpad pinch changes columns within bounds and leaves ordinary scrolling
     ),
   );
   expect(pinchAllowed).toBe(false);
-  await expect(slider).toHaveValue('4');
+  await expect(slider).toHaveValue('10');
   await grid.dispatchEvent('wheel', {
     deltaY: -2000,
     ctrlKey: true,
     bubbles: true,
     cancelable: true,
   });
-  await expect(slider).toHaveValue('10');
+  await expect(slider).toHaveValue('16');
   await grid.dispatchEvent('wheel', {
     deltaY: 2000,
     ctrlKey: true,
@@ -554,7 +555,7 @@ test('touch pinch and Safari gesture events use the same density control', async
   await openEntry(page);
   const grid = page.locator('.parcel-grid');
   const slider = page.locator('.header-gallery-controls input[aria-label="Parcel size"]');
-  await expect(slider).toHaveValue('3');
+  await expect(slider).toHaveValue('4');
   await grid.evaluate((element) => {
     const touches = [120, 200].map(
       (clientX, identifier) => new Touch({ identifier, target: element, clientX, clientY: 220 }),
@@ -569,7 +570,7 @@ test('touch pinch and Safari gesture events use the same density control', async
       new TouchEvent('touchmove', { touches: spread, bubbles: true, cancelable: true }),
     );
   });
-  await expect(slider).toHaveValue('4');
+  await expect(slider).toHaveValue('5');
   await grid.evaluate((element) => {
     const touches = [150, 170].map(
       (clientX, identifier) => new Touch({ identifier, target: element, clientX, clientY: 220 }),
@@ -655,13 +656,13 @@ test('infinite scrolling appends results, recovers failed loads, and resets filt
     const params = new URL(route.request().url()).searchParams;
     const cursor = params.get('cursor');
     cursors.push(cursor);
-    const total = params.get('zone') === 'Empty' ? 0 : params.has('level') ? 5 : 50;
+    const total = params.get('zone') === 'Empty' ? 0 : params.has('level') ? 5 : 250;
     const after = Number(cursor?.split(':')[1] || 0);
-    if (after === 24 && failNextBatch) {
+    if (after === 120 && failNextBatch) {
       failNextBatch = false;
       return route.fulfill({ status: 503, json: { error: 'Gallery temporarily unavailable' } });
     }
-    const end = Math.min(after + 24, total);
+    const end = Math.min(after + 120, total);
     return route.fulfill({
       json: {
         parcels: Array.from({ length: Math.max(0, end - after) }, (_, index) => ({
@@ -676,17 +677,20 @@ test('infinite scrolling appends results, recovers failed loads, and resets filt
     });
   });
   await page.reload();
-  await expect(page.locator('.explore-card')).toHaveCount(24);
-  await expect(page.getByText('50 parcels', { exact: true })).toBeVisible();
+  await expect(page.locator('.explore-card')).toHaveCount(120);
+  await expect(page.getByText('250 parcels', { exact: true })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Gallery pagination' })).toHaveCount(0);
-  await page.locator('.gallery-sentinel').scrollIntoViewIfNeeded();
+  await page.locator('.gallery-sentinel').evaluate((sentinel) => {
+    window.scrollTo(0, window.scrollY + sentinel.getBoundingClientRect().top - innerHeight - 800);
+  });
+  expect((await page.locator('.gallery-sentinel').boundingBox())!.y).toBeGreaterThan(1000);
   await expect(page.getByRole('alert')).toHaveText('Gallery temporarily unavailable');
-  await expect(page.locator('.explore-card')).toHaveCount(24);
+  await expect(page.locator('.explore-card')).toHaveCount(120);
   await page.getByRole('button', { name: 'retry gallery' }).click();
-  await expect(page.locator('.explore-card')).toHaveCount(48);
+  await expect(page.locator('.explore-card')).toHaveCount(240);
   await expect(page.locator('.explore-card').first()).toContainText('#1');
   await page.locator('.gallery-sentinel').scrollIntoViewIfNeeded();
-  await expect(page.locator('.explore-card')).toHaveCount(50);
+  await expect(page.locator('.explore-card')).toHaveCount(250);
   const completedRequestCount = cursors.length;
   await page.locator('.gallery-sentinel').scrollIntoViewIfNeeded();
   await expect(page.getByText('loading parcels…')).toHaveCount(0);
@@ -699,7 +703,7 @@ test('infinite scrolling appends results, recovers failed loads, and resets filt
   expect(cursors.at(-1)).toBe(null);
   await page.getByRole('button', { name: 'Remove level 13 filter' }).click();
   await search.press('Escape');
-  await expect(page.locator('.explore-card')).toHaveCount(24);
+  await expect(page.locator('.explore-card')).toHaveCount(120);
   await openSearch(page);
   await search.fill('Empty');
   await search.press('Enter');
@@ -707,7 +711,7 @@ test('infinite scrolling appends results, recovers failed loads, and resets filt
   await expect(page.locator('.explore-card')).toHaveCount(0);
   await expect(page.getByRole('status')).toContainText('No parcels in Empty.');
   await page.getByRole('button', { name: 'remove zone Empty', exact: true }).click();
-  await expect(page.locator('.gallery-result-count:visible')).toHaveText('50 parcels');
+  await expect(page.locator('.gallery-result-count:visible')).toHaveText('250 parcels');
   await expect(page.getByRole('button', { name: 'Remove zone Empty filter' })).toHaveCount(0);
 });
 

@@ -2,9 +2,9 @@ import { useState, useSyncExternalStore } from 'react';
 
 const MOBILE_QUERY = '(max-width: 700px)';
 const TABLET_QUERY = '(max-width: 1100px)';
-const MOBILE = { min: 1, max: 4, initial: 2 };
-const TABLET = { min: 2, max: 7, initial: 4 };
-const DESKTOP = { min: 3, max: 10, initial: 6 };
+const MOBILE = { min: 1, max: 5, initial: 2 };
+const TABLET = { min: 2, max: 10, initial: 4 };
+const DESKTOP = { min: 3, max: 16, initial: 6 };
 
 function galleryLayout() {
   if (window.matchMedia(MOBILE_QUERY).matches) return MOBILE;

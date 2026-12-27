@@ -58,7 +58,7 @@ test('empty index leaves the existing collection fallback available', async () =
 });
 test('index pages advance without gaps and publish responsive canonical media', async () => {
   const { sqlite, env } = database();
-  for (let id = 1; id <= 63; id++) seed(sqlite, id);
+  for (let id = 1; id <= 123; id++) seed(sqlite, id);
   const first = await indexedParcels(env, new URL('https://parcelwear.com/api/explore'));
   const second = await indexedParcels(
     env,
@@ -69,7 +69,7 @@ test('index pages advance without gaps and publish responsive canonical media', 
     next: second?.parcels.map((parcel) => parcel.id),
     end: second?.cursor,
     responsive: first?.parcels.every((parcel) => parcel.imageSrcSet?.includes('1164w')),
-  }).toEqual({ first: 60, next: [61, 62, 63], end: null, responsive: true });
+  }).toEqual({ first: 120, next: [121, 122, 123], end: null, responsive: true });
 });
 test('level filters use the index instead of filtering an incomplete fetched page', async () => {
   const { sqlite, env } = database();
@@ -92,7 +92,7 @@ test('level filters use the index instead of filtering an incomplete fetched pag
 });
 test('numbered pages report the full result count and replace the previous page', async () => {
   const { sqlite, env } = database();
-  for (let id = 1; id <= 122; id++) seed(sqlite, id);
+  for (let id = 1; id <= 242; id++) seed(sqlite, id);
   const result = await indexedParcels(env, new URL('https://parcelwear.com/api/explore?page=3'));
   expect({
     ids: result?.parcels.map((parcel) => parcel.id),
@@ -101,12 +101,12 @@ test('numbered pages report the full result count and replace the previous page'
     total: result?.total,
     totalPages: result?.totalPages,
     cursor: result?.cursor,
-  }).toEqual({ ids: [121, 122], page: 3, pageSize: 60, total: 122, totalPages: 3, cursor: null });
+  }).toEqual({ ids: [241, 242], page: 3, pageSize: 120, total: 242, totalPages: 3, cursor: null });
 });
 test('page totals include both filters across the entire index', async () => {
   const { sqlite, env } = database();
-  for (let id = 1; id <= 200; id++) seed(sqlite, id);
-  sqlite.exec("UPDATE parcels SET zone='Nightrose' WHERE token_id<=132");
+  for (let id = 1; id <= 400; id++) seed(sqlite, id);
+  sqlite.exec("UPDATE parcels SET zone='Nightrose' WHERE token_id<=252");
   const result = await indexedParcels(
     env,
     new URL('https://parcelwear.com/api/explore?page=2&level=1&zone=Nightrose'),
@@ -115,17 +115,17 @@ test('page totals include both filters across the entire index', async () => {
     ids: result?.parcels.map((parcel) => parcel.id),
     total: result?.total,
     pages: result?.totalPages,
-  }).toEqual({ ids: [121, 123, 125, 127, 129, 131], total: 66, pages: 2 });
+  }).toEqual({ ids: [241, 243, 245, 247, 249, 251], total: 126, pages: 2 });
 });
 test('pages beyond the end resolve to the last available page', async () => {
   const { sqlite, env } = database();
-  for (let id = 1; id <= 61; id++) seed(sqlite, id);
+  for (let id = 1; id <= 121; id++) seed(sqlite, id);
   const result = await indexedParcels(env, new URL('https://parcelwear.com/api/explore?page=99'));
   expect({
     ids: result?.parcels.map((parcel) => parcel.id),
     page: result?.page,
     totalPages: result?.totalPages,
-  }).toEqual({ ids: [61], page: 2, totalPages: 2 });
+  }).toEqual({ ids: [121], page: 2, totalPages: 2 });
 });
 test('unmatched filters report zero results and no next page', async () => {
   const { sqlite, env } = database();

@@ -2,9 +2,11 @@ import { decodeMetadata } from '../shared/canonical-artwork';
 import { createPublicClient, http, parseAbi } from 'viem';
 import { mainnet } from 'viem/chains';
 import { z } from 'zod';
-import { GALLERY_PAGE_SIZE, TERRAFORMS, MAX_TOKEN_ID } from '../shared/types';
+import { TERRAFORMS, MAX_TOKEN_ID } from '../shared/types';
 import type { Parcel, TokenArtwork } from '../shared/types';
 import { HttpError, httpsUrl } from './http';
+
+const FALLBACK_GALLERY_PAGE_SIZE = 60;
 
 const abi = parseAbi([
   'function tokenHTML(uint256) view returns (string)',
@@ -117,7 +119,7 @@ export async function exploreParcels(env: Env, cursor: string | null) {
   );
   url.searchParams.set('contractAddress', TERRAFORMS);
   url.searchParams.set('withMetadata', 'true');
-  url.searchParams.set('limit', String(GALLERY_PAGE_SIZE));
+  url.searchParams.set('limit', String(FALLBACK_GALLERY_PAGE_SIZE));
   if (cursor) url.searchParams.set('startToken', cursor);
   const response = await fetch(url, {
     signal: AbortSignal.timeout(20_000),

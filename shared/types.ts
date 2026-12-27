@@ -7,7 +7,7 @@ export type ParcelFacets = {
   combinations?: ParcelFacetCount[];
 };
 export const MAX_TOKEN_ID = 11104;
-export const GALLERY_PAGE_SIZE = 60;
+export const GALLERY_PAGE_SIZE = 120;
 export type Parcel = {
   id: number;
   name: string;

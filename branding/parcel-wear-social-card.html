@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Parcel Wear social card</title>
+    <style>
+      @font-face {
+        font-family: 'Lunchtype';
+        src: url('../public/fonts/lunchtype/lunchtype22-regular-webfont.woff2') format('woff2');
+        font-weight: 400;
+        font-style: normal;
+      }
+      html,
+      body {
+        margin: 0;
+        width: 1200px;
+        height: 630px;
+        background: #161616;
+      }
+      body {
+        display: grid;
+        place-items: center;
+      }
+      .wordmark {
+        color: #e8e8e3;
+        font: 400 160px/1 'Lunchtype', sans-serif;
+        letter-spacing: -0.025em;
+        white-space: nowrap;
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+        -webkit-font-smoothing: antialiased;
+      }
+    </style>
+  </head>
+  <body>
+    <span class="wordmark">{parcel, wear}</span>
+  </body>
+</html>
