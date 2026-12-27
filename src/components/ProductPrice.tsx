@@ -2,7 +2,7 @@ import type { PriceEstimate } from '../../shared/types';
 
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
-export function PriceOverview({ estimate, status }: { estimate?: PriceEstimate; status?: string }) {
+export function PriceNotice({ estimate, status }: { estimate?: PriceEstimate; status?: string }) {
   if (status === 'ready')
     return (
       <p className="small-note">
@@ -11,13 +11,17 @@ export function PriceOverview({ estimate, status }: { estimate?: PriceEstimate; 
     );
   if (!estimate)
     return <p className="small-note">Price estimate unavailable. Final price at checkout.</p>;
+  return null;
+}
+
+export function ProductPrice({ estimate, status }: { estimate?: PriceEstimate; status?: string }) {
+  if (!estimate || status === 'ready') return null;
   return (
-    <section className="price-overview" aria-label="Price overview" aria-live="polite">
-      <div className="price-total">
-        <span aria-label={`Estimated price: ${dollars.format(estimate.total)} USD`}>
-          ~{dollars.format(estimate.total)}
-        </span>
-      </div>
-    </section>
+    <span
+      className="product-price"
+      aria-label={`Estimated price: ${dollars.format(estimate.total)} USD`}
+    >
+      ~{dollars.format(estimate.total)}
+    </span>
   );
 }

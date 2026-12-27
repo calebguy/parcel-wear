@@ -1330,6 +1330,7 @@ test('poster checkout preserves captured colors and invalidates prepared designs
   });
   expect(new Set(ids).size).toBe(2);
   await page.getByRole('button', { name: 'Shirt', exact: true }).click();
+  await page.getByRole('button', { name: 'Close print panel' }).click();
   await page.getByRole('button', { name: 'saved designs', exact: true }).click();
   await page.locator('.design-card').click();
   await expect(page.getByRole('button', { name: 'Poster', exact: true })).toHaveAttribute(
@@ -1576,9 +1577,10 @@ test('shows variant pricing before preview and updates poster materials and esti
   await page.reload();
   await enterParcel(page, 1674);
   await page.getByRole('button', { name: 'capture', exact: true }).click();
-  const overview = page.getByRole('region', { name: 'Price overview' });
+  const checkout = page.locator('.shirt-action button.primary');
+  const overview = page.locator('.product-summary .product-price');
   await expect(overview).toHaveText('~$18.95');
-  await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeVisible();
+  await expect(checkout).toHaveText('Checkout ↗');
   await expect(overview.getByText('price breakdown')).toHaveCount(0);
   await expect(overview.getByText('Shipping and taxes calculated at checkout.')).toHaveCount(0);
   await page.locator('.color-picker summary').click();
@@ -1596,6 +1598,17 @@ test('shows variant pricing before preview and updates poster materials and esti
   await page.setViewportSize({ width: 320, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: '/tmp/parcelwear-price-overview-mobile.png', fullPage: true });
+  await page.setViewportSize({ width: 500, height: 1000 });
+  const preview = page.locator('.shirt-stage');
+  const initialHeight = (await preview.boundingBox())!.height;
+  await page.setViewportSize({ width: 500, height: 1200 });
+  await expect
+    .poll(async () => (await preview.boundingBox())!.height - initialHeight)
+    .toBeGreaterThan(150);
+  expect(
+    (await checkout.boundingBox())!.y + (await checkout.boundingBox())!.height,
+  ).toBeLessThanOrEqual(1200);
+  await page.screenshot({ path: '/tmp/parcel-expanded-poster-mobile.png' });
 });
 
 test('missing catalog pricing does not show a guessed estimate', async ({ page }) => {
@@ -1610,7 +1623,7 @@ test('missing catalog pricing does not show a guessed estimate', async ({ page }
   await expect(
     page.getByText('Price estimate unavailable. Final price at checkout.'),
   ).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Price overview' })).toHaveCount(0);
+  await expect(page.locator('.product-price')).toHaveCount(0);
 });
 test('loads real catalog colors even when wallet session restoration fails', async ({ page }) => {
   await openEntry(page);
@@ -2505,7 +2518,7 @@ test('mobile printing overlays a bottom sheet without moving the explorer', asyn
   const panel = page.getByRole('dialog', { name: 'your print' });
   await expect(panel).toBeVisible();
   const sheet = (await panel.boundingBox())!;
-  expect(sheet.height).toBeCloseTo(844 * 0.85, 0);
+  expect(sheet.height).toBeCloseTo(844 * 0.95, 0);
   expect(sheet.y + sheet.height).toBeCloseTo(844, 0);
   expect(sheet.width).toBe(390);
   const handle = page.getByRole('slider', { name: 'Print panel height' });
@@ -2517,7 +2530,7 @@ test('mobile printing overlays a bottom sheet without moving the explorer', asyn
   await page.mouse.up();
   await expect(handle).toHaveAttribute('aria-valuenow', '95');
   const raised = (await panel.boundingBox())!;
-  expect(raised.y).toBeLessThan(sheet.y);
+  expect(raised.y).toBeCloseTo(sheet.y, 0);
   expect(raised.y + raised.height).toBeCloseTo(844, 0);
 
   const touch = await page.context().newCDPSession(page);

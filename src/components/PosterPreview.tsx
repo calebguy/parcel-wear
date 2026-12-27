@@ -23,7 +23,9 @@ export function PosterPreview({
   return (
     <svg
       className="poster"
-      style={{ maxWidth: MAX_PREVIEW_HEIGHT * (region.width / region.height) }}
+      style={{
+        maxWidth: `var(--poster-preview-max-width, ${MAX_PREVIEW_HEIGHT * (region.width / region.height)}px)`,
+      }}
       viewBox={`0 0 ${region.width} ${region.height}`}
       role="img"
       aria-label={

@@ -2,7 +2,7 @@ import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 
 const MIN_PANEL_HEIGHT = 30;
 const MAX_PANEL_HEIGHT = 95;
-const DEFAULT_PANEL_HEIGHT = 85;
+const DEFAULT_PANEL_HEIGHT = MAX_PANEL_HEIGHT;
 const KEYBOARD_STEP = 5;
 
 function clampHeight(height: number) {

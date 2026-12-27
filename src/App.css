@@ -248,13 +248,22 @@
   font-size: 11px;
   line-height: 1.7;
 }
-.price-overview {
-  margin-bottom: 20px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
+.product-summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
 }
-.price-total {
-  text-align: right;
+.product-summary .product-materials {
+  flex: 1;
+  min-width: 0;
+}
+.product-price {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.4;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .product-options {
@@ -1765,6 +1774,10 @@ dialog p {
 .print-panel .garment {
   min-width: 0;
 }
+.print-panel .shirt-controls {
+  width: 100%;
+  max-width: none;
+}
 .print-panel .shirt-stage {
   min-height: 0;
   height: min(48dvh, 500px);
@@ -1805,7 +1818,7 @@ dialog p {
     right: 0;
     bottom: 0;
     width: 100%;
-    height: var(--print-panel-height, 85dvh);
+    height: var(--print-panel-height, 95dvh);
     max-height: 95dvh;
     border-radius: 16px 16px 0 0;
     box-shadow: 0 -12px 32px #0006;
@@ -1835,8 +1848,44 @@ dialog p {
     border-radius: 2px;
     background: var(--muted);
   }
-  .print-panel .shirt-stage,
+  .print-panel-content {
+    flex: 1;
+  }
+  .print-panel .garment {
+    display: grid;
+    min-height: 100%;
+    grid-template-rows: minmax(30dvh, 1fr) auto;
+  }
+  .print-panel .shirt-stage {
+    height: 100%;
+  }
+  .print-panel .shirt,
+  .print-panel .poster {
+    --poster-preview-max-width: 100%;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .print-panel .mockup-gallery {
+    min-height: 0;
+  }
+  .print-panel .mockup-main {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+  .print-panel .mockup-zoom {
+    position: relative;
+    flex: 1;
+  }
   .print-panel .mockup-zoom > img {
-    height: 30dvh;
+    position: absolute;
+    inset: 0;
+    height: 100%;
+  }
+  .print-panel .mockup-thumbnails {
+    flex-shrink: 0;
   }
 }

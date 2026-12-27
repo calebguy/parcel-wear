@@ -18,7 +18,7 @@ import { PrintPanel } from './components/PrintPanel';
 import { PosterPreview } from './components/PosterPreview';
 import { ShirtPreview } from './components/ShirtPreview';
 import { PrintSideControl } from './components/PrintSideControl';
-import { PriceOverview } from './components/PriceOverview';
+import { ProductPrice, PriceNotice } from './components/ProductPrice';
 import { MockupGallery } from './components/MockupGallery';
 import { api, message, post } from './lib/api';
 import { COMFORT_COLORS_TEMPLATE_ID, shirtPreviewMockups } from '../shared/shirt-mockups';
@@ -462,6 +462,13 @@ export default function App() {
       ))}
     </div>
   );
+  const pricing = {
+    estimate: garment?.prices?.find(
+      (price) => price.color === chosenColor?.name && price.size === chosenSize,
+    ),
+    status: design?.id === checkoutIntent ? undefined : design?.status,
+  };
+
   const productPanel = (
     <section className="garment" aria-label={`Preview your ${productKind}`}>
       {mockups.length && !(frame && checkoutIntent === design?.id) ? (
@@ -498,17 +505,20 @@ export default function App() {
       <div className="shirt-controls">
         {productReady ? (
           <>
-            {garment?.id === COMFORT_COLORS_TEMPLATE_ID ? (
-              <p className="product-materials">
-                100% ring-spun cotton · 6.1 oz heavyweight fabric. Garment-dyed for a soft feel,
-                with a relaxed fit.
-              </p>
-            ) : null}
-            {garment?.id === POSTER_TEMPLATE_ID ? (
-              <p className="product-materials">
-                189 g/m² matte paper · 0.26 mm thick. Printed with water-based inks.
-              </p>
-            ) : null}
+            <div className="product-summary">
+              {garment?.id === COMFORT_COLORS_TEMPLATE_ID ? (
+                <p className="product-materials">
+                  100% ring-spun cotton · 6.1 oz heavyweight fabric. Garment-dyed for a soft feel,
+                  with a relaxed fit.
+                </p>
+              ) : null}
+              {garment?.id === POSTER_TEMPLATE_ID ? (
+                <p className="product-materials">
+                  189 g/m² matte paper · 0.26 mm thick. Printed with water-based inks.
+                </p>
+              ) : null}
+              {garment && config?.ordering ? <ProductPrice {...pricing} /> : null}
+            </div>
             <div className="product-options">
               {!isPoster && (
                 <details className="color-picker">
@@ -611,14 +621,6 @@ export default function App() {
           </p>
         )}
         <div className="shirt-action" aria-live="polite">
-          {garment && config?.ordering ? (
-            <PriceOverview
-              estimate={garment.prices?.find(
-                (price) => price.color === chosenColor?.name && price.size === chosenSize,
-              )}
-              status={design?.id === checkoutIntent ? undefined : design?.status}
-            />
-          ) : null}
           {unavailableMockups || (!frame && !design) ? null : design?.status === 'ready' &&
             design.checkout_url ? (
             <a className="primary" href={design.checkout_url}>
@@ -642,6 +644,7 @@ export default function App() {
               {actionLabel} <span aria-hidden="true">↗</span>
             </button>
           )}
+          {garment && config?.ordering ? <PriceNotice {...pricing} /> : null}
           {design?.status === 'preview_queued' ||
           design?.status === 'queued' ||
           (pending && design?.queue_reason === 'rate_limit') ? (
