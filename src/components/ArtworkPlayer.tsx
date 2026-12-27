@@ -9,6 +9,7 @@ type RenderDocument = { channel: string; source: string };
 export function ArtworkPlayer({
   artwork,
   onCapture,
+  onDownload,
   disabled = false,
   fit = 'width',
   active = true,
@@ -22,6 +23,7 @@ export function ArtworkPlayer({
   details?: ReactNode;
   disabled?: boolean;
   onCapture: (frame: CapturedFrame) => void;
+  onDownload?: () => void;
 }) {
   const iframes = useRef(new Map<string, HTMLIFrameElement>());
   const container = useRef<HTMLDivElement>(null);
@@ -267,6 +269,18 @@ export function ArtworkPlayer({
               <circle cx="14" cy="14" r="8" fill="currentColor" />
             </svg>
           </button>
+          {onDownload ? (
+            <button
+              aria-label="Download artwork"
+              title="Download captured frame"
+              disabled={capturing}
+              onClick={onDownload}
+            >
+              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M10 2v16m-6-6 6 6 6-6" stroke="currentColor" strokeWidth="1.25" />
+              </svg>
+            </button>
+          ) : null}
         </div>
       </div>
       {restoring ? (

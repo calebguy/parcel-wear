@@ -115,7 +115,7 @@ export function ParcelSearch({
           aria-expanded={open}
           aria-controls={listId}
           aria-activedescendant={open && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
-          placeholder="search parcels, levels, zones…"
+          placeholder="search parcels, lvls, zones…"
           value={query}
           autoComplete="off"
           onFocus={() => setOpen(true)}
@@ -169,7 +169,7 @@ export function ParcelSearch({
               return (
                 <div role="group" aria-label={group} key={group}>
                   <div className="search-group-heading" aria-hidden="true">
-                    {group}
+                    {group === 'Levels' ? 'lvls' : group}
                   </div>
                   {matches.map((option) => {
                     const index = options.indexOf(option);
@@ -206,9 +206,7 @@ export function ParcelSearch({
               );
             })}
           </div>
-          {!options.length ? (
-            <p role="status">no matches — try a token id, level, or zone</p>
-          ) : null}
+          {!options.length ? <p role="status">no matches — try a token id, lvl, or zone</p> : null}
         </div>
       ) : null}
     </div>

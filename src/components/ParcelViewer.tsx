@@ -12,12 +12,10 @@ export function ParcelViewer({
   onRetry,
   onPrint,
   hasDraft = false,
-  frames,
   frame,
   pending,
   showingPrint,
   onCapture,
-  onSelectFrame,
 }: {
   tokenId: number;
   artwork: TokenArtwork | null;
@@ -27,12 +25,10 @@ export function ParcelViewer({
   onRetry: () => void;
   onPrint: () => void;
   hasDraft?: boolean;
-  frames: CapturedFrame[];
   frame: CapturedFrame | null;
   pending: boolean;
   showingPrint: boolean;
   onCapture: (frame: CapturedFrame) => void;
-  onSelectFrame: (id: string) => void;
 }) {
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -102,11 +98,9 @@ export function ParcelViewer({
       {artwork ? (
         <PrintCapture
           artwork={artwork}
-          frames={frames}
           frame={frame}
           pending={pending}
           onCapture={onCapture}
-          onSelectFrame={onSelectFrame}
           onEscape={onEscape}
           details={details}
         />

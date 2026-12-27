@@ -58,17 +58,20 @@ test('zone suggestions exclude combinations absent from the active level', () =>
     })),
   ).toEqual([{ label: 'zone Kairo', count: 13 }]);
 });
-test('level suggestions exclude levels absent from the active zone', () => {
-  expect(
-    searchOptions('levels', facets, { level: '', zone: 'Alto' }).map(({ label, count }) => ({
-      label,
-      count,
-    })),
-  ).toEqual([
-    { label: 'level 17', count: 2 },
-    { label: 'level 18', count: 3 },
-  ]);
-});
+test.each(['levels', 'lvls'])(
+  '%s suggestions exclude levels absent from the active zone',
+  (query) => {
+    expect(
+      searchOptions(query, facets, { level: '', zone: 'Alto' }).map(({ label, count }) => ({
+        label,
+        count,
+      })),
+    ).toEqual([
+      { label: 'lvl 17', count: 2 },
+      { label: 'lvl 18', count: 3 },
+    ]);
+  },
+);
 test('an exact level does not also match higher levels with the same prefix', () => {
   expect(searchOptions('level 1', facets, empty).map((option) => option.filters?.level)).toEqual([
     '1',
@@ -85,17 +88,17 @@ test.each(['lvl 17 alto', 'level 17 zone alto', 'level 17 in alto', 'alto level 
 test('an incompatible zone offers an explicit action to remove the active level', () => {
   expect(searchOptions('alto', facets, { level: '1', zone: '' })).toMatchObject([
     {
-      label: 'View Alto across all levels',
+      label: 'View Alto across all lvls',
       filters: { level: '', zone: 'Alto' },
       count: 5,
-      description: 'Alto isn’t on level 1.',
+      description: 'Alto isn’t on lvl 1.',
     },
   ]);
 });
 test('an incompatible level offers an explicit action to remove the active zone', () => {
   expect(searchOptions('lvl 1', facets, { level: '', zone: 'Alto' })).toMatchObject([
     {
-      label: 'View all zones on level 1',
+      label: 'View all zones on lvl 1',
       filters: { level: '1', zone: '' },
       count: 13,
     },

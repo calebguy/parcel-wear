@@ -77,9 +77,7 @@ export default function App() {
   const [artwork, setArtwork] = useState<TokenArtwork | null>(null);
   const [artError, setArtError] = useState('');
   const [reload, setReload] = useState(0);
-  const [frames, setFrames] = useState<CapturedFrame[]>([]);
-  const frameResources = useRef<CapturedFrame[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [frame, setFrame] = useState<CapturedFrame | null>(null);
   const [productKind, setProductKind] = useState<ProductKind>('shirt');
   const [products, setProducts] = useState<Partial<Record<ProductKind, PrintProduct>>>({});
   const [productErrors, setProductErrors] = useState<Partial<Record<ProductKind, string>>>({});
@@ -101,7 +99,6 @@ export default function App() {
   }, []);
   const [orderError, setOrderError] = useState('');
   const submission = useRef<{ key: string; id: string } | null>(null);
-  const frame = frames.find((item) => item.id === selected) ?? null;
   const regions = garment?.regions ?? (isPoster ? [POSTER_REGION] : STUDY_REGIONS);
   const colors = garment?.colors ?? (isPoster ? POSTER_COLORS : STUDY_COLORS);
   const chosenColor = colors.find((item) => item.name === color) ?? colors[0];
@@ -259,11 +256,8 @@ export default function App() {
     // oxlint-disable-next-line react/set-state-in-effect
     setArtwork(null);
     setArtError('');
-    setFrames([]);
-    setSelected(null);
+    setFrame(null);
     setOrderError('');
-    for (const item of frameResources.current) URL.revokeObjectURL(item.url);
-    frameResources.current = [];
     if (tokenId === null) return;
     api<TokenArtwork>(`/api/tokens/${tokenId}`, { signal: controller.signal })
       .then((next) => {
@@ -276,9 +270,9 @@ export default function App() {
   }, [tokenId, reload]);
   useEffect(
     () => () => {
-      for (const item of frameResources.current) URL.revokeObjectURL(item.url);
+      if (frame) URL.revokeObjectURL(frame.url);
     },
-    [],
+    [frame],
   );
   useEffect(() => {
     if (
@@ -310,13 +304,8 @@ export default function App() {
 
   const capture = useCallback(
     (next: CapturedFrame) => {
-      if (frameResources.current.length === 0) setPrintMode(true);
-      const updated = [...frameResources.current, next].slice(-5);
-      for (const removed of frameResources.current.filter((item) => !updated.includes(item)))
-        URL.revokeObjectURL(removed.url);
-      frameResources.current = updated;
-      setFrames(updated);
-      setSelected(next.id);
+      setFrame(next);
+      setPrintMode(true);
       invalidatePreview();
     },
     [invalidatePreview],
@@ -749,20 +738,12 @@ export default function App() {
                 onClose={closeViewer}
                 onEscape={showProductPanel ? () => setPrintMode(false) : closeViewer}
                 onRetry={() => setReload((value) => value + 1)}
-                frames={frames}
                 frame={frame}
                 pending={pending}
                 showingPrint={showProductPanel}
-                hasDraft={Boolean(design || previewNeedsUpdate) && !frames.length}
+                hasDraft={Boolean(frame || design || previewNeedsUpdate)}
                 onCapture={capture}
                 onPrint={() => setPrintMode(true)}
-                onSelectFrame={(id) => {
-                  if (id !== selected) {
-                    setSelected(id);
-                    invalidatePreview();
-                  }
-                  setPrintMode(true);
-                }}
               />
             ) : null
           }

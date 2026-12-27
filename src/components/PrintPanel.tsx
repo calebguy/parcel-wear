@@ -19,12 +19,15 @@ export function PrintPanel({
     const opener =
       document.activeElement instanceof HTMLElement && document.activeElement !== document.body
         ? document.activeElement
-        : document.querySelector<HTMLButtonElement>('.frame-strip button.selected');
+        : document.querySelector<HTMLButtonElement>('.transport .capture');
     const element = panel.current;
     close.current?.focus({ preventScroll: true });
     return () => {
       if (element?.contains(document.activeElement) || document.activeElement === document.body)
-        opener?.focus({ preventScroll: true });
+        (opener?.isConnected
+          ? opener
+          : document.querySelector<HTMLButtonElement>('.transport .capture')
+        )?.focus({ preventScroll: true });
     };
   }, []);
 

@@ -52,17 +52,13 @@ function filterOption(facets: ParcelFacets, filters: ParcelFilters, label: strin
 }
 
 function alternatives(facets: ParcelFacets, filters: ParcelFilters): SearchOption[] {
-  const description = `${filters.zone} isn’t on level ${filters.level}.`;
+  const description = `${filters.zone} isn’t on lvl ${filters.level}.`;
   return [
-    filterOption(
-      facets,
-      { level: '', zone: filters.zone },
-      `View ${filters.zone} across all levels`,
-    ),
+    filterOption(facets, { level: '', zone: filters.zone }, `View ${filters.zone} across all lvls`),
     filterOption(
       facets,
       { level: filters.level, zone: '' },
-      `View all zones on level ${filters.level}`,
+      `View all zones on lvl ${filters.level}`,
     ),
   ]
     .filter((option) => option.count !== 0)
@@ -82,7 +78,7 @@ export function searchOptions(
     .trim()
     .toLowerCase()
     .replace(/\blvl\b/g, 'level')
-    .replace(/^levels$/, 'level')
+    .replace(/^(?:levels|lvls)$/, 'level')
     .replace(/^zones$/, 'zone');
   const parcelId = parcelIdFromSearch(query);
   const parcel: SearchOption[] =
@@ -109,7 +105,7 @@ export function searchOptions(
       .filter((zone) => zone.toLowerCase().includes(zoneQuery))
       .flatMap((zone) => {
         const next = { level, zone };
-        const option = filterOption(facets, next, `Level ${level} · ${zone}`);
+        const option = filterOption(facets, next, `lvl ${level} · ${zone}`);
         return option.count === 0 ? alternatives(facets, next) : [option];
       });
   }
@@ -120,7 +116,7 @@ export function searchOptions(
     )
     .flatMap((level) => {
       const next = { ...filters, level: String(level) };
-      const option = filterOption(facets, next, `level ${level}`);
+      const option = filterOption(facets, next, `lvl ${level}`);
       if (option.count === 0) return levelMatch ? alternatives(facets, next).slice(1) : [];
       return [{ ...option, group: 'Levels' }];
     });

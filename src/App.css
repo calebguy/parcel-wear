@@ -79,9 +79,7 @@
   justify-content: space-between;
 }
 .moment-heading,
-.player,
-.frames-heading,
-.frame-strip {
+.player {
   max-width: 440px;
   margin-left: auto;
   margin-right: auto;
@@ -107,6 +105,7 @@
   text-decoration: none;
 }
 .parcel-selector > a:hover {
+  font-weight: 500;
   text-decoration: none;
 }
 .product-selector {
@@ -197,62 +196,6 @@
   color: #858585;
   border-color: #383838;
   opacity: 1;
-}
-.moment.has-selection .capture {
-  background: var(--canvas);
-  color: var(--ink);
-}
-.frames-heading {
-  display: flex;
-  justify-content: space-between;
-  color: #999;
-  font: 10px var(--font-ui);
-  letter-spacing: 0.065em;
-  margin-top: 28px;
-  margin-bottom: 12px;
-}
-.frames-heading {
-  align-items: center;
-  min-height: 32px;
-}
-.frame-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.frame-download {
-  min-width: 32px;
-  min-height: 32px;
-  padding: 4px;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font: 18px var(--font-ui);
-}
-.frame-strip {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  min-height: 100px;
-}
-.frame-strip button {
-  width: calc((100% - 32px) / 5);
-  padding: 3px;
-  border: 1px solid transparent;
-}
-.frame-strip button.selected {
-  border-color: var(--ink);
-}
-.frame-strip img {
-  width: 100%;
-  aspect-ratio: 388 / 560;
-  object-fit: cover;
-}
-.frame-strip button > span {
-  display: block;
-  color: #aaa;
-  font: 9px var(--font-ui);
-  padding: 6px 0 2px;
 }
 .art-loading {
   display: flex;
@@ -728,9 +671,6 @@ dialog p {
   }
   .parcel-selector {
     font-size: 13px;
-  }
-  .frame-strip {
-    min-height: 80px;
   }
   .shirt-stage {
     min-height: 360px;
@@ -1257,6 +1197,7 @@ dialog p {
   border: 0;
 }
 .gallery-masthead .parcel-search-field input {
+  min-width: 0;
   font-size: 11px;
 }
 .gallery-masthead .parcel-search-field input::placeholder {
@@ -1282,7 +1223,7 @@ dialog p {
 
 @media (max-width: 900px) {
   .gallery-masthead {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 8px 16px;
   }
   .gallery-masthead .header-actions {
@@ -1375,9 +1316,6 @@ dialog p {
   gap: 12px;
   padding-inline: var(--page-inset);
   background: #000;
-}
-.gallery-workspace.is-viewing:has(.captured-frames:not([hidden])) {
-  --viewer-controls-height: 140px;
 }
 .is-viewing > .explorer {
   min-height: 0;
@@ -1560,21 +1498,8 @@ dialog p {
   }
 }
 @media (max-width: 900px) {
-  .gallery-masthead .header-gallery-controls {
-    grid-column: 1;
-    grid-row: 2;
-  }
-  .gallery-masthead:not(:has(.header-actions)) .header-gallery-controls {
-    grid-column: 1 / -1;
-    justify-self: end;
-  }
-  .gallery-masthead .header-actions {
-    grid-column: 2;
-    grid-row: 2;
-  }
   .header-gallery-controls .gallery-controls {
     gap: 4px;
-    flex-wrap: wrap;
   }
   .header-gallery-controls .gallery-density {
     flex: none;
@@ -1768,38 +1693,6 @@ dialog p {
 }
 .print-moment .parcel-selector {
   font-size: 11px;
-}
-.captured-frames {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 0 0 64px;
-  min-width: 0;
-}
-.captured-frames[hidden] {
-  display: none;
-}
-.captured-frames .frame-download {
-  order: 1;
-  margin-left: auto;
-}
-.print-moment .frame-strip {
-  max-width: none;
-  min-height: 0;
-  margin: 0;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-.print-moment .frame-strip button {
-  width: 36px;
-  flex: 0 0 36px;
-  background: transparent;
-}
-.print-moment .frame-strip button > span {
-  padding: 2px 0 0;
-}
-.print-moment .frame-strip img {
-  display: block;
 }
 .print-panel {
   position: fixed;
