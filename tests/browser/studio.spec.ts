@@ -257,6 +257,38 @@ test('mobile header keeps search inline and only adds a row for active filters',
   await page.screenshot({ path: '/tmp/parcel-mobile-header.png' });
 });
 
+test.describe('touch search', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  for (const mode of ['gallery', 'viewer', 'print']) {
+    test(`tapping suggestions selects filters and parcels from ${mode}`, async ({ page }) => {
+      await openEntry(page);
+      if (mode !== 'gallery') {
+        await page.locator('.explore-card').first().tap();
+        await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
+      }
+      if (mode === 'print') {
+        await page.getByRole('button', { name: 'capture', exact: true }).tap();
+        await expect(page.getByRole('button', { name: 'Close print panel' })).toBeFocused();
+      }
+      const search = page.getByRole('combobox');
+      await search.tap();
+      await page.getByRole('option', { name: 'lvl 7', exact: true }).tap();
+      await expect(page.getByRole('button', { name: 'Remove level 7 filter' })).toBeVisible();
+      await search.tap();
+      await search.fill('Nightrose');
+      await page.getByRole('option', { name: 'zone Nightrose', exact: true }).tap();
+      await expect(
+        page.getByRole('button', { name: 'Remove zone Nightrose filter' }),
+      ).toBeVisible();
+      await search.tap();
+      await search.fill('4795');
+      await page.getByRole('option', { name: /4795/ }).first().tap();
+      await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
+    });
+  }
+});
+
 test('focusing search keeps the header and artwork positions stable', async ({ page }) => {
   await openEntry(page);
   const trigger = page.getByRole('button', { name: 'Search parcels', exact: true });

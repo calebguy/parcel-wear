@@ -1299,6 +1299,9 @@ dialog p {
   z-index: 5;
   background: #000;
 }
+.viewer-open .masthead:has([role='combobox'][aria-expanded='true']) {
+  z-index: 7;
+}
 .gallery-workspace.is-viewing {
   --viewer-controls-height: 60px;
   position: fixed;
