@@ -163,6 +163,14 @@ export function ParcelExplorer({
     setError('');
   }
 
+  function adjustDensity(button: HTMLButtonElement, columns: number) {
+    const nextColumns = Math.max(density.min, Math.min(density.max, columns));
+    if (nextColumns === density.min || nextColumns === density.max) {
+      button.parentElement?.querySelector('input')?.focus({ preventScroll: true });
+    }
+    density.setColumns(nextColumns);
+  }
+
   const controls = (
     <div className="gallery-controls">
       <div className="gallery-results">
@@ -177,7 +185,7 @@ export function ParcelExplorer({
           type="button"
           aria-label="Smaller parcels"
           disabled={density.columns >= density.max}
-          onClick={() => density.setColumns(Math.min(density.max, density.columns + 1))}
+          onClick={(event) => adjustDensity(event.currentTarget, density.columns + 1)}
         >
           −
         </button>
@@ -207,7 +215,7 @@ export function ParcelExplorer({
           type="button"
           aria-label="Larger parcels"
           disabled={density.columns <= density.min}
-          onClick={() => density.setColumns(Math.max(density.min, density.columns - 1))}
+          onClick={(event) => adjustDensity(event.currentTarget, density.columns - 1)}
         >
           +
         </button>
@@ -235,6 +243,7 @@ export function ParcelExplorer({
               <ParcelSearch
                 facets={page.filters ?? { levels: [], zones: [] }}
                 filters={filters}
+                mobileControls={controls}
                 disabled={navigationLocked}
                 onSelect={selectParcel}
                 onChange={changeFilters}

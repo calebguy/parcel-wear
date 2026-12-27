@@ -117,7 +117,7 @@ test('search is always visible and preserves active filters when focus leaves', 
 
 test('guest gallery controls align with the right page inset', async ({ page }) => {
   await openEntry(page);
-  for (const width of [1440, 900, 390]) {
+  for (const width of [1440, 900]) {
     await page.setViewportSize({ width, height: 1000 });
     await expect
       .poll(() =>
@@ -133,16 +133,69 @@ test('guest gallery controls align with the right page inset', async ({ page }) 
   }
 });
 
+test('mobile header keeps search inline and only adds a row for active filters', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openEntry(page);
+  await page.route('**/api/explore*', (route) =>
+    route.fulfill({
+      json: {
+        parcels: [{ id: 4795, name: 'level 13 at {24, 3}', traits: [] }],
+        cursor: null,
+        total: new URL(route.request().url()).searchParams.has('level') ? 82 : 9911,
+        filters: { levels: [7, 10, 13], zones: ['Nightrose'] },
+      },
+    }),
+  );
+  await page.reload();
+  const header = page.getByRole('banner');
+  const search = page.getByRole('combobox', { name: 'Search parcels, levels, and zones' });
+  for (const width of [320, 390, 500]) {
+    await page.setViewportSize({ width, height: 844 });
+    const before = (await header.boundingBox())!;
+    expect(before.height).toBeLessThanOrEqual(58);
+    await expect(search).toBeVisible();
+    await expect(page.locator('.header-gallery-controls')).toBeHidden();
+    const input = (await search.boundingBox())!;
+    expect(input.y + input.height).toBeLessThanOrEqual(before.y + before.height);
+    await search.click();
+    await expect(page.locator('.mobile-search-controls')).toContainText('9,911 parcels');
+    await expect(page.getByRole('slider', { name: 'Parcel size' })).toBeVisible();
+    expect(await header.boundingBox()).toEqual(before);
+    const menu = (await page.locator('.parcel-search-menu').boundingBox())!;
+    expect(menu.x).toBeGreaterThanOrEqual(0);
+    expect(menu.x + menu.width).toBeLessThanOrEqual(width);
+    await search.press('Escape');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  await search.fill('level 13');
+  await search.press('Enter');
+  const pill = page.getByRole('button', { name: 'Remove level 13 filter' });
+  await expect(pill).toBeVisible();
+  expect((await pill.boundingBox())!.y).toBeGreaterThanOrEqual(
+    (await search.boundingBox())!.y + (await search.boundingBox())!.height,
+  );
+  await search.click();
+  await expect(page.locator('.mobile-search-controls')).toContainText('82 parcels');
+  await search.press('Escape');
+  await page.screenshot({ path: '/tmp/parcel-mobile-header-filter.png' });
+  await pill.click();
+  await expect(pill).toHaveCount(0);
+  expect((await header.boundingBox())!.height).toBeLessThanOrEqual(58);
+  await search.press('Escape');
+  await page.screenshot({ path: '/tmp/parcel-mobile-header.png' });
+});
+
 test('focusing search keeps the header and artwork positions stable', async ({ page }) => {
   await openEntry(page);
   const trigger = page.getByRole('button', { name: 'Search parcels', exact: true });
   const search = page.getByRole('combobox', { name: 'Search parcels, levels, and zones' });
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 });
-    await expect(page.getByRole('slider', { name: 'Parcel size' })).toHaveAttribute(
-      'max',
-      String(width === 390 ? 4 : 10),
-    );
+    await expect(
+      page.locator('.header-gallery-controls input[aria-label="Parcel size"]'),
+    ).toHaveAttribute('max', String(width === 390 ? 4 : 10));
     for (const mode of ['gallery', 'viewer']) {
       if (mode === 'viewer') await page.locator('.explore-card').first().click();
       const header = page.getByRole('banner');
@@ -173,13 +226,14 @@ test('gallery density responds to screen size, keyboard, and dragging without fe
   await expect(page.locator('.explore-card')).toHaveCount(3);
   const initialRequests = galleryRequests;
   const slider = page.getByRole('slider', { name: 'Parcel size' });
-  const ticks = page.locator('.gallery-density-ticks > span');
+  const ticks = page.locator('.gallery-density-ticks > span:visible');
   await expect(slider).toHaveValue('7');
   await expect(ticks).toHaveCount(8);
   await page.setViewportSize({ width: 900, height: 900 });
   await expect(slider).toHaveValue('5');
   await expect(ticks).toHaveCount(6);
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('combobox', { name: 'Search parcels, levels, and zones' }).focus();
   await expect(slider).toHaveValue('3');
   await expect(ticks).toHaveCount(4);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
@@ -209,9 +263,11 @@ test('density ticks align with every allowed thumb position in the gallery and s
 }) => {
   await openEntry(page);
   const slider = page.getByRole('slider', { name: 'Parcel size' });
-  const ticks = page.locator('.gallery-density-ticks > span');
+  const ticks = page.locator('.gallery-density-ticks > span:visible');
   for (const width of [390, 900, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
+    if (width === 390)
+      await page.getByRole('combobox', { name: 'Search parcels, levels, and zones' }).focus();
     const modes = width === 390 ? ['gallery'] : ['gallery', 'viewer'];
     for (const mode of modes) {
       if (mode === 'viewer') await page.locator('.explore-card').first().click();
@@ -252,6 +308,7 @@ test('size buttons enlarge and shrink parcels and stop at the limits', async ({ 
     if (mode === 'mobile') {
       await page.getByRole('button', { name: 'Close parcel viewer' }).click();
       await page.setViewportSize({ width: 390, height: 844 });
+      await page.getByRole('combobox', { name: 'Search parcels, levels, and zones' }).focus();
       await expect(slider).toHaveAttribute('max', '4');
     }
     const min = Number(await slider.getAttribute('min'));
@@ -394,7 +451,7 @@ test('touch pinch and Safari gesture events use the same density control', async
   await page.setViewportSize({ width: 390, height: 844 });
   await openEntry(page);
   const grid = page.locator('.parcel-grid');
-  const slider = page.getByRole('slider', { name: 'Parcel size' });
+  const slider = page.locator('.header-gallery-controls input[aria-label="Parcel size"]');
   await expect(slider).toHaveValue('3');
   await grid.evaluate((element) => {
     const touches = [120, 200].map(
@@ -548,7 +605,7 @@ test('infinite scrolling appends results, recovers failed loads, and resets filt
   await expect(page.locator('.explore-card')).toHaveCount(0);
   await expect(page.getByRole('status')).toContainText('No parcels in Empty.');
   await page.getByRole('button', { name: 'remove zone Empty', exact: true }).click();
-  await expect(page.locator('.gallery-result-count')).toHaveText('50 parcels');
+  await expect(page.locator('.gallery-result-count:visible')).toHaveText('50 parcels');
   await expect(page.getByRole('button', { name: 'Remove zone Empty filter' })).toHaveCount(0);
 });
 
@@ -938,7 +995,10 @@ test('optional print controls stay hidden and parcel selection returns to the ga
   await page.getByRole('button', { name: 'capture', exact: true }).click();
   await page.locator('.color-picker summary').click();
   await page.getByRole('button', { name: 'White', exact: true }).click();
-  await expect(page.locator('.color-picker summary')).toContainText('White');
+  await expect(page.locator('.color-picker summary')).toHaveAttribute(
+    'aria-label',
+    'Shirt color: White',
+  );
   await expect(page.getByRole('button', { name: 'White', exact: true })).not.toBeVisible();
 });
 
@@ -1359,7 +1419,7 @@ test('loads real catalog colors even when wallet session restoration fails', asy
   await page.reload();
   await enterParcel(page, 1674);
   await page.getByRole('button', { name: 'capture', exact: true }).click();
-  await expect(page.getByRole('heading', { name: catalogShirt.name })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Shirt size', exact: true })).toBeVisible();
   await page.locator('.color-picker summary').click();
   await expect(page.getByRole('button', { name: 'Neon Pink', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Ink', exact: true })).toHaveCount(0);
@@ -1379,7 +1439,7 @@ test('catalog failure offers a retry instead of substitute colors', async ({ pag
   await expect(page.locator('.color-picker')).toHaveCount(0);
   await page.route('**/api/garment', (route) => route.fulfill({ json: catalogShirt }));
   await page.getByRole('button', { name: 'Retry product options' }).click();
-  await expect(page.getByRole('heading', { name: catalogShirt.name })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Shirt size', exact: true })).toBeVisible();
 });
 test('saved designs handles errors and refreshes its empty state when reopened', async ({
   page,
@@ -1988,6 +2048,47 @@ test('viewer uses the grid shimmer and gallery controls live in the header', asy
   await expect(page.locator('iframe')).toBeVisible();
 });
 
+test('mobile artwork loading keeps a portrait shimmer above the parcel strip', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openEntry(page);
+  let finishLoading!: () => void;
+  const loading = new Promise<void>((resolve) => {
+    finishLoading = resolve;
+  });
+  await page.route('**/api/tokens/*', async (route) => {
+    await loading;
+    await route.fulfill({
+      json: { id: 4795, html: artwork, location: 'level 10 at {24, 3}', owner: '', block: '123' },
+    });
+  });
+  try {
+    await page.locator('.explore-card').first().click();
+    const shimmer = page.locator('.viewer-loading .parcel-skeleton');
+    await expect(shimmer).toBeVisible();
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 500, height: 980 },
+    ]) {
+      await page.setViewportSize(viewport);
+      const skeleton = (await shimmer.boundingBox())!;
+      const strip = (await page.locator('.parcel-grid').boundingBox())!;
+      const details = (await page.locator('.viewer-details').boundingBox())!;
+      expect(skeleton.height).toBeGreaterThan(300);
+      expect(skeleton.width / skeleton.height).toBeCloseTo(388 / 560, 2);
+      expect(skeleton.y + skeleton.height).toBeLessThan(details.y);
+      expect(details.y + details.height).toBeLessThan(strip.y);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+    }
+  } finally {
+    finishLoading();
+  }
+  await expect(page.locator('.viewer-loading')).toHaveCount(0);
+  await expect(page.locator('iframe')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
+});
+
 test('contextual search counts combinations and makes filter recovery explicit', async ({
   page,
 }) => {
@@ -2017,11 +2118,11 @@ test('contextual search counts combinations and makes filter recovery explicit',
     });
   });
   await page.reload();
-  await expect(page.locator('.gallery-result-count')).toHaveText('22 parcels');
+  await expect(page.locator('.gallery-result-count:visible')).toHaveText('22 parcels');
   const search = await openSearch(page);
   await search.fill('level 1');
   await search.press('Enter');
-  await expect(page.locator('.gallery-result-count')).toHaveText('13 parcels');
+  await expect(page.locator('.gallery-result-count:visible')).toHaveText('13 parcels');
   await search.fill('zone');
   await expect(
     page.getByRole('group', { name: 'Zones', exact: true }).getByRole('option'),
@@ -2036,20 +2137,20 @@ test('contextual search counts combinations and makes filter recovery explicit',
   await expect(page.getByRole('button', { name: 'Remove level 1 filter' })).toBeVisible();
   await recovery.click();
   await expect(page.getByRole('button', { name: 'Remove level 1 filter' })).toHaveCount(0);
-  await expect(page.locator('.gallery-result-count')).toHaveText('5 parcels');
+  await expect(page.locator('.gallery-result-count:visible')).toHaveText('5 parcels');
   await search.fill('level');
   await expect(
     page.getByRole('group', { name: 'Levels', exact: true }).getByRole('option'),
   ).toHaveCount(2);
   await search.fill('lvl 17 alto');
   await search.press('Enter');
-  await expect(page.locator('.gallery-result-count')).toHaveText('2 parcels');
+  await expect(page.locator('.gallery-result-count:visible')).toHaveText('2 parcels');
   await expect(page.getByRole('button', { name: 'Remove level 17 filter' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Remove zone Alto filter' })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'clear all', exact: true }).click();
-  await expect(page.locator('.gallery-result-count')).toHaveText('22 parcels');
+  await expect(page.locator('.gallery-result-count:visible')).toHaveText('22 parcels');
   await search.fill('level 1 alto');
   await expect(page.getByRole('option')).toHaveCount(2);
   await search.press('ArrowDown');
@@ -2203,9 +2304,47 @@ test('mobile printing overlays a bottom sheet without moving the explorer', asyn
   const panel = page.getByRole('dialog', { name: 'your print' });
   await expect(panel).toBeVisible();
   const sheet = (await panel.boundingBox())!;
-  expect(sheet.y).toBeGreaterThan(200);
+  expect(sheet.height).toBeCloseTo(844 * 0.85, 0);
   expect(sheet.y + sheet.height).toBeCloseTo(844, 0);
   expect(sheet.width).toBe(390);
+  const handle = page.getByRole('slider', { name: 'Print panel height' });
+  await expect(handle).toBeVisible();
+  const grip = (await handle.boundingBox())!;
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2, 10, { steps: 8 });
+  await page.mouse.up();
+  await expect(handle).toHaveAttribute('aria-valuenow', '95');
+  const raised = (await panel.boundingBox())!;
+  expect(raised.y).toBeLessThan(sheet.y);
+  expect(raised.y + raised.height).toBeCloseTo(844, 0);
+
+  const touch = await page.context().newCDPSession(page);
+  const raisedGrip = (await handle.boundingBox())!;
+  const point = { x: 195, y: raisedGrip.y + raisedGrip.height / 2 };
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+  await touch.send('Input.dispatchTouchEvent', {
+    type: 'touchMove',
+    touchPoints: [{ ...point, y: point.y + 200 }],
+  });
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  expect((await panel.boundingBox())!.y).toBeGreaterThan(raised.y + 190);
+  await touch.detach();
+
+  await handle.focus();
+  await page.keyboard.press('Home');
+  await expect(handle).toHaveAttribute('aria-valuenow', '30');
+  await page.keyboard.press('ArrowUp');
+  await expect(handle).toHaveAttribute('aria-valuenow', '35');
+  const lowered = await panel.boundingBox();
+  const content = page.locator('.print-panel-content');
+  await content.hover();
+  await page.mouse.wheel(0, 200);
+  await expect.poll(() => content.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  expect(await panel.boundingBox()).toEqual(lowered);
+  await handle.focus();
+  await page.keyboard.press('End');
+  await expect(handle).toHaveAttribute('aria-valuenow', '95');
   expect(await viewer.boundingBox()).toEqual(bounds);
   expect(await grid.evaluate((element) => element.scrollLeft)).toBe(200);
   await page.getByRole('button', { name: 'Poster', exact: true }).click();

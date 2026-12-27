@@ -1,0 +1,258 @@
+{
+  "product": "Comfort Colors Garment-Dyed Heavyweight T-Shirt",
+  "source": "Fourthwall designer, Front2 and Back2 views",
+  "width": 2048,
+  "height": 2048,
+  "colors": [
+    {
+      "color": "Black",
+      "front": "black-front.png",
+      "back": "black-back.png"
+    },
+    {
+      "color": "True Navy",
+      "front": "true-navy-front.png",
+      "back": "true-navy-back.png"
+    },
+    {
+      "color": "Graphite",
+      "front": "graphite-front.png",
+      "back": "graphite-back.png"
+    },
+    {
+      "color": "Navy",
+      "front": "navy-front.png",
+      "back": "navy-back.png"
+    },
+    {
+      "color": "Sage",
+      "front": "sage-front.png",
+      "back": "sage-back.png"
+    },
+    {
+      "color": "Midnight",
+      "front": "midnight-front.png",
+      "back": "midnight-back.png"
+    },
+    {
+      "color": "Pepper",
+      "front": "pepper-front.png",
+      "back": "pepper-back.png"
+    },
+    {
+      "color": "Hemp",
+      "front": "hemp-front.png",
+      "back": "hemp-back.png"
+    },
+    {
+      "color": "Grape",
+      "front": "grape-front.png",
+      "back": "grape-back.png"
+    },
+    {
+      "color": "Denim",
+      "front": "denim-front.png",
+      "back": "denim-back.png"
+    },
+    {
+      "color": "Blue Spruce",
+      "front": "blue-spruce-front.png",
+      "back": "blue-spruce-back.png"
+    },
+    {
+      "color": "Red",
+      "front": "red-front.png",
+      "back": "red-back.png"
+    },
+    {
+      "color": "Brick",
+      "front": "brick-front.png",
+      "back": "brick-back.png"
+    },
+    {
+      "color": "Emerald",
+      "front": "emerald-front.png",
+      "back": "emerald-back.png"
+    },
+    {
+      "color": "Berry",
+      "front": "berry-front.png",
+      "back": "berry-back.png"
+    },
+    {
+      "color": "Mystic Blue",
+      "front": "mystic-blue-front.png",
+      "back": "mystic-blue-back.png"
+    },
+    {
+      "color": "Espresso",
+      "front": "espresso-front.png",
+      "back": "espresso-back.png"
+    },
+    {
+      "color": "Moss",
+      "front": "moss-front.png",
+      "back": "moss-back.png"
+    },
+    {
+      "color": "Flo Blue",
+      "front": "flo-blue-front.png",
+      "back": "flo-blue-back.png"
+    },
+    {
+      "color": "Wine",
+      "front": "wine-front.png",
+      "back": "wine-back.png"
+    },
+    {
+      "color": "Crimson",
+      "front": "crimson-front.png",
+      "back": "crimson-back.png"
+    },
+    {
+      "color": "Light Green",
+      "front": "light-green-front.png",
+      "back": "light-green-back.png"
+    },
+    {
+      "color": "Blue Jean",
+      "front": "blue-jean-front.png",
+      "back": "blue-jean-back.png"
+    },
+    {
+      "color": "Watermelon",
+      "front": "watermelon-front.png",
+      "back": "watermelon-back.png"
+    },
+    {
+      "color": "Yam",
+      "front": "yam-front.png",
+      "back": "yam-back.png"
+    },
+    {
+      "color": "Sandstone",
+      "front": "sandstone-front.png",
+      "back": "sandstone-back.png"
+    },
+    {
+      "color": "Paprika",
+      "front": "paprika-front.png",
+      "back": "paprika-back.png"
+    },
+    {
+      "color": "Ice Blue",
+      "front": "ice-blue-front.png",
+      "back": "ice-blue-back.png"
+    },
+    {
+      "color": "Grey",
+      "front": "grey-front.png",
+      "back": "grey-back.png"
+    },
+    {
+      "color": "Violet",
+      "front": "violet-front.png",
+      "back": "violet-back.png"
+    },
+    {
+      "color": "Neon Pink",
+      "front": "neon-pink-front.png",
+      "back": "neon-pink-back.png"
+    },
+    {
+      "color": "Seafoam",
+      "front": "seafoam-front.png",
+      "back": "seafoam-back.png"
+    },
+    {
+      "color": "Burnt orange",
+      "front": "burnt-orange-front.png",
+      "back": "burnt-orange-back.png"
+    },
+    {
+      "color": "Crunchberry",
+      "front": "crunchberry-front.png",
+      "back": "crunchberry-back.png"
+    },
+    {
+      "color": "Granite",
+      "front": "granite-front.png",
+      "back": "granite-back.png"
+    },
+    {
+      "color": "Khaki",
+      "front": "khaki-front.png",
+      "back": "khaki-back.png"
+    },
+    {
+      "color": "Washed Denim",
+      "front": "washed-denim-front.png",
+      "back": "washed-denim-back.png"
+    },
+    {
+      "color": "Terracotta",
+      "front": "terracotta-front.png",
+      "back": "terracotta-back.png"
+    },
+    {
+      "color": "Bay",
+      "front": "bay-front.png",
+      "back": "bay-back.png"
+    },
+    {
+      "color": "Mustard",
+      "front": "mustard-front.png",
+      "back": "mustard-back.png"
+    },
+    {
+      "color": "Lagoon Blue",
+      "front": "lagoon-blue-front.png",
+      "back": "lagoon-blue-back.png"
+    },
+    {
+      "color": "Blossom",
+      "front": "blossom-front.png",
+      "back": "blossom-back.png"
+    },
+    {
+      "color": "Orchid",
+      "front": "orchid-front.png",
+      "back": "orchid-back.png"
+    },
+    {
+      "color": "Chalky Mint",
+      "front": "chalky-mint-front.png",
+      "back": "chalky-mint-back.png"
+    },
+    {
+      "color": "Island Reef",
+      "front": "island-reef-front.png",
+      "back": "island-reef-back.png"
+    },
+    {
+      "color": "Ivory",
+      "front": "ivory-front.png",
+      "back": "ivory-back.png"
+    },
+    {
+      "color": "Butter",
+      "front": "butter-front.png",
+      "back": "butter-back.png"
+    },
+    {
+      "color": "Neon Lemon",
+      "front": "neon-lemon-front.png",
+      "back": "neon-lemon-back.png"
+    },
+    {
+      "color": "Chambray",
+      "front": "chambray-front.png",
+      "back": "chambray-back.png"
+    },
+    {
+      "color": "White",
+      "front": "white-front.png",
+      "back": "white-back.png"
+    }
+  ]
+}

@@ -477,6 +477,9 @@ export default function App() {
             <ShirtPreview
               frame={frame}
               color={chosenColor?.hex ?? '#222321'}
+              photoColor={
+                garment?.id === COMFORT_COLORS_TEMPLATE_ID ? chosenColor?.name : undefined
+              }
               ratio={region.width / region.height}
               placement={placement}
               side={region.side === 'back' ? 'back' : 'front'}
@@ -487,87 +490,86 @@ export default function App() {
       <div className="shirt-controls">
         {productReady ? (
           <>
-            <div className="shirt-name">
-              <h2>
-                {garment?.name ?? (isPoster ? 'Enhanced Matte Paper Poster' : 'Terraform tee')}
-              </h2>
-              {garment?.id === COMFORT_COLORS_TEMPLATE_ID ? (
-                <p className="product-materials">
-                  100% ring-spun cotton · 6.1 oz heavyweight fabric. Garment-dyed for a soft feel,
-                  with a relaxed fit.
-                </p>
-              ) : null}
-              {garment?.id === POSTER_TEMPLATE_ID ? (
-                <p className="product-materials">
-                  189 g/m² matte paper · 0.26 mm thick. Printed with water-based inks.
-                </p>
+            {garment?.id === COMFORT_COLORS_TEMPLATE_ID ? (
+              <p className="product-materials">
+                100% ring-spun cotton · 6.1 oz heavyweight fabric. Garment-dyed for a soft feel,
+                with a relaxed fit.
+              </p>
+            ) : null}
+            {garment?.id === POSTER_TEMPLATE_ID ? (
+              <p className="product-materials">
+                189 g/m² matte paper · 0.26 mm thick. Printed with water-based inks.
+              </p>
+            ) : null}
+            <div className="product-options">
+              {!isPoster && (
+                <details className="color-picker">
+                  <summary
+                    aria-label={`Shirt color: ${chosenColor?.name ?? 'choose color'}`}
+                    title={chosenColor?.name}
+                  >
+                    <i style={{ background: chosenColor?.hex }} />
+                    <svg
+                      className="color-chevron"
+                      width="16"
+                      height="16"
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      aria-hidden="true"
+                    >
+                      <path d="m4 6 4 4 4-4" />
+                    </svg>
+                  </summary>
+                  <div className="color-row">
+                    <div className="swatches" role="group" aria-label="Shirt color">
+                      {colors.map((item) => (
+                        <button
+                          key={item.name}
+                          className={chosenColor?.name === item.name ? 'selected' : ''}
+                          disabled={pending}
+                          onClick={(event) => {
+                            event.currentTarget.closest('details')?.removeAttribute('open');
+                            if (chosenColor?.name === item.name) return;
+                            setColor(item.name);
+                            setSize(item.sizes.includes(size) ? size : (item.sizes[0] ?? ''));
+                            invalidatePreview();
+                          }}
+                          aria-label={item.name}
+                          aria-pressed={chosenColor?.name === item.name}
+                        >
+                          <i style={{ background: item.hex }} />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </details>
+              )}
+              {garment ? (
+                <div
+                  className="sizes"
+                  role="group"
+                  aria-label={isPoster ? 'Poster size' : 'Shirt size'}
+                >
+                  {chosenColor?.sizes.map((value) => (
+                    <button
+                      disabled={pending}
+                      key={value}
+                      className={chosenSize === value ? 'selected' : ''}
+                      aria-pressed={chosenSize === value}
+                      onClick={() => {
+                        if (chosenSize === value) return;
+                        setSize(value);
+                        invalidatePreview();
+                      }}
+                    >
+                      {value}
+                    </button>
+                  ))}
+                </div>
               ) : null}
             </div>
-            {!isPoster && (
-              <details className="color-picker">
-                <summary>
-                  <i style={{ background: chosenColor?.hex }} />
-                  {chosenColor?.name}
-                  <svg
-                    className="color-chevron"
-                    width="16"
-                    height="16"
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    aria-hidden="true"
-                  >
-                    <path d="m4 6 4 4 4-4" />
-                  </svg>
-                </summary>
-                <div className="color-row">
-                  <div className="swatches" role="group" aria-label="Shirt color">
-                    {colors.map((item) => (
-                      <button
-                        key={item.name}
-                        className={chosenColor?.name === item.name ? 'selected' : ''}
-                        disabled={pending}
-                        onClick={(event) => {
-                          event.currentTarget.closest('details')?.removeAttribute('open');
-                          if (chosenColor?.name === item.name) return;
-                          setColor(item.name);
-                          setSize(item.sizes.includes(size) ? size : (item.sizes[0] ?? ''));
-                          invalidatePreview();
-                        }}
-                        aria-label={item.name}
-                        aria-pressed={chosenColor?.name === item.name}
-                      >
-                        <i style={{ background: item.hex }} />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </details>
-            )}
-            {garment ? (
-              <div
-                className="sizes"
-                role="group"
-                aria-label={isPoster ? 'Poster size' : 'Shirt size'}
-              >
-                {chosenColor?.sizes.map((value) => (
-                  <button
-                    disabled={pending}
-                    key={value}
-                    className={chosenSize === value ? 'selected' : ''}
-                    aria-pressed={chosenSize === value}
-                    onClick={() => {
-                      if (chosenSize === value) return;
-                      setSize(value);
-                      invalidatePreview();
-                    }}
-                  >
-                    {value}
-                  </button>
-                ))}
-              </div>
-            ) : null}
             <PlacementControls
               regions={regions}
               region={region}

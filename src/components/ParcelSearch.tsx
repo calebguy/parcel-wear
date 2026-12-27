@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { ParcelFacets } from '../../shared/types';
 import { searchOptions, type ParcelFilters, type SearchOption } from '../lib/parcel-search';
 export type { ParcelFacets } from '../../shared/types';
@@ -9,11 +9,13 @@ const SEARCH_GROUPS = ['Parcels', 'Matches', 'Levels', 'Zones', 'Other results']
 export function ParcelSearch({
   facets,
   filters,
+  mobileControls,
   onChange,
   onSelect,
   disabled = false,
 }: {
   disabled?: boolean;
+  mobileControls?: ReactNode;
   facets: ParcelFacets;
   filters: ParcelFilters;
   onChange: (filters: ParcelFilters) => void;
@@ -72,32 +74,37 @@ export function ParcelSearch({
         </svg>
       </button>
       <div className="parcel-search-field">
-        {(['level', 'zone'] as const)
-          .filter((kind) => filters[kind])
-          .map((kind) => (
-            <button
-              className="search-filter"
-              key={kind}
-              aria-label={`Remove ${kind} ${filters[kind]} filter`}
-              onClick={() => {
-                onChange({ ...filters, [kind]: '' });
-                input.current?.focus();
-              }}
-            >
-              {kind === 'level' ? 'lvl' : 'zone'} {filters[kind]} <span aria-hidden="true">×</span>
-            </button>
-          ))}
-        {filters.level && filters.zone ? (
-          <button
-            type="button"
-            className="search-reset"
-            onClick={() => {
-              onChange({ level: '', zone: '' });
-              input.current?.focus();
-            }}
-          >
-            clear all
-          </button>
+        {filters.level || filters.zone ? (
+          <div className="search-filters">
+            {(['level', 'zone'] as const)
+              .filter((kind) => filters[kind])
+              .map((kind) => (
+                <button
+                  className="search-filter"
+                  key={kind}
+                  aria-label={`Remove ${kind} ${filters[kind]} filter`}
+                  onClick={() => {
+                    onChange({ ...filters, [kind]: '' });
+                    input.current?.focus();
+                  }}
+                >
+                  {kind === 'level' ? 'lvl' : 'zone'} {filters[kind]}{' '}
+                  <span aria-hidden="true">×</span>
+                </button>
+              ))}
+            {filters.level && filters.zone ? (
+              <button
+                type="button"
+                className="search-reset"
+                onClick={() => {
+                  onChange({ level: '', zone: '' });
+                  input.current?.focus();
+                }}
+              >
+                clear all
+              </button>
+            ) : null}
+          </div>
         ) : null}
         <input
           ref={input}
@@ -154,6 +161,7 @@ export function ParcelSearch({
       </div>
       {open ? (
         <div className="parcel-search-menu">
+          {mobileControls ? <div className="mobile-search-controls">{mobileControls}</div> : null}
           <div ref={list} id={listId} role="listbox" aria-label="Parcel search suggestions">
             {SEARCH_GROUPS.map((group) => {
               const matches = options.filter((option) => option.group === group);

@@ -284,6 +284,12 @@
   height: auto;
   max-height: 560px;
 }
+.shirt-print-boundary {
+  opacity: 0;
+}
+.garment:has(.placement-controls details[open]) .shirt-print-boundary {
+  opacity: 0.4;
+}
 .poster {
   display: block;
   width: 62%;
@@ -296,12 +302,8 @@
   margin: 0;
   padding-top: 28px;
 }
-.shirt-name h2 {
-  font-size: 15px;
-  line-height: 1.65;
-}
 .product-materials {
-  margin-top: 8px;
+  margin: 0;
   color: var(--muted);
   font-size: 11px;
   line-height: 1.7;
@@ -320,15 +322,37 @@
   flex-wrap: wrap;
   font-variant-numeric: tabular-nums;
 }
+.product-options {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 20px 0 24px;
+}
 .color-picker {
-  margin: 20px 0;
+  flex: 0 0 72px;
+  min-width: 0;
+}
+.product-options .sizes {
+  margin: 0;
+}
+.product-options:has(.color-picker) .sizes {
+  flex: 4 1 248px;
+  gap: 4px;
+}
+.product-options:has(.color-picker) .sizes button {
+  flex: 1 0 32px;
+  min-width: 32px;
+  min-height: 44px;
+  padding: 8px 4px;
 }
 .color-picker > summary {
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 44px;
-  padding: 12px;
+  padding: 10px 8px;
   border: 1px solid var(--line);
   cursor: pointer;
   list-style: none;
@@ -338,6 +362,7 @@
   display: none;
 }
 .color-picker > summary > i {
+  flex-shrink: 0;
   width: 17px;
   height: 17px;
   border: 1px solid #ffffff30;
@@ -351,9 +376,14 @@
   transform: rotate(180deg);
 }
 .color-row {
+  position: absolute;
+  z-index: 2;
+  top: 52px;
+  left: 0;
+  right: 0;
   padding: 12px;
   border: 1px solid var(--line);
-  border-top: 0;
+  background: #080808;
 }
 .swatches {
   display: flex;
@@ -743,9 +773,6 @@ dialog p {
   .shirt-controls {
     padding-top: 24px;
   }
-  .shirt-name h2 {
-    font-size: 15px;
-  }
   .mockup-gallery {
     display: flex;
     flex-direction: column;
@@ -1028,6 +1055,12 @@ dialog p {
 }
 .parcel-search-field input:focus-visible {
   outline: none;
+}
+.search-filters {
+  display: contents;
+}
+.mobile-search-controls {
+  display: none;
 }
 .search-filter {
   display: flex;
@@ -1462,6 +1495,8 @@ dialog p {
   white-space: nowrap;
 }
 .viewer-loading {
+  flex: 1;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1507,8 +1542,8 @@ dialog p {
     overscroll-behavior: contain;
     touch-action: pan-x;
   }
-  .is-viewing .explore-card,
-  .is-viewing .parcel-skeleton {
+  .is-viewing .parcel-grid > .explore-card,
+  .is-viewing .parcel-grid > .parcel-skeleton {
     flex: 0 0 67px;
     height: 97px;
   }
@@ -1578,22 +1613,93 @@ dialog p {
   }
 }
 @media (max-width: 700px) {
-  .viewer-open .header-gallery-controls .gallery-density {
+  .gallery-masthead {
+    position: relative;
+    grid-template-columns: auto 36px minmax(0, 1fr) auto;
+    gap: 8px;
+    min-height: 56px;
+    padding: 8px 12px;
+  }
+  .gallery-masthead .wordmark {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .gallery-masthead .header-search,
+  .gallery-masthead .parcel-search,
+  .gallery-masthead .parcel-search-field {
+    display: contents;
+  }
+  .gallery-masthead .search-trigger {
+    grid-column: 2;
+    grid-row: 1;
+    min-height: 40px;
+  }
+  .gallery-masthead .parcel-search-field input {
+    grid-column: 3;
+    grid-row: 1;
+    min-width: 0;
+    min-height: 40px;
+    width: 100%;
+  }
+  .gallery-masthead .search-clear {
+    grid-column: 4;
+    grid-row: 1;
+  }
+  .gallery-masthead .search-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-width: 0;
+  }
+  .gallery-masthead .header-gallery-controls {
     display: none;
+  }
+  .gallery-masthead .header-actions {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+  .gallery-masthead .parcel-search-menu {
+    z-index: 6;
+    left: 12px;
+    right: 12px;
+  }
+  .gallery-masthead .parcel-search-menu [role='listbox'] {
+    max-height: min(280px, calc(100dvh - var(--masthead-height, 56px) - 76px));
+  }
+  .mobile-search-controls {
+    display: block;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .mobile-search-controls .gallery-controls {
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .mobile-search-controls .gallery-results {
+    width: auto;
+    margin: 0;
+  }
+  .mobile-search-controls .gallery-density {
+    flex: 0 1 140px;
+    gap: 8px;
   }
 }
 .viewer-loading-skeleton {
+  container-type: size;
   justify-content: flex-start;
-  padding: 0 0 60px;
+  padding: 0 0 20px;
 }
 .viewer-loading-skeleton .parcel-skeleton {
-  width: 100%;
-  max-width: calc((100dvh - var(--masthead-height, 60px) - 68px) * 388 / 560);
+  width: min(100cqw, calc(100cqh * 388 / 560));
+  height: auto;
   flex: none;
 }
 @media (max-width: 700px) {
-  .viewer-loading-skeleton .parcel-skeleton {
-    max-width: calc((100dvh - var(--masthead-height, 60px) - 178px) * 388 / 560);
+  .viewer-loading-skeleton {
+    padding-bottom: 56px;
   }
 }
 
@@ -1731,13 +1837,16 @@ dialog p {
   z-index: 5;
   top: var(--masthead-height, 60px);
   right: var(--page-inset);
-  bottom: 12px;
+  bottom: 0;
   width: min(440px, calc(50vw - 24px));
   display: flex;
   flex-direction: column;
   background: #080808;
   border: 1px solid #303030;
   box-shadow: -12px 0 32px #0006;
+}
+.print-panel-handle {
+  display: none;
 }
 .print-panel-heading {
   display: flex;
@@ -1771,22 +1880,22 @@ dialog p {
 .print-panel .garment {
   min-width: 0;
 }
-.is-printing .shirt-stage {
+.print-panel .shirt-stage {
   min-height: 0;
   height: min(48dvh, 500px);
   background: #101010;
 }
-.is-printing .shirt,
-.is-printing .poster {
+.print-panel .shirt,
+.print-panel .poster {
   max-height: 100%;
   width: auto;
   max-width: 100%;
   margin: 0;
 }
-.is-printing .mockup-zoom > img {
+.print-panel .mockup-zoom > img {
   height: min(48dvh, 500px);
 }
-.is-printing .mockup-thumbnails {
+.print-panel .mockup-thumbnails {
   max-height: min(48dvh, 500px);
 }
 @media (max-width: 700px) {
@@ -1806,14 +1915,40 @@ dialog p {
     flex-shrink: 0;
   }
   .print-panel {
+    z-index: 6;
     top: auto;
     right: 0;
     bottom: 0;
     width: 100%;
-    max-height: 70dvh;
+    height: var(--print-panel-height, 85dvh);
+    max-height: 95dvh;
     border-radius: 16px 16px 0 0;
     box-shadow: 0 -12px 32px #0006;
     padding-bottom: env(safe-area-inset-bottom);
+  }
+  .print-panel-handle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    height: 32px;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+  }
+  .print-panel-handle:active {
+    cursor: grabbing;
+  }
+  .print-panel-handle:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: -4px;
+    border-radius: 16px 16px 0 0;
+  }
+  .print-panel-handle > span {
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--muted);
   }
   .print-panel .shirt-stage,
   .print-panel .mockup-zoom > img {

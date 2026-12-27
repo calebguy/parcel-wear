@@ -1,4 +1,6 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
+import { usePrintPanelDrag } from './usePrintPanelDrag';
 
 export function PrintPanel({
   children,
@@ -9,6 +11,7 @@ export function PrintPanel({
   header: ReactNode;
   onClose: () => void;
 }) {
+  const { height, handleProps } = usePrintPanelDrag();
   const panel = useRef<HTMLElement>(null);
   const close = useRef<HTMLButtonElement>(null);
 
@@ -25,8 +28,17 @@ export function PrintPanel({
     };
   }, []);
 
-  return (
-    <aside ref={panel} className="print-panel" role="dialog" aria-label="your print">
+  return createPortal(
+    <aside
+      ref={panel}
+      className="print-panel"
+      style={{ '--print-panel-height': `${height}dvh` } as CSSProperties}
+      role="dialog"
+      aria-label="your print"
+    >
+      <div className="print-panel-handle" {...handleProps}>
+        <span aria-hidden="true" />
+      </div>
       <div className="print-panel-heading">
         {header}
         <button ref={close} type="button" onClick={onClose} aria-label="Close print panel">
@@ -36,6 +48,7 @@ export function PrintPanel({
         </button>
       </div>
       <div className="print-panel-content">{children}</div>
-    </aside>
+    </aside>,
+    document.body,
   );
 }
