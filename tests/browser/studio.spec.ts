@@ -696,9 +696,7 @@ test('limits saved frames to five', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Select captured frame/ })).toHaveCount(5);
 });
 
-test('edits back placement, reviews mockups, and creates checkout from the reviewed design', async ({
-  page,
-}) => {
+test('automatically fits the back print and reaches checkout with one click', async ({ page }) => {
   const { generatePrivateKey, privateKeyToAccount } = await import('viem/accounts');
   const { hexToString } = await import('viem');
   const account = privateKeyToAccount(generatePrivateKey());
@@ -762,6 +760,7 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
   let phase = 'saved';
   let productRequests = 0;
   let savedRegion = '';
+  let savedSize = 'M';
   let savedPlacement: unknown;
   const submittedIds: string[] = [];
   const mockups = [
@@ -803,6 +802,7 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
     });
   });
   await page.route('**/api/designs/*/preview', (route) => {
+    savedSize = route.request().postDataJSON().size;
     phase = 'preview_ready';
     return route.fulfill({
       json: {
@@ -818,7 +818,7 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
     productRequests++;
     expect(route.request().postDataJSON()).toEqual({
       color: 'Black',
-      size: 'M',
+      size: 'L',
       region: 'back_large',
     });
     phase = 'ready';
@@ -831,7 +831,7 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
         token_id: 1674,
         status: phase,
         color: 'Black',
-        size: 'M',
+        size: savedSize,
         region: savedRegion,
         mockups,
         checkout_url:
@@ -857,38 +857,16 @@ test('edits back placement, reviews mockups, and creates checkout from the revie
     'aria-pressed',
     'true',
   );
-  await page.getByText('Adjust', { exact: true }).click();
-  await page.getByRole('slider', { name: /^Size\b/ }).fill('60');
-  await page.getByRole('slider', { name: 'Horizontal' }).fill('25');
-  await page.getByRole('slider', { name: 'Vertical' }).fill('75');
-  await page.getByRole('button', { name: 'preview', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'View mockup 1' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /View mockup / })).toHaveCount(1);
-  await expect(
-    page.locator('.mockup-gallery img[src="https://example.com/back-0.png"]'),
-  ).toHaveCount(0);
-  expect(productRequests).toBe(0);
-  expect(savedPlacement).toEqual({ scale: 0.6, x: 0.25, y: 0.75 });
-  await page.getByRole('button', { name: 'Select captured frame 1' }).click();
-  await page.getByRole('button', { name: 'Back only', exact: true }).click();
-  await page.getByRole('button', { name: 'M', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'View mockup 1' }).click();
-  await expect(page.getByRole('img', { name: 'Fourthwall mockup 1' })).toHaveAttribute(
-    'src',
-    mockups[2].url,
-  );
-  await page.getByRole('slider', { name: /^Size\b/ }).fill('70');
-  await expect(page.getByRole('group', { name: 'Mockup views' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'update preview', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeVisible();
-  expect(new Set(submittedIds).size).toBe(2);
+  await expect(page.getByText('Adjust', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'L', exact: true }).click();
   await page.route('https://example.fourthwall.com/**', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<h1>Mock checkout</h1>' }),
   );
+  expect(productRequests).toBe(0);
   await page.getByRole('button', { name: 'Checkout', exact: true }).click();
   await expect(page).toHaveURL(/example\.fourthwall\.com\/cart\/checkout\?products=/);
+  expect(savedPlacement).toEqual({ scale: 1, x: 0.5, y: 0.5 });
+  expect(submittedIds).toHaveLength(1);
   expect(uploadedSize).toEqual({ width: 1200, height: 1500 });
   expect(productRequests).toBe(1);
 });
@@ -972,8 +950,7 @@ test('restores only product photos for a prepared shirt on mobile', async ({ pag
   await expect(page.locator('.enlarged-mockup-label')).toHaveText('front · blank');
   await page.keyboard.press('Escape');
   await expect(page.locator('dialog[open]')).toHaveCount(0);
-  await page.getByText('Adjust', { exact: true }).click();
-  await page.getByRole('slider', { name: 'Vertical' }).fill('50');
+  await page.getByRole('button', { name: 'Front only', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Checkout', exact: true })).toHaveCount(0);
 });
 
@@ -1002,7 +979,7 @@ test('optional print controls stay hidden and parcel selection returns to the ga
   await expect(page.getByRole('button', { name: 'White', exact: true })).not.toBeVisible();
 });
 
-test('poster selection preserves captured background colors through preview, export, and checkout', async ({
+test('poster checkout preserves captured colors and invalidates prepared designs when options change', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -1106,6 +1083,14 @@ test('poster selection preserves captured background colors through preview, exp
       region: 'default',
     });
     productRequests++;
+    if (productRequests <= 2)
+      return route.fulfill({
+        json: {
+          ...currentDesign,
+          status: 'checkout_busy',
+          error: 'The shop is busy. Your design is saved.',
+        },
+      });
     return route.fulfill({
       json: {
         ...currentDesign,
@@ -1152,16 +1137,15 @@ test('poster selection preserves captured background colors through preview, exp
   }
   await page.setViewportSize({ width: 390, height: 844 });
 
-  await page.getByText('Adjust', { exact: true }).click();
-  await expect(page.getByRole('slider', { name: /^Size\b/ })).toHaveValue('90');
+  await expect(page.getByText('Adjust', { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('button', { name: '18" x 24"', exact: true }).click();
   await expect(page.locator('.poster')).toHaveAttribute('viewBox', '0 0 5400 7200');
-  await page.getByRole('button', { name: 'preview', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeVisible({
+  await page.getByRole('button', { name: 'Checkout', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'retry checkout', exact: true })).toBeVisible({
     timeout: 15_000,
   });
-  expect(productRequests).toBe(0);
+  expect(productRequests).toBe(1);
   const exported = await page.evaluate(
     async (bytes) => {
       const bitmap = await createImageBitmap(
@@ -1184,17 +1168,17 @@ test('poster selection preserves captured background colors through preview, exp
   );
   expect(exported).toEqual({ width: 5400, height: 7200, corner: [53, 69, 60, 255] });
   await page.getByRole('button', { name: '12" x 18"', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'retry checkout', exact: true })).toHaveCount(0);
   await expect(page.locator('.poster')).toHaveAttribute('viewBox', '0 0 3600 5400');
   await page.getByRole('button', { name: 'Shirt', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'retry checkout', exact: true })).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'Mockup views' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Select captured frame 1' })).toBeVisible();
   await page.getByRole('button', { name: 'Poster', exact: true }).click();
   await page.getByRole('button', { name: '18" x 24"', exact: true }).click();
   await expect(page.locator('.poster')).toHaveAttribute('viewBox', '0 0 5400 7200');
-  await page.getByRole('button', { name: 'update preview', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeVisible({
+  await page.getByRole('button', { name: 'Checkout', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'retry checkout', exact: true })).toBeVisible({
     timeout: 15_000,
   });
   expect(new Set(ids).size).toBe(2);
@@ -1210,7 +1194,7 @@ test('poster selection preserves captured background colors through preview, exp
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Checkout', exact: true }).click();
   await expect(page).toHaveURL(/products=poster-variant:1/);
-  expect(productRequests).toBe(1);
+  expect(productRequests).toBe(3);
 });
 
 test('parcel input accepts token IDs and rejects unrelated links and non-integer values', async ({
@@ -1237,23 +1221,21 @@ test('parcel input accepts token IDs and rejects unrelated links and non-integer
   await expect(page.getByRole('heading', { name: 'Parcel #11104', exact: true })).toBeVisible();
 });
 
-test('shows parcel coordinates and keeps technical sliders keyboard accessible', async ({
+test('shows parcel coordinates and keeps print side selection keyboard accessible', async ({
   page,
 }) => {
   await openStudio(page);
   await expect(page.locator('.parcel-location')).toHaveText('lvl 10 at {24, 3}');
   await page.getByRole('button', { name: 'capture', exact: true }).click();
-  await page.getByText('Adjust', { exact: true }).click();
-  const size = page.getByRole('slider', { name: /^Size\b/ });
-  await size.focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(size).toHaveValue('85');
-  const horizontal = page.getByRole('slider', { name: 'Horizontal' });
-  await horizontal.focus();
-  await page.keyboard.press('Home');
-  await expect(horizontal).toHaveValue('0');
-  await page.keyboard.press('End');
-  await expect(horizontal).toHaveValue('100');
+  await expect(page.getByText('Adjust', { exact: true })).toHaveCount(0);
+  const back = page.getByRole('button', { name: 'Back only', exact: true });
+  await back.focus();
+  await back.press('Enter');
+  await expect(back).toHaveAttribute('aria-pressed', 'true');
+  const front = page.getByRole('button', { name: 'Front only', exact: true });
+  await front.focus();
+  await front.press('Enter');
+  await expect(front).toHaveAttribute('aria-pressed', 'true');
   await page.setViewportSize({ width: 320, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
@@ -1273,7 +1255,7 @@ const catalogShirt = {
 };
 
 for (const address of [null, '0x0000000000000000000000000000000000000002']) {
-  test(`allows ${address ? 'a non-owner' : 'a guest'} to preview and checkout without connecting a wallet`, async ({
+  test(`allows ${address ? 'a non-owner' : 'a guest'} to checkout in one click without connecting a wallet`, async ({
     page,
   }) => {
     await openEntry(page);
@@ -1289,7 +1271,7 @@ for (const address of [null, '0x0000000000000000000000000000000000000002']) {
     await page.route('**/api/designs/*/preview', (route) =>
       route.fulfill({
         json: {
-          id: 'guest-design',
+          id: route.request().url().split('/').at(-2),
           token_id: 1674,
           template_id: COMFORT_COLORS_TEMPLATE_ID,
           status: 'preview_ready',
@@ -1306,17 +1288,10 @@ for (const address of [null, '0x0000000000000000000000000000000000000002']) {
     page.on('request', (request) => {
       if (request.url().endsWith('/product')) products.push(request.url());
     });
-    await page.reload();
-    await enterParcel(page, 1674);
-    await page.getByRole('button', { name: 'capture', exact: true }).click();
-    await page.getByRole('button', { name: 'preview', exact: true }).click();
-    await expect(page.locator('dialog[open]')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /View mockup/ })).toHaveCount(2);
-    expect(products).toEqual([]);
     await page.route('**/api/designs/*/product', (route) =>
       route.fulfill({
         json: {
-          id: 'guest-design',
+          id: route.request().url().split('/').at(-2),
           token_id: 1674,
           status: 'ready',
           checkout_url: 'https://example.fourthwall.com/guest-checkout',
@@ -1327,9 +1302,93 @@ for (const address of [null, '0x0000000000000000000000000000000000000002']) {
     await page.route('https://example.fourthwall.com/**', (route) =>
       route.fulfill({ contentType: 'text/html', body: '<h1>Mock checkout</h1>' }),
     );
+    await page.reload();
+    await enterParcel(page, 1674);
+    await page.getByRole('button', { name: 'capture', exact: true }).click();
+    expect(products).toEqual([]);
     await page.getByRole('button', { name: 'Checkout', exact: true }).click();
     await expect(page).toHaveURL('https://example.fourthwall.com/guest-checkout');
     expect(products).toHaveLength(1);
+  });
+}
+
+for (const outcome of ['product failure', 'missing mockups', 'leaving the parcel'] as const) {
+  test(`checkout handles ${outcome} without an automatic product retry`, async ({ page }) => {
+    await openEntry(page);
+    await page.route('**/api/config', (route) =>
+      route.fulfill({ json: { ordering: true, gallery: true } }),
+    );
+    await page.route('**/api/garment', (route) => route.fulfill({ json: catalogShirt }));
+    const uploadedIds: string[] = [];
+    let previewRequests = 0;
+    let productRequests = 0;
+    let releasePreview = () => {};
+    const previewGate = new Promise<void>((resolve) => {
+      releasePreview = resolve;
+    });
+    await page.route('**/api/designs', (route) => {
+      const id = route.request().headers()['x-design-id'];
+      uploadedIds.push(id);
+      return route.fulfill({ json: { id, status: 'saved' } });
+    });
+    await page.route('**/api/designs/*/preview', async (route) => {
+      previewRequests++;
+      if (outcome === 'leaving the parcel') await previewGate;
+      await route.fulfill({
+        json: {
+          id: uploadedIds.at(-1),
+          token_id: 1674,
+          template_id: COMFORT_COLORS_TEMPLATE_ID,
+          status: 'preview_ready',
+          region: 'front_large',
+          color: 'Black',
+          size: 'M',
+          mockups:
+            outcome === 'missing mockups'
+              ? []
+              : Array.from({ length: 22 }, (_, index) => ({
+                  url: `https://example.com/${index}.png`,
+                })),
+        },
+      });
+    });
+    await page.route('**/api/designs/*/product', (route) => {
+      productRequests++;
+      return route.fulfill({
+        status: 503,
+        json: { error: 'Product preparation needs a status check.' },
+      });
+    });
+    await page.reload();
+    await enterParcel(page, 1674);
+    await page.getByRole('button', { name: 'capture', exact: true }).click();
+    await page.getByRole('button', { name: 'Checkout', exact: true }).click();
+    await expect.poll(() => previewRequests).toBe(1);
+    if (outcome === 'leaving the parcel') {
+      await page.goBack();
+      const response = page.waitForResponse((response) => response.url().endsWith('/preview'));
+      releasePreview();
+      await response;
+      await expect(page.getByRole('dialog', { name: 'your print' })).toHaveCount(0);
+      await expect(page).not.toHaveURL(/parcel=/);
+    } else if (outcome === 'missing mockups') {
+      await expect(
+        page.getByText('Product-only previews are unavailable for this design.'),
+      ).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toHaveCount(0);
+    } else {
+      await expect(page.getByText('Product preparation needs a status check.')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeEnabled();
+    }
+    // Wait past the initial polling interval to detect an unintended automatic continuation.
+    await page.waitForTimeout(1800);
+    expect(productRequests).toBe(outcome === 'product failure' ? 1 : 0);
+    expect(uploadedIds).toHaveLength(1);
+    if (outcome === 'product failure') {
+      await page.getByRole('button', { name: 'Checkout', exact: true }).click();
+      await expect.poll(() => productRequests).toBe(2);
+      expect(uploadedIds).toHaveLength(1);
+    }
   });
 }
 
@@ -1372,22 +1431,22 @@ test('shows variant pricing before preview and updates poster materials and esti
   await enterParcel(page, 1674);
   await page.getByRole('button', { name: 'capture', exact: true }).click();
   const overview = page.getByRole('region', { name: 'Price overview' });
-  await expect(overview).toContainText('$18.95 usd');
-  await expect(page.getByRole('button', { name: 'preview', exact: true })).toBeVisible();
+  await expect(overview).toHaveText('~$18.95');
+  await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeVisible();
   await expect(overview.getByText('price breakdown')).toHaveCount(0);
   await expect(overview.getByText('Shipping and taxes calculated at checkout.')).toHaveCount(0);
   await page.locator('.color-picker summary').click();
   await page.getByRole('button', { name: 'Neon Pink', exact: true }).click();
-  await expect(overview).toContainText('$19.95 usd');
+  await expect(overview).toHaveText('~$19.95');
   await page.getByRole('button', { name: 'L', exact: true }).click();
-  await expect(overview).toContainText('$20.95 usd');
+  await expect(overview).toHaveText('~$20.95');
   await page.getByRole('button', { name: 'Poster', exact: true }).click();
-  await expect(overview).toContainText('$9.00 usd');
+  await expect(overview).toHaveText('~$9.00');
   await expect(page.locator('.product-materials')).toContainText('189 g/m² matte paper');
   await page.getByRole('button', { name: '12" x 18"', exact: true }).click();
-  await expect(overview).toContainText('$15.00 usd');
+  await expect(overview).toHaveText('~$15.00');
   await page.getByRole('button', { name: '18" x 24"', exact: true }).click();
-  await expect(overview).toContainText('$16.50 usd');
+  await expect(overview).toHaveText('~$16.50');
   await page.setViewportSize({ width: 320, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: '/tmp/parcelwear-price-overview-mobile.png', fullPage: true });
@@ -1463,7 +1522,7 @@ test('saved designs handles errors and refreshes its empty state when reopened',
     route.fulfill({ json: { designs: [], cursor: null } }),
   );
   await dialog.getByRole('button', { name: 'Retry designs' }).click();
-  await expect(dialog.getByText(/Capture a frame and generate a preview/)).toBeVisible();
+  await expect(dialog.getByText(/Capture a frame and choose Checkout/)).toBeVisible();
   await page.keyboard.press('Escape');
   await page.route('**/api/designs', (route) =>
     route.fulfill({
@@ -1483,7 +1542,7 @@ test('saved designs handles errors and refreshes its empty state when reopened',
   );
   await trigger.click();
   await expect(dialog.locator('.design-card')).toContainText('parcel #4795');
-  await expect(dialog.getByText(/Capture a frame and generate a preview/)).toHaveCount(0);
+  await expect(dialog.getByText(/Capture a frame and choose Checkout/)).toHaveCount(0);
 });
 
 test('reopens a previous design from the header without creating another product', async ({
@@ -1839,7 +1898,7 @@ for (const phase of ['preview', 'checkout'] as const) {
     await page.getByRole('button', { name: 'saved designs', exact: true }).click();
     await page.locator('.design-card').click();
     await expect(
-      page.getByRole('button', { name: `${phase} queued…`, exact: true }),
+      page.getByRole('button', { name: 'checkout queued…', exact: true }),
     ).toBeDisabled();
     await expect(page.getByText(/The print service is busy/)).toBeVisible();
     await page.getByRole('button', { name: 'Close print panel' }).click();
@@ -1851,14 +1910,14 @@ for (const phase of ['preview', 'checkout'] as const) {
     reason = null;
     await expect(
       page.getByRole('button', {
-        name: phase === 'preview' ? 'generating preview…' : 'preparing checkout…',
+        name: 'preparing checkout…',
         exact: true,
       }),
     ).toBeDisabled();
     status = phase === 'preview' ? 'preview_busy' : 'checkout_busy';
-    await page.getByRole('button', { name: `retry ${phase}`, exact: true }).click();
+    await page.getByRole('button', { name: 'retry checkout', exact: true }).click();
     await expect(
-      page.getByRole('button', { name: `${phase} queued…`, exact: true }),
+      page.getByRole('button', { name: 'checkout queued…', exact: true }),
     ).toBeDisabled();
     expect(writes).toEqual([retryPath]);
   });
@@ -2234,8 +2293,7 @@ test('printing stays in the gallery workspace and preserves the current print wh
   expect(await gallery.boundingBox()).toEqual(galleryBounds);
   expect(await page.locator('.artwork-mount').boundingBox()).toEqual(playerBounds);
   await page.getByRole('button', { name: 'Back only', exact: true }).click();
-  await page.getByText('Adjust', { exact: true }).click();
-  await page.getByRole('slider', { name: /^Size\b/ }).fill('65');
+  await expect(page.getByText('Adjust', { exact: true })).toHaveCount(0);
   await page.screenshot({ path: '/tmp/parcel-print-panel-desktop.png' });
   await page.getByRole('button', { name: 'Close print panel' }).click();
   await expect(thumbnail).toBeFocused();
@@ -2251,8 +2309,7 @@ test('printing stays in the gallery workspace and preserves the current print wh
     'aria-pressed',
     'true',
   );
-  await page.getByText('Adjust', { exact: true }).click();
-  await expect(page.getByRole('slider', { name: /^Size\b/ })).toHaveValue('65');
+  await expect(page.getByText('Adjust', { exact: true })).toHaveCount(0);
   expect(galleryRequests).toBe(requestsBefore);
   await page.keyboard.press('Escape');
   await expect(panel).toHaveCount(0);

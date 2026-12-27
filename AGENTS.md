@@ -6,7 +6,7 @@ Keep native artwork isolated. Never add contract writes, token approvals, produc
 
 Preserve design UUID reuse, private design/session access, the D1 claim, and no automatic retry for ambiguous Fourthwall product POST failures. Only an explicit HTTP 429 rejection may be retried automatically, through the shared scheduler. Reconcile ambiguous jobs before replaying creation.
 
-Use the template's available region ID, dimensions, colors, and sizes. Show the real production mockup before checkout. Never substitute a marketplace thumbnail for the captured native animation.
+Use the template's available region ID, dimensions, colors, and sizes. Checkout is one buyer action: prepare the production mockup, then create checkout automatically for that same design. Keep production mockup validation; do not require a separate preview confirmation. Never substitute a marketplace thumbnail for the captured native animation.
 
 Run bun run lint, bun run test, bun run test:e2e, and bun run build for relevant changes. Commerce tests use mocks and never place real orders. Live artwork checks are separate network-dependent scripts.
 

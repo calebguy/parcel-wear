@@ -14,8 +14,9 @@ export function PriceOverview({ estimate, status }: { estimate?: PriceEstimate; 
   return (
     <section className="price-overview" aria-label="Price overview" aria-live="polite">
       <div className="price-total">
-        <span>estimated price</span>
-        <span>{dollars.format(estimate.total)} usd</span>
+        <span aria-label={`Estimated price: ${dollars.format(estimate.total)} USD`}>
+          ~{dollars.format(estimate.total)}
+        </span>
       </div>
     </section>
   );

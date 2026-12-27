@@ -4,14 +4,14 @@ import { api, message } from '../lib/api';
 
 const DESIGN_STATUS_LABELS = {
   saved: 'saved',
-  preview_queued: 'preview queued',
-  rendering: 'preparing preview',
-  preview_ready: 'preview ready',
+  preview_queued: 'checkout queued',
+  rendering: 'preparing checkout',
+  preview_ready: 'ready to continue checkout',
   queued: 'checkout queued',
   creating: 'preparing checkout',
   ready: 'ready to order',
   review: 'needs attention',
-  preview_busy: 'preview busy · retry available',
+  preview_busy: 'checkout busy · retry available',
   checkout_busy: 'checkout busy · retry available',
 };
 
@@ -77,8 +77,8 @@ export function DesignHistory({ disabled, onSelect }: Props) {
       ) : null}
       {!loading && !error && designs.length === 0 ? (
         <p className="small-note">
-          Your prepared designs will appear here. Capture a frame and generate a preview to save
-          your first design.
+          Your prepared designs will appear here. Capture a frame and choose Checkout to save your
+          first design.
         </p>
       ) : null}
       {error ? (

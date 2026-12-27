@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   Design,
   PrintProduct,
-  Placement,
   PrintRegion,
   ProductKind,
   Session,
@@ -18,12 +17,12 @@ import { ParcelViewer } from './components/ParcelViewer';
 import { PrintPanel } from './components/PrintPanel';
 import { PosterPreview } from './components/PosterPreview';
 import { ShirtPreview } from './components/ShirtPreview';
-import { PlacementControls } from './components/PlacementControls';
+import { PrintSideControl } from './components/PrintSideControl';
 import { PriceOverview } from './components/PriceOverview';
 import { MockupGallery } from './components/MockupGallery';
 import { api, message, post } from './lib/api';
 import { COMFORT_COLORS_TEMPLATE_ID, shirtPreviewMockups } from '../shared/shirt-mockups';
-import { capturedBackground, composePrint, DEFAULT_PLACEMENT, POSTER_PLACEMENT } from './lib/print';
+import { capturedBackground, composePrint, DEFAULT_PLACEMENT } from './lib/print';
 import type { CapturedFrame } from './lib/print';
 import './App.css';
 
@@ -39,11 +38,11 @@ const STUDY_COLORS = [
   { name: 'White', hex: '#faf9f4', sizes: [] },
 ];
 const DESIGN_ACTION_LABELS: Partial<Record<Design['status'], string>> = {
-  preview_queued: 'preview queued…',
-  rendering: 'generating preview…',
+  preview_queued: 'checkout queued…',
+  rendering: 'preparing checkout…',
   queued: 'checkout queued…',
   creating: 'preparing checkout…',
-  preview_busy: 'retry preview',
+  preview_busy: 'retry checkout',
   checkout_busy: 'retry checkout',
   preview_ready: 'Checkout',
   review: 'needs review',
@@ -70,6 +69,8 @@ export default function App() {
   const [designsOpen, setDesignsOpen] = useState(false);
   const restoreRequest = useRef<AbortController | null>(null);
   const [checkoutIntent, setCheckoutIntent] = useState<string | null>(null);
+  const productRequested = useRef<string | null>(null);
+  const checkoutVersion = useRef(0);
   const [tokenId, setTokenId] = useState<number | null>(parcelFromUrl);
   const hasParcel = tokenId !== null;
   const [printMode, setPrintMode] = useState(false);
@@ -89,10 +90,16 @@ export default function App() {
   const [color, setColor] = useState('Ink');
   const [size, setSize] = useState('');
   const [regionId, setRegionId] = useState('front_large');
-  const [placement, setPlacement] = useState<Placement>({ ...DEFAULT_PLACEMENT });
+  const placement = DEFAULT_PLACEMENT;
   const [design, setDesign] = useState<Design | null>(null);
   const [previewNeedsUpdate, setPreviewNeedsUpdate] = useState(false);
   const [busy, setBusy] = useState(false);
+  const cancelCheckout = useCallback(() => {
+    checkoutVersion.current++;
+    productRequested.current = null;
+    setCheckoutIntent(null);
+    setBusy(false);
+  }, []);
   const [orderError, setOrderError] = useState('');
   const submission = useRef<{ key: string; id: string } | null>(null);
   const frame = frames.find((item) => item.id === selected) ?? null;
@@ -120,24 +127,58 @@ export default function App() {
         design?.template_id ?? garment?.id,
         design?.region?.startsWith('back') ? 'back' : 'front',
       );
-  const unavailableMockups = savedMockups.length > 0 && mockups.length === 0;
+  const unavailableMockups =
+    (savedMockups.length > 0 || designStatus === 'preview_ready') && mockups.length === 0;
   const actionLabel = pending
     ? designStatus === 'queued' || designStatus === 'preview_queued'
-      ? DESIGN_ACTION_LABELS[designStatus]
-      : designStatus === 'creating' || checkoutIntent === designId
-        ? 'preparing checkout…'
-        : 'generating preview…'
-    : (designStatus && DESIGN_ACTION_LABELS[designStatus]) ||
-      (previewNeedsUpdate ? 'update preview' : 'preview');
+      ? 'checkout queued…'
+      : 'preparing checkout…'
+    : (designStatus && DESIGN_ACTION_LABELS[designStatus]) || 'Checkout';
 
   const showProductPanel = printMode && Boolean(frame || design || previewNeedsUpdate);
 
   const invalidatePreview = useCallback(() => {
     if (design) setPreviewNeedsUpdate(true);
     setDesign(null);
-    setCheckoutIntent(null);
+    cancelCheckout();
     setOrderError('');
-  }, [design]);
+  }, [design, cancelCheckout]);
+
+  const prepareCheckout = useCallback(async (prepared: Design) => {
+    if (productRequested.current === prepared.id) return;
+    productRequested.current = prepared.id;
+    const version = checkoutVersion.current;
+    setBusy(true);
+    setOrderError('');
+    try {
+      const next = await post<Design>(`/api/designs/${prepared.id}/product`, {
+        color: prepared.color,
+        size: prepared.size,
+        region: prepared.region,
+      });
+      if (version === checkoutVersion.current) setDesign(next);
+    } catch (error) {
+      if (version === checkoutVersion.current) {
+        setCheckoutIntent(null);
+        setOrderError(message(error));
+      }
+    } finally {
+      if (version === checkoutVersion.current) setBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (
+      design?.id === checkoutIntent &&
+      design?.status === 'preview_ready' &&
+      !busy &&
+      mockups.length > 0
+    ) {
+      // Continue the checkout requested by the buyer when asynchronous rendering finishes.
+      // oxlint-disable-next-line react/set-state-in-effect
+      void prepareCheckout(design);
+    }
+  }, [design, checkoutIntent, busy, mockups.length, prepareCheckout]);
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
@@ -157,11 +198,12 @@ export default function App() {
     setPreviewNeedsUpdate(false);
     setPrintMode(false);
     setDesign(null);
-    setCheckoutIntent(null);
-  }, [pending]);
+    cancelCheckout();
+  }, [pending, cancelCheckout]);
 
   useEffect(() => {
     const back = () => {
+      cancelCheckout();
       setTokenId(parcelFromUrl());
       setPreviewNeedsUpdate(false);
       setPrintMode(false);
@@ -169,12 +211,17 @@ export default function App() {
     };
     window.addEventListener('popstate', back);
     return () => window.removeEventListener('popstate', back);
-  }, []);
+  }, [cancelCheckout]);
   useEffect(() => () => restoreRequest.current?.abort(), [address]);
   useEffect(() => {
-    if (design?.status === 'ready' && design.id === checkoutIntent && design.checkout_url)
+    if (
+      design?.status === 'ready' &&
+      design.id === checkoutIntent &&
+      design.checkout_url &&
+      !unavailableMockups
+    )
       window.location.assign(design.checkout_url);
-  }, [design, checkoutIntent]);
+  }, [design, checkoutIntent, unavailableMockups]);
 
   useEffect(() => {
     let active = true;
@@ -292,14 +339,16 @@ export default function App() {
     try {
       await post('/api/auth/logout', {});
       setAddress(null);
+      cancelCheckout();
       setDesign(null);
       setDesignsOpen(false);
     } catch (error) {
       setOrderError(message(error));
     }
   }
-  async function generatePreview() {
+  async function startCheckout() {
     if (!frame || !garment || !chosenColor || !chosenSize || !artwork) return;
+    const version = checkoutVersion.current;
     setBusy(true);
     setOrderError('');
     try {
@@ -314,11 +363,14 @@ export default function App() {
       ]);
       if (submission.current?.key !== key) submission.current = { key, id: crypto.randomUUID() };
       const id = submission.current.id;
+      productRequested.current = null;
+      setCheckoutIntent(id);
       const print = await composePrint(
         frame,
         { ...region, background: isPoster ? capturedBackground(frame) : undefined },
         placement,
       );
+      if (version !== checkoutVersion.current) return;
       await post('/api/preview-session', {});
       await api<Design>('/api/designs', {
         method: 'POST',
@@ -334,55 +386,54 @@ export default function App() {
           'x-placement': JSON.stringify(placement),
         },
       });
-      setDesign(
-        await post<Design>(`/api/designs/${id}/preview`, {
-          color: chosenColor.name,
-          size: chosenSize,
-        }),
-      );
+      if (version !== checkoutVersion.current) return;
+      const next = await post<Design>(`/api/designs/${id}/preview`, {
+        color: chosenColor.name,
+        size: chosenSize,
+      });
+      if (version !== checkoutVersion.current) return;
+      setDesign(next);
       setPreviewNeedsUpdate(false);
     } catch (error) {
-      setOrderError(message(error));
+      if (version === checkoutVersion.current) {
+        setCheckoutIntent(null);
+        setOrderError(message(error));
+      }
     } finally {
-      setBusy(false);
+      if (version === checkoutVersion.current) setBusy(false);
     }
   }
   async function retryPreview() {
     if (!design || design.status !== 'preview_busy') return;
+    const version = checkoutVersion.current;
+    productRequested.current = null;
+    setCheckoutIntent(design.id);
     setBusy(true);
     setOrderError('');
     try {
-      setDesign(
-        await post<Design>(`/api/designs/${design.id}/preview`, {
-          color: design.color,
-          size: design.size,
-        }),
-      );
+      const next = await post<Design>(`/api/designs/${design.id}/preview`, {
+        color: design.color,
+        size: design.size,
+      });
+      if (version === checkoutVersion.current) setDesign(next);
     } catch (error) {
-      setOrderError(message(error));
+      if (version === checkoutVersion.current) {
+        setCheckoutIntent(null);
+        setOrderError(message(error));
+      }
     } finally {
-      setBusy(false);
+      if (version === checkoutVersion.current) setBusy(false);
     }
   }
-  async function prepareCheckout() {
-    if (!design || !['preview_ready', 'checkout_busy'].includes(design.status)) return;
-    setBusy(true);
-    setCheckoutIntent(design.id);
-    setOrderError('');
-    try {
-      setDesign(
-        await post<Design>(`/api/designs/${design.id}/product`, {
-          color: design.color,
-          size: design.size,
-          region: design.region,
-        }),
-      );
-    } catch (error) {
-      setCheckoutIntent(null);
-      setOrderError(message(error));
-    } finally {
-      setBusy(false);
+  function checkout() {
+    if (pending) return;
+    if (design?.status === 'preview_busy') return void retryPreview();
+    if (design && ['preview_ready', 'checkout_busy'].includes(design.status)) {
+      productRequested.current = null;
+      setCheckoutIntent(design.id);
+      return void prepareCheckout(design);
     }
+    void startCheckout();
   }
   function changeProduct(kind: ProductKind) {
     if (kind === productKind) return;
@@ -392,15 +443,11 @@ export default function App() {
     setColor('');
     setSize('');
     setRegionId(kind === 'poster' ? 'default' : 'front_large');
-    setPlacement({ ...(kind === 'poster' ? POSTER_PLACEMENT : DEFAULT_PLACEMENT) });
-  }
-  function changePlacement(next: Placement) {
-    setPlacement(next);
-    invalidatePreview();
   }
   async function restoreDesign(id: string) {
     if (!address) return;
     restoreRequest.current?.abort();
+    cancelCheckout();
     const controller = new AbortController();
     restoreRequest.current = controller;
     setBusy(true);
@@ -419,7 +466,6 @@ export default function App() {
       if (restored.color) setColor(restored.color);
       if (restored.size) setSize(restored.size);
       if (restored.region) setRegionId(restored.region);
-      if (restored.placement) setPlacement(restored.placement);
       setOrderError('');
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -436,7 +482,7 @@ export default function App() {
     setTokenId(id);
     setDesign(null);
     setPreviewNeedsUpdate(false);
-    setCheckoutIntent(null);
+    cancelCheckout();
     setOrderError('');
   }
   const productSelector = (
@@ -570,18 +616,15 @@ export default function App() {
                 </div>
               ) : null}
             </div>
-            <PlacementControls
+            <PrintSideControl
               regions={regions}
               region={region}
-              placement={placement}
               disabled={pending}
               onRegion={(id) => {
                 if (region.id === id) return;
                 setRegionId(id);
                 invalidatePreview();
               }}
-              onPlacement={changePlacement}
-              defaultPlacement={isPoster ? POSTER_PLACEMENT : DEFAULT_PLACEMENT}
             />
           </>
         ) : catalogError ? (
@@ -632,13 +675,7 @@ export default function App() {
                 ) &&
                   !frame)
               }
-              onClick={() =>
-                void (design?.status === 'preview_busy'
-                  ? retryPreview()
-                  : ['preview_ready', 'checkout_busy'].includes(design?.status ?? '')
-                    ? prepareCheckout()
-                    : generatePreview())
-              }
+              onClick={checkout}
             >
               {actionLabel} <span aria-hidden="true">↗</span>
             </button>

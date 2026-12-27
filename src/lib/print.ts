@@ -1,6 +1,5 @@
 import type { Placement } from '../../shared/types';
-export const DEFAULT_PLACEMENT: Placement = { scale: 0.84, x: 0.5, y: 0.2 };
-export const POSTER_PLACEMENT: Placement = { scale: 0.9, x: 0.5, y: 0.5 };
+export const DEFAULT_PLACEMENT: Placement = { scale: 1, x: 0.5, y: 0.5 };
 export type CapturedFrame = {
   id: string;
   url: string;

@@ -56,6 +56,27 @@ test('placement preserves artwork proportions within the print region', () => {
     fits: placement.y + placement.height <= 5400,
   }).toEqual({ aspect: 693, fits: true });
 });
+for (const region of [
+  { width: 2250, height: 2700 },
+  { width: 1500, height: 2100 },
+  { width: 3600, height: 5400 },
+  { width: 5400, height: 7200 },
+]) {
+  for (const artwork of [
+    { imageWidth: 3880, imageHeight: 5600 },
+    { imageWidth: 5600, imageHeight: 3880 },
+  ]) {
+    test(`automatic placement maximizes and centers ${artwork.imageWidth}×${artwork.imageHeight} within ${region.width}×${region.height}`, () => {
+      const bounds = fitArtwork({ ...region, ...artwork });
+      expect(Math.max(bounds.width / region.width, bounds.height / region.height)).toBeCloseTo(1);
+      expect(bounds.width).toBeLessThanOrEqual(region.width + 0.001);
+      expect(bounds.height).toBeLessThanOrEqual(region.height + 0.001);
+      expect(bounds.x).toBeCloseTo((region.width - bounds.width) / 2);
+      expect(bounds.y).toBeCloseTo((region.height - bounds.height) / 2);
+      expect(bounds.width / bounds.height).toBeCloseTo(artwork.imageWidth / artwork.imageHeight);
+    });
+  }
+}
 test('rate limit remains atomic under concurrent requests', async () => {
   const sqlite = new Database(':memory:');
   sqlite.exec('CREATE TABLE rate_limits(key TEXT PRIMARY KEY,hits INTEGER,expires INTEGER)');

@@ -1,6 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 const origin = 'http://127.0.0.1:5174';
+// A reused dev server retains rate limits between runs; give this worker its own test IP.
+const testIp = `2001:db8::${crypto.randomUUID().slice(0, 4)}:${crypto.randomUUID().slice(0, 4)}`;
+test.use({ extraHTTPHeaders: { 'cf-connecting-ip': testIp } });
+
 test('rejects an untrusted origin before accepting a sign-in', async ({ request }) => {
   const response = await request.post('/api/auth/challenge', {
     headers: { origin: 'https://untrusted.example' },

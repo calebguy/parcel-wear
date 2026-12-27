@@ -4,8 +4,11 @@ import { fitArtwork } from '../lib/print';
 import { getShirtPhoto } from '../lib/shirt-photos';
 
 const PHOTO_SIZE = 2048;
-const PHOTO_PRINT_WIDTH = 600;
-const PHOTO_PRINT_TOP = { front: 570, back: 480 };
+// Mapped from Fourthwall front/back mockups relative to the collar and hem.
+const PHOTO_PRINT_REGIONS = {
+  front: { width: 780, top: 550 },
+  back: { width: 750, top: 415 },
+};
 
 export function ShirtPreview({
   frame,
@@ -23,12 +26,13 @@ export function ShirtPreview({
   side: 'front' | 'back';
 }) {
   const photo = getShirtPhoto(photoColor, side);
+  const photoRegion = PHOTO_PRINT_REGIONS[side];
   const region = photo
     ? {
-        x: (PHOTO_SIZE - PHOTO_PRINT_WIDTH) / 2,
-        y: PHOTO_PRINT_TOP[side],
-        width: PHOTO_PRINT_WIDTH,
-        height: PHOTO_PRINT_WIDTH / ratio,
+        x: (PHOTO_SIZE - photoRegion.width) / 2,
+        y: photoRegion.top,
+        width: photoRegion.width,
+        height: photoRegion.width / ratio,
       }
     : { x: 183, y: 213, width: 234, height: 234 / ratio };
   const placement = frame
@@ -76,17 +80,6 @@ export function ShirtPreview({
             />
           </>
         )}
-        <rect
-          className="shirt-print-boundary"
-          x={region.x}
-          y={region.y}
-          width={region.width}
-          height={region.height}
-          fill="none"
-          stroke="#78836a"
-          strokeDasharray="3 5"
-          vectorEffect="non-scaling-stroke"
-        />
         {frame && placement ? (
           <image
             className="shirt-print-artwork"

@@ -56,7 +56,16 @@ export function ParcelViewer({
   const details = (
     <div className="viewer-details">
       <div className="viewer-caption moment-heading">
-        <h1 className="parcel-selector">Parcel #{tokenId}</h1>
+        <h1 className="parcel-selector">
+          <a
+            href={`https://terraformexplorer.xyz/tokens/${tokenId}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="View on Terraform Explorer (opens in a new tab)"
+          >
+            Parcel #{tokenId}
+          </a>
+        </h1>
         {artwork?.location ? (
           <span className="parcel-location">{artwork.location.replace(/^level\b/i, 'lvl')}</span>
         ) : null}

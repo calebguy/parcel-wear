@@ -106,6 +106,9 @@
   font-size: 14px;
   text-decoration: none;
 }
+.parcel-selector > a:hover {
+  text-decoration: none;
+}
 .product-selector {
   display: flex;
   border-bottom: 1px solid var(--line);
@@ -284,12 +287,6 @@
   height: auto;
   max-height: 560px;
 }
-.shirt-print-boundary {
-  opacity: 0;
-}
-.garment:has(.placement-controls details[open]) .shirt-print-boundary {
-  opacity: 0.4;
-}
 .poster {
   display: block;
   width: 62%;
@@ -314,12 +311,7 @@
   border-top: 1px solid var(--line);
 }
 .price-total {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-}
-.price-total {
-  flex-wrap: wrap;
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 .product-options {
@@ -422,14 +414,11 @@
   color: var(--canvas);
   border-color: var(--ink);
 }
-.placement-controls {
+.print-side-control {
   border: 0;
   padding: 0;
   margin: 24px 0;
   min-width: 0;
-}
-.print-side-control {
-  margin-bottom: 20px;
 }
 .print-side-label {
   margin-bottom: 10px;
@@ -507,27 +496,6 @@
   cursor: default;
 }
 
-.placement-details {
-  font-size: 12px;
-  color: #aaa;
-}
-.placement-details > summary {
-  cursor: pointer;
-  padding: 12px 0;
-}
-.placement-reset {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  margin-top: 8px;
-  margin-left: auto;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-}
 .text-button {
   padding: 10px 0;
   margin: 0;
@@ -1225,7 +1193,9 @@ dialog p {
     grid-template-columns: auto minmax(0, 1fr) auto auto;
   }
 }
-.gallery-masthead .wordmark,
+.gallery-masthead .wordmark {
+  color: #fff;
+}
 .gallery-masthead .header-actions button {
   color: #888;
 }
@@ -1234,7 +1204,6 @@ dialog p {
   background: transparent;
   text-decoration: none;
 }
-.gallery-masthead .wordmark:hover,
 .gallery-masthead .header-actions button:hover,
 .gallery-masthead .header-actions button:focus-visible {
   color: var(--ink);
