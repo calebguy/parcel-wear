@@ -200,6 +200,9 @@
 .primary[aria-busy='true'] {
   color: var(--ink);
 }
+.primary[aria-busy='true'] > .checkout-spinner {
+  position: static;
+}
 .checkout-spinner {
   width: 14px;
   height: 14px;

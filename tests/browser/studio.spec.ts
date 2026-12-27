@@ -361,6 +361,60 @@ test('gallery density responds to screen size, keyboard, and dragging without fe
   expect(galleryRequests).toBe(initialRequests);
 });
 
+test('gallery zoom persists across reloads and split views without losing the desktop choice on mobile', async ({
+  page,
+}) => {
+  await openEntry(page);
+  const slider = page.getByRole('slider', { name: 'Parcel size' });
+  await slider.fill('3');
+  await page.reload();
+  await expect(slider).toHaveAttribute('aria-valuetext', '16 parcels per row');
+  await page.locator('.explore-card').first().click();
+  await expect(slider).toHaveAttribute('aria-valuetext', '8 parcels per row');
+  await slider.fill('3');
+  await page.reload();
+  await expect(slider).toHaveAttribute('aria-valuetext', '7 parcels per row');
+  await page.getByRole('button', { name: 'Close parcel viewer' }).click();
+  await expect(slider).toHaveAttribute('aria-valuetext', '14 parcels per row');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await page.getByRole('combobox', { name: 'Search parcels, levels, and zones' }).focus();
+  await expect(slider).toHaveAttribute('aria-valuetext', '5 parcels per row');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await expect(slider).toHaveAttribute('aria-valuetext', '14 parcels per row');
+});
+
+for (const stored of ['broken', '-4', '2.5', 'Infinity']) {
+  test(`gallery zoom ignores invalid saved columns: ${stored}`, async ({ page }) => {
+    await page.addInitScript(
+      (value) => localStorage.setItem('parcel-wear:gallery-columns', value),
+      stored,
+    );
+    await openEntry(page);
+    await expect(page.getByRole('slider', { name: 'Parcel size' })).toHaveAttribute(
+      'aria-valuetext',
+      '6 parcels per row',
+    );
+  });
+}
+
+test('gallery zoom remains usable when local storage is unavailable', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', {
+      get() {
+        throw new DOMException('Storage blocked', 'SecurityError');
+      },
+    });
+  });
+  await openEntry(page);
+  const slider = page.getByRole('slider', { name: 'Parcel size' });
+  await expect(slider).toHaveAttribute('aria-valuetext', '6 parcels per row');
+  await slider.fill('3');
+  await expect(slider).toHaveAttribute('aria-valuetext', '16 parcels per row');
+  await page.reload();
+  await expect(slider).toHaveAttribute('aria-valuetext', '6 parcels per row');
+});
+
 test('density ticks align with every allowed thumb position in the gallery and split viewer', async ({
   page,
 }) => {

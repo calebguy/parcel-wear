@@ -663,11 +663,15 @@ export default function App() {
               }
               onClick={checkout}
             >
-              {actionLabel}
               {pending ? (
-                <span className="checkout-spinner" aria-hidden="true" />
+                <>
+                  <span className="sr-only">{actionLabel}</span>
+                  <span className="checkout-spinner" aria-hidden="true" />
+                </>
               ) : (
-                <span aria-hidden="true">↗</span>
+                <>
+                  {actionLabel} <span aria-hidden="true">↗</span>
+                </>
               )}
             </button>
           )}

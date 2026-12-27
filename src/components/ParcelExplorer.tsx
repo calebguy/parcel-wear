@@ -176,7 +176,8 @@ export function ParcelExplorer({
       <div className="gallery-results">
         {!error && (page.total !== undefined || page.parcels.length > 0 || !loading) ? (
           <span className="gallery-result-count">
-            {(page.total ?? page.parcels.length).toLocaleString()} parcels
+            {(page.total ?? page.parcels.length).toLocaleString()}
+            <span className="sr-only"> parcels</span>
           </span>
         ) : null}
       </div>
