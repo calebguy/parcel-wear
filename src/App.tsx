@@ -22,7 +22,7 @@ import { PriceOverview } from './components/PriceOverview';
 import { MockupGallery } from './components/MockupGallery';
 import { api, message, post } from './lib/api';
 import { COMFORT_COLORS_TEMPLATE_ID, shirtPreviewMockups } from '../shared/shirt-mockups';
-import { capturedBackground, composePrint, DEFAULT_PLACEMENT } from './lib/print';
+import { capturedBackground, composePrint, DEFAULT_PLACEMENT, FRONT_PLACEMENT } from './lib/print';
 import type { CapturedFrame } from './lib/print';
 import './App.css';
 
@@ -90,7 +90,6 @@ export default function App() {
   const [color, setColor] = useState('Ink');
   const [size, setSize] = useState('');
   const [regionId, setRegionId] = useState('front_large');
-  const placement = DEFAULT_PLACEMENT;
   const [design, setDesign] = useState<Design | null>(null);
   const [previewNeedsUpdate, setPreviewNeedsUpdate] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -111,6 +110,7 @@ export default function App() {
     (isPoster && garment?.sizeRegions?.[chosenSize]) ||
     regions.find((item) => item.id === regionId) ||
     regions[0];
+  const placement = region.side === 'front' ? FRONT_PLACEMENT : DEFAULT_PLACEMENT;
   const designId = design?.id;
   const designStatus = design?.status;
   const pending =
@@ -128,11 +128,10 @@ export default function App() {
         design?.region?.startsWith('back') ? 'back' : 'front',
       );
   const unavailableMockups =
-    (savedMockups.length > 0 || designStatus === 'preview_ready') && mockups.length === 0;
+    (savedMockups.length > 0 || designStatus === 'preview_ready' || designStatus === 'ready') &&
+    mockups.length === 0;
   const actionLabel = pending
-    ? designStatus === 'queued' || designStatus === 'preview_queued'
-      ? 'checkout queued…'
-      : 'preparing checkout…'
+    ? 'preparing checkout…'
     : (designStatus && DESIGN_ACTION_LABELS[designStatus]) || 'Checkout';
 
   const showProductPanel = printMode && Boolean(frame || design || previewNeedsUpdate);
@@ -166,19 +165,6 @@ export default function App() {
       if (version === checkoutVersion.current) setBusy(false);
     }
   }, []);
-
-  useEffect(() => {
-    if (
-      design?.id === checkoutIntent &&
-      design?.status === 'preview_ready' &&
-      !busy &&
-      mockups.length > 0
-    ) {
-      // Continue the checkout requested by the buyer when asynchronous rendering finishes.
-      // oxlint-disable-next-line react/set-state-in-effect
-      void prepareCheckout(design);
-    }
-  }, [design, checkoutIntent, busy, mockups.length, prepareCheckout]);
 
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
@@ -372,7 +358,7 @@ export default function App() {
       );
       if (version !== checkoutVersion.current) return;
       await post('/api/preview-session', {});
-      await api<Design>('/api/designs', {
+      const saved = await api<Design>('/api/designs', {
         method: 'POST',
         body: print,
         headers: {
@@ -387,35 +373,16 @@ export default function App() {
         },
       });
       if (version !== checkoutVersion.current) return;
-      const next = await post<Design>(`/api/designs/${id}/preview`, {
+      const prepared = {
+        ...saved,
         color: chosenColor.name,
         size: chosenSize,
-      });
+        region: region.id,
+      };
+      setDesign(prepared);
+      await prepareCheckout(prepared);
       if (version !== checkoutVersion.current) return;
-      setDesign(next);
       setPreviewNeedsUpdate(false);
-    } catch (error) {
-      if (version === checkoutVersion.current) {
-        setCheckoutIntent(null);
-        setOrderError(message(error));
-      }
-    } finally {
-      if (version === checkoutVersion.current) setBusy(false);
-    }
-  }
-  async function retryPreview() {
-    if (!design || design.status !== 'preview_busy') return;
-    const version = checkoutVersion.current;
-    productRequested.current = null;
-    setCheckoutIntent(design.id);
-    setBusy(true);
-    setOrderError('');
-    try {
-      const next = await post<Design>(`/api/designs/${design.id}/preview`, {
-        color: design.color,
-        size: design.size,
-      });
-      if (version === checkoutVersion.current) setDesign(next);
     } catch (error) {
       if (version === checkoutVersion.current) {
         setCheckoutIntent(null);
@@ -427,11 +394,17 @@ export default function App() {
   }
   function checkout() {
     if (pending) return;
-    if (design?.status === 'preview_busy') return void retryPreview();
-    if (design && ['preview_ready', 'checkout_busy'].includes(design.status)) {
+    if (
+      design &&
+      ['saved', 'preview_busy', 'preview_ready', 'checkout_busy'].includes(design.status)
+    ) {
       productRequested.current = null;
       setCheckoutIntent(design.id);
-      return void prepareCheckout(design);
+      return void prepareCheckout({
+        ...design,
+        color: design.color ?? chosenColor?.name,
+        size: design.size ?? chosenSize,
+      });
     }
     void startCheckout();
   }
@@ -502,9 +475,9 @@ export default function App() {
   );
   const productPanel = (
     <section className="garment" aria-label={`Preview your ${productKind}`}>
-      {mockups.length ? (
+      {mockups.length && !(frame && checkoutIntent === design?.id) ? (
         <MockupGallery
-          key={`${design?.id}:${design?.status}`}
+          key={design?.id}
           images={mockups}
           title={isPoster ? 'Poster preview' : 'Shirt preview'}
           printedSide={isPoster ? undefined : design?.region?.startsWith('back') ? 'back' : 'front'}
@@ -654,7 +627,7 @@ export default function App() {
               estimate={garment.prices?.find(
                 (price) => price.color === chosenColor?.name && price.size === chosenSize,
               )}
-              status={design?.status}
+              status={design?.id === checkoutIntent ? undefined : design?.status}
             />
           ) : null}
           {unavailableMockups || (!frame && !design) ? null : design?.status === 'ready' &&
@@ -670,7 +643,7 @@ export default function App() {
                 !config?.ordering ||
                 !garment ||
                 design?.status === 'review' ||
-                (!['preview_ready', 'preview_busy', 'checkout_busy'].includes(
+                (!['saved', 'preview_ready', 'preview_busy', 'checkout_busy'].includes(
                   design?.status ?? '',
                 ) &&
                   !frame)

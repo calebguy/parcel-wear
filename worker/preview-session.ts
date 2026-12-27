@@ -63,10 +63,10 @@ export async function claimPreview(
   const row = await env.DB.prepare('SELECT token_id,status FROM designs WHERE id=? AND address=?')
     .bind(input.id, principal)
     .first<{ token_id: number; status: string }>();
-  if (!row || !['preview_ready', 'checkout_busy'].includes(row.status))
-    throw new HttpError(409, 'Wait for the preview before saving it to your account.');
+  if (!row || !['saved', 'preview_busy', 'preview_ready', 'checkout_busy'].includes(row.status))
+    throw new HttpError(409, 'Wait for preparation to finish before saving it to your account.');
   await env.DB.prepare(
-    "UPDATE designs SET address=? WHERE id=? AND address=? AND status IN ('preview_ready','checkout_busy')",
+    "UPDATE designs SET address=? WHERE id=? AND address=? AND status IN ('saved','preview_busy','preview_ready','checkout_busy')",
   )
     .bind(input.address, input.id, principal)
     .run();

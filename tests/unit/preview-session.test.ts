@@ -98,3 +98,14 @@ test('a guest cookie cannot be used as a wallet session', async () => {
   });
   expect(await sessionAddress(forged, env)).toBeNull();
 });
+
+for (const status of ['saved', 'preview_busy', 'checkout_busy']) {
+  test(`a signed-in buyer can claim their own ${status} design before direct checkout`, async () => {
+    const request = await guest();
+    await seed(request, status);
+    await claimPreview(request, env, { id: 'design', address: owner });
+    expect(sqlite.query('SELECT address FROM designs WHERE id=?').get('design')).toEqual({
+      address: owner,
+    });
+  });
+}

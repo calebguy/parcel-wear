@@ -3,7 +3,7 @@ import { Database } from 'bun:sqlite';
 import { readBytes, requireSameOrigin, takeRateSlot } from '../../worker/http';
 import { pngDimensions, parsePlacement } from '../../worker/designs';
 import { tokenIdSchema } from '../../worker/ethereum';
-import { fitArtwork } from '../../src/lib/print';
+import { fitArtwork, FRONT_PLACEMENT } from '../../src/lib/print';
 function pngHeader(width: number, height: number) {
   const bytes = new Uint8Array(33);
   bytes.set([137, 80, 78, 71, 13, 10, 26, 10]);
@@ -55,6 +55,15 @@ test('placement preserves artwork proportions within the print region', () => {
     aspect: Math.round((placement.width / placement.height) * 1000),
     fits: placement.y + placement.height <= 5400,
   }).toEqual({ aspect: 693, fits: true });
+});
+test('front print is ten percent smaller while retaining its top edge and horizontal center', () => {
+  const dimensions = { width: 2250, height: 2700, imageWidth: 3880, imageHeight: 5600 };
+  const fullSize = fitArtwork(dimensions);
+  const front = fitArtwork({ ...dimensions, placement: FRONT_PLACEMENT });
+  expect(front.width / fullSize.width).toBeCloseTo(0.9);
+  expect(front.height / fullSize.height).toBeCloseTo(0.9);
+  expect(front.y).toBeCloseTo(fullSize.y);
+  expect(front.x + front.width / 2).toBeCloseTo(dimensions.width / 2);
 });
 for (const region of [
   { width: 2250, height: 2700 },

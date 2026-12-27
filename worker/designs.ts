@@ -207,33 +207,41 @@ export async function beginProduct(
 ) {
   if (!shopReady(env)) throw new HttpError(503, 'Ordering opens soon.');
   const design = await getDesign(env, input);
-  if (design.status === 'saved')
-    throw new HttpError(409, 'Generate and review the mockups before preparing checkout.');
-  if (!['preview_ready', 'checkout_busy'].includes(design.status)) return Response.json(design);
+  if (!['saved', 'preview_busy', 'preview_ready', 'checkout_busy'].includes(design.status))
+    return Response.json(design);
   const selection = await readJson(
     request,
-    z.object({ color: z.string(), size: z.string(), region: z.string() }),
+    z.object({
+      color: z.string().min(1).max(80),
+      size: z.string().min(1).max(40),
+      region: z.string().min(1).max(80),
+    }),
   );
   if (
-    selection.color !== design.color ||
-    selection.size !== design.size ||
+    (design.color && selection.color !== design.color) ||
+    (design.size && selection.size !== design.size) ||
     selection.region !== design.region
   )
-    throw new HttpError(409, 'Your selection changed. Generate a new preview first.');
-  if (!design.image_id || !design.customization_id || !design.mockups.length)
-    throw new HttpError(409, 'Generate a preview before preparing checkout.');
+    throw new HttpError(409, 'Your selection changed. Prepare a new design first.');
   const garment = await getPrintProduct(env, design.template_id ?? env.FOURTHWALL_TEMPLATE_ID);
   validateSelection(garment, selection);
   const region = selectedRegion(garment, selection.region, selection.size);
   if (region.width !== design.width || region.height !== design.height)
-    throw new HttpError(409, 'Print dimensions changed. Generate a new preview first.');
+    throw new HttpError(409, 'Print dimensions changed. Prepare a new design first.');
   if (garment.id !== design.template_id)
-    throw new HttpError(409, 'The product template changed. Generate a new preview first.');
+    throw new HttpError(409, 'The product template changed. Prepare a new design first.');
   const runId = crypto.randomUUID();
   const changed = await env.DB.prepare(
-    "UPDATE designs SET status='queued',workflow_id=?,queue_deadline=?,queue_reason=NULL,error=NULL WHERE id=? AND status IN ('preview_ready','checkout_busy') RETURNING id",
+    "UPDATE designs SET status='queued',color=?,size=?,workflow_id=?,queue_deadline=?,queue_reason=NULL,error=NULL WHERE id=? AND address=? AND status IN ('saved','preview_busy','preview_ready','checkout_busy') RETURNING id",
   )
-    .bind(runId, Date.now() + QUEUE_WAIT_MS, input.id)
+    .bind(
+      selection.color,
+      selection.size,
+      runId,
+      Date.now() + QUEUE_WAIT_MS,
+      input.id,
+      input.address,
+    )
     .first();
   if (changed) {
     try {

@@ -56,6 +56,12 @@ export class ProductWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
         return { ...current, region: region.id, width: region.width, height: region.height };
       });
       const imageId = await uploadArtwork(this.env, scheduler, design);
+      await step.do('save-uploaded-artwork', () =>
+        this.env.DB.prepare('UPDATE designs SET image_id=? WHERE id=? AND workflow_id=?')
+          .bind(imageId, id, job.runId)
+          .run()
+          .then(() => undefined),
+      );
       const profit = storeProfit(this.env);
       const product = createdProductSchema.parse(
         await scheduler.request('create-product', {

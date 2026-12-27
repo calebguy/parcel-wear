@@ -129,6 +129,7 @@ beforeEach(async () => {
     PRODUCTS: {
       create: async () => {
         starts.push('product');
+        if (failQueue) throw new Error('ambiguous enqueue');
       },
     },
   } as unknown as Env;
@@ -232,8 +233,84 @@ test('reviewed checkout reuses the uploaded artwork and retains every image', as
     profit: 3.5,
   });
 });
-test('checkout cannot skip preview review', async () => {
-  await expect(beginProduct(request(), env, input)).rejects.toThrow('review');
+test('checkout creates a validated product directly from saved artwork without customization', async () => {
+  await Promise.all([beginProduct(request(), env, input), beginProduct(request(), env, input)]);
+  await new ProductWorkflow({} as ExecutionContext, env).run(event, step);
+  const design = await getDesign(env, input);
+  expect({
+    status: design.status,
+    selection: { color: design.color, size: design.size, region: design.region },
+    image: design.image_id,
+    checkout: Boolean(design.checkout_url),
+    images: design.mockups.length,
+    starts,
+    customizations: calls.filter((call) => call.path.endsWith('/customizations')).length,
+    uploads: calls.filter((call) => call.path.endsWith('/media/upload-url')).length,
+    products: calls.filter((call) => call.path.endsWith('/products')).length,
+  }).toEqual({
+    status: 'ready',
+    selection,
+    image: 'image',
+    checkout: true,
+    images: 2,
+    starts: ['product'],
+    customizations: 0,
+    uploads: 1,
+    products: 1,
+  });
+});
+test('direct checkout does not release a link without production mockups', async () => {
+  commerceImages = [];
+  await beginProduct(request(), env, input);
+  await new ProductWorkflow({} as ExecutionContext, env).run(event, step);
+  await beginProduct(request(), env, input);
+  const design = await getDesign(env, input);
+  expect({ status: design.status, checkout: design.checkout_url, starts }).toEqual({
+    status: 'review',
+    checkout: null,
+    starts: ['product'],
+  });
+});
+test('direct checkout rejects a different side before queuing a product', async () => {
+  await expect(
+    beginProduct(request({ ...selection, region: 'front_large' }), env, input),
+  ).rejects.toThrow('selection changed');
+  expect(starts).toEqual([]);
+});
+test('direct checkout rejects a different saved size', async () => {
+  sqlite.query("UPDATE designs SET size='L'").run();
+  await expect(beginProduct(request(), env, input)).rejects.toThrow('selection changed');
+});
+test('direct checkout rejects an unavailable color', async () => {
+  await expect(
+    beginProduct(request({ ...selection, color: 'Unknown' }), env, input),
+  ).rejects.toThrow('no longer available');
+});
+test('direct checkout reuses registered media after the product queue expires', async () => {
+  sqlite.query("UPDATE fourthwall_limits SET next_at=? WHERE bucket='render'").run(now + 600_000);
+  await beginProduct(request(), env, input);
+  await new ProductWorkflow({} as ExecutionContext, env).run(event, step);
+  const expired = await getDesign(env, input);
+  sqlite.query("UPDATE fourthwall_limits SET next_at=0 WHERE bucket='render'").run();
+  await beginProduct(request(), env, input);
+  await new ProductWorkflow({} as ExecutionContext, env).run(event, step);
+  expect({
+    expired: expired.status,
+    status: (await getDesign(env, input)).status,
+    uploads: calls.filter((call) => call.path.endsWith('/media/upload-url')).length,
+    starts,
+  }).toEqual({
+    expired: 'checkout_busy',
+    status: 'ready',
+    uploads: 1,
+    starts: ['product', 'product'],
+  });
+});
+test('an ambiguous direct checkout enqueue is not started twice', async () => {
+  failQueue = true;
+  await expect(beginProduct(request(), env, input)).rejects.toThrow('status check');
+  await beginProduct(request(), env, input);
+  expect(starts).toEqual(['product']);
 });
 test('checkout rejects changes to the reviewed side', async () => {
   await renderPreview();
@@ -270,7 +347,6 @@ test('render timeout goes to review without checkout or automatic retry', async 
   }).toEqual({ status: 'review', checkout: null, calls: 1, retriesDisabled: true });
 });
 test('ambiguous product creation cannot be retried by another checkout request', async () => {
-  await renderPreview();
   await beginProduct(request(), env, input);
   failProduct = true;
   await new ProductWorkflow({} as ExecutionContext, env).run(event, step);
@@ -393,8 +469,6 @@ for (const [size, width, height] of [
     sqlite
       .query("UPDATE designs SET width=?,height=?,size=? WHERE id='design'")
       .run(width, height, size);
-    await beginPreview(request(commerceSelection), env, input);
-    await new PreviewWorkflow({} as ExecutionContext, env).run(event, step);
     await beginProduct(request(commerceSelection), env, input);
     await new ProductWorkflow({} as ExecutionContext, env).run(event, step);
     expect({
@@ -406,7 +480,7 @@ for (const [size, width, height] of [
     }).toEqual({
       status: 'ready',
       image: { fileUrl: 'https://example.com/print.png', width, height },
-      sizes: [[size], [size]],
+      sizes: [[size]],
     });
   });
 }
@@ -481,7 +555,6 @@ for (const path of ['/media/upload-url', '/media/images', '/customizations']) {
   });
 }
 test('an explicit product 429 retries the same design and completes checkout', async () => {
-  await renderPreview();
   limitedPath = '/products';
   remainingRateLimits = 1;
   await beginProduct(request(), env, input);
@@ -490,7 +563,7 @@ test('an explicit product 429 retries the same design and completes checkout', a
     status: (await getDesign(env, input)).status,
     products: calls.filter((call) => call.path.endsWith('/products')).length,
     starts,
-  }).toEqual({ status: 'ready', products: 2, starts: ['preview', 'product'] });
+  }).toEqual({ status: 'ready', products: 2, starts: ['product'] });
 });
 test('a queue timeout can retry the same saved preview without another upload', async () => {
   sqlite.query("UPDATE fourthwall_limits SET next_at=? WHERE bucket='render'").run(now + 600_000);
@@ -517,7 +590,6 @@ test('a queue timeout can retry the same saved preview without another upload', 
   });
 });
 test('repeated product 429s allow an explicit retry without changing the design', async () => {
-  await renderPreview();
   limitedPath = '/products';
   remainingRateLimits = 100;
   retryAfter = '600';
@@ -539,11 +611,10 @@ test('repeated product 429s allow an explicit retry without changing the design'
     productBeforeRetry: null,
     status: 'ready',
     products: 2,
-    starts: ['preview', 'product', 'product'],
+    starts: ['product', 'product'],
   });
 });
 test('an accepted product is never made retryable when fetching its details stays rate limited', async () => {
-  await renderPreview();
   limitedPath = '/products/product';
   remainingRateLimits = 100;
   retryAfter = '600';
@@ -556,7 +627,7 @@ test('an accepted product is never made retryable when fetching its details stay
     product: design.product_id,
     products: calls.filter((call) => call.path.endsWith('/products')).length,
     starts,
-  }).toEqual({ status: 'review', product: 'product', products: 1, starts: ['preview', 'product'] });
+  }).toEqual({ status: 'review', product: 'product', products: 1, starts: ['product'] });
 });
 test('a workflow that never starts becomes retryable after its queue deadline', async () => {
   failQueue = true;
@@ -577,7 +648,6 @@ test('queue expiry never makes an in-flight request retryable', async () => {
 });
 
 test('a product accepted near the queue deadline can still finish checkout', async () => {
-  await renderPreview();
   sqlite.query("UPDATE fourthwall_limits SET next_at=? WHERE bucket='render'").run(now + 270_000);
   productDurationMs = 60_000;
   await beginProduct(request(), env, input);
@@ -606,8 +676,6 @@ for (const buyer of ['guest:buyer', '0x0000000000000000000000000000000000000002'
     const buyerEvent = {
       payload: { designId: 'design', address: buyer },
     } as WorkflowEvent<ProductParams>;
-    await beginPreview(request(), env, buyerInput);
-    await new PreviewWorkflow({} as ExecutionContext, env).run(buyerEvent, step);
     await beginProduct(request(), env, buyerInput);
     await new ProductWorkflow({} as ExecutionContext, env).run(buyerEvent, step);
     expect((await getDesign(env, buyerInput)).status).toBe('ready');

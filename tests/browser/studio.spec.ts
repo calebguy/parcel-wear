@@ -801,21 +801,14 @@ test('automatically fits the back print and reaches checkout with one click', as
       },
     });
   });
+  let previewRequests = 0;
   await page.route('**/api/designs/*/preview', (route) => {
-    savedSize = route.request().postDataJSON().size;
-    phase = 'preview_ready';
-    return route.fulfill({
-      json: {
-        id: designId,
-        token_id: 1674,
-        status: 'preview_queued',
-        checkout_url: null,
-        mockup_url: null,
-      },
-    });
+    previewRequests++;
+    return route.fulfill({ status: 500 });
   });
   await page.route('**/api/designs/*/product', (route) => {
     productRequests++;
+    savedSize = route.request().postDataJSON().size;
     expect(route.request().postDataJSON()).toEqual({
       color: 'Black',
       size: 'L',
@@ -869,6 +862,7 @@ test('automatically fits the back print and reaches checkout with one click', as
   expect(submittedIds).toHaveLength(1);
   expect(uploadedSize).toEqual({ width: 1200, height: 1500 });
   expect(productRequests).toBe(1);
+  expect(previewRequests).toBe(0);
 });
 
 test('restores only product photos for a prepared shirt on mobile', async ({ page }) => {
@@ -1066,15 +1060,6 @@ test('poster checkout preserves captured colors and invalidates prepared designs
     };
     return route.fulfill({ json: currentDesign });
   });
-  await page.route('**/api/designs/*/preview', (route) => {
-    expect(route.request().postDataJSON()).toEqual({ color: 'Printed', size: '18" x 24"' });
-    currentDesign = {
-      ...currentDesign,
-      status: 'preview_ready',
-      mockups: [{ url: 'https://example.com/poster.png', region: 'default' }],
-    };
-    return route.fulfill({ json: currentDesign });
-  });
   await page.route(/\/api\/designs\/[^/]+$/, (route) => route.fulfill({ json: currentDesign }));
   await page.route('**/api/designs/*/product', (route) => {
     expect(route.request().postDataJSON()).toEqual({
@@ -1083,18 +1068,19 @@ test('poster checkout preserves captured colors and invalidates prepared designs
       region: 'default',
     });
     productRequests++;
-    if (productRequests <= 2)
-      return route.fulfill({
-        json: {
-          ...currentDesign,
-          status: 'checkout_busy',
-          error: 'The shop is busy. Your design is saved.',
-        },
-      });
+    if (productRequests <= 2) {
+      currentDesign = {
+        ...currentDesign,
+        status: 'checkout_busy',
+        error: 'The shop is busy. Your design is saved.',
+      };
+      return route.fulfill({ json: currentDesign });
+    }
     return route.fulfill({
       json: {
         ...currentDesign,
         status: 'ready',
+        mockups: [{ url: 'https://example.com/poster.png', region: 'default' }],
         checkout_url: 'https://example.fourthwall.com/cart/checkout?products=poster-variant:1',
       },
     });
@@ -1189,10 +1175,7 @@ test('poster checkout preserves captured colors and invalidates prepared designs
     'aria-pressed',
     'true',
   );
-  await page.getByRole('button', { name: 'Enlarge mockup' }).click();
-  await expect(page.getByRole('dialog', { name: 'Poster preview' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Checkout', exact: true }).click();
+  await page.getByRole('button', { name: 'retry checkout', exact: true }).click();
   await expect(page).toHaveURL(/products=poster-variant:1/);
   expect(productRequests).toBe(3);
 });
@@ -1267,23 +1250,21 @@ for (const address of [null, '0x0000000000000000000000000000000000000002']) {
     await page.route('**/api/parcels*', (route) =>
       route.fulfill({ json: { parcels: [], cursor: null } }),
     );
-    await page.route('**/api/designs', (route) => route.fulfill({ json: { id: 'guest-design' } }));
-    await page.route('**/api/designs/*/preview', (route) =>
-      route.fulfill({
-        json: {
-          id: route.request().url().split('/').at(-2),
-          token_id: 1674,
-          template_id: COMFORT_COLORS_TEMPLATE_ID,
-          status: 'preview_ready',
-          region: 'front_large',
-          color: 'Black',
-          size: 'M',
-          mockups: Array.from({ length: 22 }, (_, index) => ({
-            url: `https://example.com/${index}.png`,
-          })),
-        },
-      }),
-    );
+    await page.route('**/api/designs', (route) => {
+      expect(JSON.parse(route.request().headers()['x-placement'])).toEqual({
+        scale: 0.9,
+        x: 0.5,
+        y: 0,
+      });
+      return route.fulfill({
+        json: { id: route.request().headers()['x-design-id'], status: 'saved' },
+      });
+    });
+    const previewRequests: string[] = [];
+    await page.route('**/api/designs/*/preview', (route) => {
+      previewRequests.push(route.request().url());
+      return route.fulfill({ status: 500 });
+    });
     const products: string[] = [];
     page.on('request', (request) => {
       if (request.url().endsWith('/product')) products.push(request.url());
@@ -1295,7 +1276,11 @@ for (const address of [null, '0x0000000000000000000000000000000000000002']) {
           token_id: 1674,
           status: 'ready',
           checkout_url: 'https://example.fourthwall.com/guest-checkout',
-          mockups: [],
+          template_id: COMFORT_COLORS_TEMPLATE_ID,
+          region: 'front_large',
+          mockups: Array.from({ length: 22 }, (_, index) => ({
+            url: `https://example.com/${index}.png`,
+          })),
         },
       }),
     );
@@ -1309,6 +1294,7 @@ for (const address of [null, '0x0000000000000000000000000000000000000002']) {
     await page.getByRole('button', { name: 'Checkout', exact: true }).click();
     await expect(page).toHaveURL('https://example.fourthwall.com/guest-checkout');
     expect(products).toHaveLength(1);
+    expect(previewRequests).toEqual([]);
   });
 }
 
@@ -1320,69 +1306,68 @@ for (const outcome of ['product failure', 'missing mockups', 'leaving the parcel
     );
     await page.route('**/api/garment', (route) => route.fulfill({ json: catalogShirt }));
     const uploadedIds: string[] = [];
-    let previewRequests = 0;
     let productRequests = 0;
-    let releasePreview = () => {};
-    const previewGate = new Promise<void>((resolve) => {
-      releasePreview = resolve;
+    let releaseProduct = () => {};
+    const productGate = new Promise<void>((resolve) => {
+      releaseProduct = resolve;
     });
     await page.route('**/api/designs', (route) => {
       const id = route.request().headers()['x-design-id'];
       uploadedIds.push(id);
       return route.fulfill({ json: { id, status: 'saved' } });
     });
-    await page.route('**/api/designs/*/preview', async (route) => {
-      previewRequests++;
-      if (outcome === 'leaving the parcel') await previewGate;
-      await route.fulfill({
+    await page.route('**/api/designs/*/product', async (route) => {
+      productRequests++;
+      await productGate;
+      if (outcome === 'product failure')
+        return route.fulfill({
+          status: 503,
+          json: { error: 'Product preparation needs a status check.' },
+        });
+      return route.fulfill({
         json: {
           id: uploadedIds.at(-1),
-          token_id: 1674,
+          status: 'ready',
           template_id: COMFORT_COLORS_TEMPLATE_ID,
-          status: 'preview_ready',
           region: 'front_large',
-          color: 'Black',
-          size: 'M',
           mockups:
             outcome === 'missing mockups'
               ? []
               : Array.from({ length: 22 }, (_, index) => ({
                   url: `https://example.com/${index}.png`,
                 })),
+          checkout_url: 'https://example.fourthwall.com/checkout',
         },
-      });
-    });
-    await page.route('**/api/designs/*/product', (route) => {
-      productRequests++;
-      return route.fulfill({
-        status: 503,
-        json: { error: 'Product preparation needs a status check.' },
       });
     });
     await page.reload();
     await enterParcel(page, 1674);
     await page.getByRole('button', { name: 'capture', exact: true }).click();
     await page.getByRole('button', { name: 'Checkout', exact: true }).click();
-    await expect.poll(() => previewRequests).toBe(1);
+    await expect.poll(() => productRequests).toBe(1);
+    await expect(
+      page.getByRole('button', { name: 'preparing checkout…', exact: true }),
+    ).toBeDisabled();
+    await expect(page.locator('.shirt-stage svg')).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Mockup views' })).toHaveCount(0);
+    if (outcome === 'leaving the parcel') await page.goBack();
+    const response = page.waitForResponse((response) => response.url().endsWith('/product'));
+    releaseProduct();
+    await response;
     if (outcome === 'leaving the parcel') {
-      await page.goBack();
-      const response = page.waitForResponse((response) => response.url().endsWith('/preview'));
-      releasePreview();
-      await response;
       await expect(page.getByRole('dialog', { name: 'your print' })).toHaveCount(0);
       await expect(page).not.toHaveURL(/parcel=/);
     } else if (outcome === 'missing mockups') {
       await expect(
         page.getByText('Product-only previews are unavailable for this design.'),
       ).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('link', { name: 'Checkout', exact: true })).toHaveCount(0);
     } else {
       await expect(page.getByText('Product preparation needs a status check.')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeEnabled();
     }
-    // Wait past the initial polling interval to detect an unintended automatic continuation.
     await page.waitForTimeout(1800);
-    expect(productRequests).toBe(outcome === 'product failure' ? 1 : 0);
+    expect(productRequests).toBe(1);
     expect(uploadedIds).toHaveLength(1);
     if (outcome === 'product failure') {
       await page.getByRole('button', { name: 'Checkout', exact: true }).click();
@@ -1889,7 +1874,7 @@ for (const phase of ['preview', 'checkout'] as const) {
     page.on('request', (request) => {
       if (request.method() === 'POST') writes.push(new URL(request.url()).pathname);
     });
-    const retryPath = `/api/designs/${id}/${phase === 'preview' ? 'preview' : 'product'}`;
+    const retryPath = `/api/designs/${id}/product`;
     await page.route(`**${retryPath}`, (route) => {
       status = queued;
       return route.fulfill({ json: saved() });
@@ -1898,7 +1883,7 @@ for (const phase of ['preview', 'checkout'] as const) {
     await page.getByRole('button', { name: 'saved designs', exact: true }).click();
     await page.locator('.design-card').click();
     await expect(
-      page.getByRole('button', { name: 'checkout queued…', exact: true }),
+      page.getByRole('button', { name: 'preparing checkout…', exact: true }),
     ).toBeDisabled();
     await expect(page.getByText(/The print service is busy/)).toBeVisible();
     await page.getByRole('button', { name: 'Close print panel' }).click();
@@ -1917,7 +1902,7 @@ for (const phase of ['preview', 'checkout'] as const) {
     status = phase === 'preview' ? 'preview_busy' : 'checkout_busy';
     await page.getByRole('button', { name: 'retry checkout', exact: true }).click();
     await expect(
-      page.getByRole('button', { name: 'checkout queued…', exact: true }),
+      page.getByRole('button', { name: 'preparing checkout…', exact: true }),
     ).toBeDisabled();
     expect(writes).toEqual([retryPath]);
   });
