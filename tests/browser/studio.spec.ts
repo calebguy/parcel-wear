@@ -1436,20 +1436,25 @@ for (const address of [null, '0x0000000000000000000000000000000000000002']) {
       if (request.url().endsWith('/product')) products.push(request.url());
     });
     await page.route('**/api/designs/*/product', (route) =>
-      route.fulfill({
+      route.fulfill({ json: { id: route.request().url().split('/').at(-2), status: 'queued' } }),
+    );
+    let polls = 0;
+    await page.route(/\/api\/designs\/[a-f0-9-]{36}$/, (route) => {
+      polls++;
+      return route.fulfill({
         json: {
-          id: route.request().url().split('/').at(-2),
+          id: route.request().url().split('/').at(-1),
           token_id: 1674,
-          status: 'ready',
-          checkout_url: 'https://example.fourthwall.com/guest-checkout',
+          status: polls === 1 ? 'creating' : 'ready',
+          checkout_url: polls === 1 ? null : 'https://example.fourthwall.com/guest-checkout',
           template_id: COMFORT_COLORS_TEMPLATE_ID,
           region: 'front_large',
           mockups: Array.from({ length: 22 }, (_, index) => ({
             url: `https://example.com/${index}.png`,
           })),
         },
-      }),
-    );
+      });
+    });
     await page.route('https://example.fourthwall.com/**', (route) =>
       route.fulfill({ contentType: 'text/html', body: '<h1>Mock checkout</h1>' }),
     );
@@ -1458,7 +1463,15 @@ for (const address of [null, '0x0000000000000000000000000000000000000002']) {
     await page.getByRole('button', { name: 'capture', exact: true }).click();
     expect(products).toEqual([]);
     await page.getByRole('button', { name: 'Checkout', exact: true }).click();
+    const preparing = page.getByRole('button', { name: 'preparing checkout…', exact: true });
+    await expect(preparing).toHaveAttribute('aria-busy', 'true');
+    await expect(preparing).toBeDisabled();
+    await expect(preparing.locator('.checkout-spinner')).toBeVisible();
+    await expect(
+      page.getByText(/Waiting for a print slot|This is taking a little longer/),
+    ).toHaveCount(0);
     await expect(page).toHaveURL('https://example.fourthwall.com/guest-checkout');
+    expect(polls).toBe(2);
     expect(products).toHaveLength(1);
     expect(previewRequests).toEqual([]);
   });
@@ -2057,6 +2070,7 @@ for (const phase of ['preview', 'checkout'] as const) {
       status = queued;
       return route.fulfill({ json: saved() });
     });
+    await page.clock.install();
     await page.reload();
     await page.getByRole('button', { name: 'saved designs', exact: true }).click();
     await page.locator('.design-card').click();
@@ -2067,6 +2081,10 @@ for (const phase of ['preview', 'checkout'] as const) {
     expect(writes).toEqual([]);
     status = phase === 'preview' ? 'rendering' : 'creating';
     reason = null;
+    await expect(page.getByText(/The print service is busy/)).toHaveCount(0);
+    await expect(page.getByText(/This is taking a little longer/)).toHaveCount(0);
+    await page.clock.fastForward(13_000);
+    await expect(page.getByText(/This is taking a little longer/)).toBeVisible();
     await expect(
       page.getByRole('button', {
         name: 'preparing checkout…',

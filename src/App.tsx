@@ -19,6 +19,7 @@ import { PosterPreview } from './components/PosterPreview';
 import { ShirtPreview } from './components/ShirtPreview';
 import { PrintSideControl } from './components/PrintSideControl';
 import { ProductPrice, PriceNotice } from './components/ProductPrice';
+import { CheckoutWaitNotice } from './components/CheckoutWaitNotice';
 import { MockupGallery } from './components/MockupGallery';
 import { api, message, post } from './lib/api';
 import { COMFORT_COLORS_TEMPLATE_ID, shirtPreviewMockups } from '../shared/shirt-mockups';
@@ -30,6 +31,9 @@ const STUDY_REGIONS: PrintRegion[] = [
   { id: 'front_large', side: 'front', width: 2250, height: 2700 },
   { id: 'back_large', side: 'back', width: 2250, height: 2700 },
 ];
+const CHECKOUT_POLL_MS = 1000;
+const CHECKOUT_SLOW_POLL_MS = 3000;
+const CHECKOUT_FAST_POLL_WINDOW_MS = 30_000;
 const POSTER_REGION = posterRegion('5" x 7"')!;
 const POSTER_COLORS = [{ name: 'Printed', hex: '#ffffff', sizes: ['5" x 7"'] }];
 const STUDY_COLORS = [
@@ -110,8 +114,6 @@ export default function App() {
   const placement = region.side === 'front' ? FRONT_PLACEMENT : DEFAULT_PLACEMENT;
   const designId = design?.id;
   const designStatus = design?.status;
-  const pending =
-    busy || ['preview_queued', 'rendering', 'queued', 'creating'].includes(design?.status ?? '');
   const savedMockups = design?.mockups?.length
     ? design.mockups
     : design?.mockup_url
@@ -127,6 +129,16 @@ export default function App() {
   const unavailableMockups =
     (savedMockups.length > 0 || designStatus === 'preview_ready' || designStatus === 'ready') &&
     mockups.length === 0;
+  const redirecting = Boolean(
+    designStatus === 'ready' &&
+    design?.id === checkoutIntent &&
+    design?.checkout_url &&
+    !unavailableMockups,
+  );
+  const pending =
+    busy ||
+    redirecting ||
+    ['preview_queued', 'rendering', 'queued', 'creating'].includes(designStatus ?? '');
   const actionLabel = pending
     ? 'preparing checkout…'
     : (designStatus && DESIGN_ACTION_LABELS[designStatus]) || 'Checkout';
@@ -283,22 +295,28 @@ export default function App() {
       return;
     let active = true;
     let timer: number;
+    const started = Date.now();
+    const controller = new AbortController();
     const poll = async () => {
+      let delay = CHECKOUT_POLL_MS;
       try {
-        const next = await api<Design>(`/api/designs/${designId}`);
+        const next = await api<Design>(`/api/designs/${designId}`, { signal: controller.signal });
         if (active) {
           setDesign(next);
           setOrderError('');
         }
       } catch (error) {
         if (active) setOrderError(message(error));
+        delay = CHECKOUT_SLOW_POLL_MS;
       }
-      if (active) timer = window.setTimeout(() => void poll(), 3000);
+      if (Date.now() - started >= CHECKOUT_FAST_POLL_WINDOW_MS) delay = CHECKOUT_SLOW_POLL_MS;
+      if (active) timer = window.setTimeout(() => void poll(), delay);
     };
-    timer = window.setTimeout(() => void poll(), 1500);
+    timer = window.setTimeout(() => void poll(), CHECKOUT_POLL_MS);
     return () => {
       active = false;
       window.clearTimeout(timer);
+      controller.abort();
     };
   }, [designId, designStatus]);
 
@@ -340,13 +358,15 @@ export default function App() {
       const id = submission.current.id;
       productRequested.current = null;
       setCheckoutIntent(id);
-      const print = await composePrint(
-        frame,
-        { ...region, background: isPoster ? capturedBackground(frame) : undefined },
-        placement,
-      );
+      const [print] = await Promise.all([
+        composePrint(
+          frame,
+          { ...region, background: isPoster ? capturedBackground(frame) : undefined },
+          placement,
+        ),
+        post('/api/preview-session', {}),
+      ]);
       if (version !== checkoutVersion.current) return;
-      await post('/api/preview-session', {});
       const saved = await api<Design>('/api/designs', {
         method: 'POST',
         body: print,
@@ -621,7 +641,8 @@ export default function App() {
           </p>
         )}
         <div className="shirt-action" aria-live="polite">
-          {unavailableMockups || (!frame && !design) ? null : design?.status === 'ready' &&
+          {unavailableMockups || (!frame && !design) ? null : !redirecting &&
+            design?.status === 'ready' &&
             design.checkout_url ? (
             <a className="primary" href={design.checkout_url}>
               Checkout <span aria-hidden="true">↗</span>
@@ -629,6 +650,7 @@ export default function App() {
           ) : (
             <button
               className="primary"
+              aria-busy={pending}
               disabled={
                 pending ||
                 !config?.ordering ||
@@ -641,19 +663,17 @@ export default function App() {
               }
               onClick={checkout}
             >
-              {actionLabel} <span aria-hidden="true">↗</span>
+              {actionLabel}
+              {pending ? (
+                <span className="checkout-spinner" aria-hidden="true" />
+              ) : (
+                <span aria-hidden="true">↗</span>
+              )}
             </button>
           )}
           {garment && config?.ordering ? <PriceNotice {...pricing} /> : null}
-          {design?.status === 'preview_queued' ||
-          design?.status === 'queued' ||
-          (pending && design?.queue_reason === 'rate_limit') ? (
-            <p className="small-note" role="status">
-              {design.queue_reason === 'rate_limit'
-                ? 'The print service is busy. We’ll retry automatically.'
-                : 'Waiting for a print slot.'}{' '}
-              Queue waits are limited to five minutes. Your design is saved.
-            </p>
+          {pending ? (
+            <CheckoutWaitNotice key={design?.id ?? checkoutIntent ?? 'preparing'} design={design} />
           ) : null}
           {config?.ordering === false ? (
             <p className="small-note">Ordering opens soon. You can still download your artwork.</p>
