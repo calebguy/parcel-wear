@@ -82,6 +82,35 @@ test('starts with header search and opens a parcel without connecting a wallet',
   expect(artworkRequests).toEqual(['/api/tokens/4795']);
 });
 
+test('viewer follows header padding changes without leaving a gap', async ({ page }) => {
+  await openEntry(page);
+  await enterParcel(page, 4795);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        getComputedStyle(document.documentElement).getPropertyValue('--masthead-height'),
+      ),
+    )
+    .toBe('40px');
+  for (const padding of ['10px', '0px']) {
+    await page.getByRole('banner').evaluate((header, padding) => {
+      header.style.minHeight = `calc(40px + ${padding} + ${padding})`;
+      header.style.paddingBlock = padding;
+    }, padding);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const header = document.querySelector('.masthead')!.getBoundingClientRect();
+          const viewer = document
+            .querySelector('.gallery-workspace.is-viewing')!
+            .getBoundingClientRect();
+          return viewer.top - header.bottom;
+        }),
+      )
+      .toBe(0);
+  }
+});
+
 test('search is always visible and preserves active filters when focus leaves', async ({
   page,
 }) => {
@@ -1986,10 +2015,6 @@ for (const phase of ['preview', 'checkout'] as const) {
       page.getByRole('button', { name: 'preparing checkout…', exact: true }),
     ).toBeDisabled();
     await expect(page.getByText(/The print service is busy/)).toBeVisible();
-    await page.getByRole('button', { name: 'Close print panel' }).click();
-    await expect(page.getByRole('dialog', { name: 'your print' })).toHaveCount(0);
-    await page.getByRole('button', { name: /resume print/ }).click();
-    await expect(page.getByText(/The print service is busy/)).toBeVisible();
     expect(writes).toEqual([]);
     status = phase === 'preview' ? 'rendering' : 'creating';
     reason = null;
@@ -2384,13 +2409,14 @@ test('printing stays in the gallery workspace and preserves the current print wh
   await page.getByRole('button', { name: 'Close print panel' }).click();
   await expect(capture).toBeFocused();
   await expect(panel).toHaveCount(0);
+  expect(await page.locator('.artwork-mount').boundingBox()).toEqual(playerBounds);
   await expect
     .poll(() => gallery.evaluate((element) => element.scrollTop))
     .toBeCloseTo(scrollBefore, 0);
   await expect(playerDocument).toHaveAttribute('data-session-marker', 'persistent-player');
   await expect(page.locator('.transport output')).toHaveText(pausedTime!);
-  await page.getByRole('button', { name: 'resume print' }).click();
-  await expect(printImage).toHaveAttribute('href', frameUrl!);
+  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await expect(printImage).not.toHaveAttribute('href', frameUrl!);
   await expect(page.getByRole('button', { name: 'Back only', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -2498,7 +2524,7 @@ test('mobile printing overlays a bottom sheet without moving the explorer', asyn
   await page.screenshot({ path: '/tmp/parcel-print-panel-mobile.png' });
   await page.getByRole('button', { name: 'Close print panel' }).click();
   await expect(capture).toBeFocused();
-  await page.getByRole('button', { name: 'resume print' }).click();
+  await page.getByRole('button', { name: 'capture', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Poster', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -2511,29 +2537,100 @@ test('mobile printing overlays a bottom sheet without moving the explorer', asyn
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test('split player stays within its column when desktop width shrinks', async ({ page }) => {
+test('viewer keeps controls beneath the artwork across tall, short, and narrow viewports', async ({
+  page,
+}) => {
   await openEntry(page);
+  await page.route('**/api/explore*', (route) =>
+    route.fulfill({
+      json: {
+        parcels: Array.from({ length: 60 }, (_, index) => ({
+          id: index + 1,
+          name: 'level 10 at {24, 3}',
+          image: `data:image/svg+xml,${encodeURIComponent(artwork)}`,
+          traits: [],
+        })),
+        cursor: null,
+        total: 60,
+        filters: { levels: [10], zones: ['Nightrose'] },
+      },
+    }),
+  );
+  await page.reload();
   await page.locator('.explore-card').first().click();
   await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'capture', exact: true }).click();
   await page.getByRole('button', { name: 'Close print panel' }).click();
-  for (const width of [830, 1024, 1440, 710]) {
-    await page.setViewportSize({ width, height: 1000 });
+  await expect(page.getByRole('button', { name: /resume print/ })).toHaveCount(0);
+  for (const viewport of [
+    { width: 1440, height: 1000 },
+    { width: 780, height: 1000 },
+    { width: 710, height: 1600 },
+    { width: 1024, height: 600 },
+    { width: 1440, height: 480 },
+    { width: 701, height: 480 },
+    { width: 700, height: 1000 },
+    { width: 390, height: 844 },
+    { width: 390, height: 1200 },
+    { width: 320, height: 568 },
+  ]) {
+    await page.setViewportSize(viewport);
     await expect
       .poll(() =>
         page.evaluate(() => {
           const viewer = document.querySelector('.parcel-viewer')!.getBoundingClientRect();
           const artwork = document.querySelector('.artwork-mount')!.getBoundingClientRect();
           const controls = document.querySelector('.transport')!.getBoundingClientRect();
+          const details = document.querySelector('.viewer-details')!.getBoundingClientRect();
           const gallery = document.querySelector('.explorer')!.getBoundingClientRect();
-          return (
-            artwork.left >= viewer.left - 1 &&
-            artwork.right <= viewer.right + 1 &&
-            controls.right <= viewer.right + 1 &&
-            artwork.right < gallery.left
-          );
+          return {
+            artworkFits:
+              artwork.left >= viewer.left - 1 &&
+              artwork.right <= viewer.right + 1 &&
+              artwork.height > 0,
+            controlsFit: controls.left >= viewer.left - 1 && controls.right <= viewer.right + 1,
+            controlsFollowArtwork:
+              controls.top - artwork.bottom >= 7 && controls.top - artwork.bottom <= 16,
+            detailsShareRow:
+              Math.abs(details.top + details.height / 2 - controls.top - controls.height / 2) < 2 &&
+              details.right <= controls.left,
+            detailsFit: details.bottom <= viewer.bottom + 1,
+            galleryFits:
+              innerWidth > 700 ? artwork.right < gallery.left : gallery.top >= viewer.bottom - 1,
+            consistentGutters:
+              innerWidth <= 700 ||
+              (Math.abs(viewer.left - (gallery.left - viewer.right)) < 1 &&
+                (innerWidth !== 1440 ||
+                  Math.abs(
+                    viewer.bottom - Math.max(controls.bottom, details.bottom) - viewer.left,
+                  ) < 1)),
+            noOverflow:
+              document.documentElement.scrollWidth <= innerWidth && details.bottom <= innerHeight,
+          };
         }),
       )
-      .toBe(true);
+      .toEqual({
+        artworkFits: true,
+        controlsFit: true,
+        controlsFollowArtwork: true,
+        detailsShareRow: true,
+        detailsFit: true,
+        galleryFits: true,
+        consistentGutters: true,
+        noOverflow: true,
+      });
+    if (viewport.width === 780) {
+      const before = await page.locator('.player').boundingBox();
+      await page.locator('.explorer').evaluate((element) => {
+        element.scrollTop = 300;
+      });
+      await expect
+        .poll(() => page.locator('.explorer').evaluate((element) => element.scrollTop))
+        .toBe(300);
+      expect(await page.locator('.player').boundingBox()).toEqual(before);
+      await page.screenshot({ path: '/tmp/parcel-compact-tall.png' });
+    }
+    if (viewport.width === 390 && viewport.height === 1200)
+      await page.screenshot({ path: '/tmp/parcel-compact-mobile.png' });
   }
 });

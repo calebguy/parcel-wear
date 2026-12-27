@@ -170,7 +170,7 @@ export default function App() {
         `${entry.target.getBoundingClientRect().height}px`,
       );
     });
-    if (header.current) observer.observe(header.current);
+    if (header.current) observer.observe(header.current, { box: 'border-box' });
     return () => observer.disconnect();
   }, []);
 
@@ -740,10 +740,7 @@ export default function App() {
                 onRetry={() => setReload((value) => value + 1)}
                 frame={frame}
                 pending={pending}
-                showingPrint={showProductPanel}
-                hasDraft={Boolean(frame || design || previewNeedsUpdate)}
                 onCapture={capture}
-                onPrint={() => setPrintMode(true)}
               />
             ) : null
           }

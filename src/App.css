@@ -1,5 +1,5 @@
 :root {
-  --page-inset: 20px;
+  --page-inset: 12px;
 }
 
 .masthead {
@@ -1124,8 +1124,8 @@ dialog p {
 .gallery-masthead {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  min-height: 60px;
-  padding-block: 10px;
+  min-height: 40px;
+  padding-block: 0;
   border-bottom: 0;
 }
 @media (min-width: 901px) {
@@ -1300,16 +1300,17 @@ dialog p {
   background: #000;
 }
 .gallery-workspace.is-viewing {
-  --viewer-controls-height: 68px;
+  --viewer-controls-height: 60px;
   position: fixed;
   inset: var(--masthead-height, 60px) 0 0;
   display: grid;
   grid-template-columns:
     minmax(
       0,
-      min(
-        50%,
-        calc((100dvh - var(--masthead-height, 60px) - var(--viewer-controls-height)) * 388 / 560)
+      clamp(
+        300px,
+        calc((100dvh - var(--masthead-height, 60px) - var(--viewer-controls-height)) * 388 / 560),
+        50%
       )
     )
     minmax(0, 1fr);
@@ -1370,8 +1371,7 @@ dialog p {
   color: #888;
   font-size: 10px;
 }
-.viewer-heading button,
-.viewer-print {
+.viewer-heading button {
   border: 0;
   background: transparent;
   padding: 10px;
@@ -1396,10 +1396,6 @@ dialog p {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-}
-.viewer-print {
-  flex-shrink: 0;
-  white-space: nowrap;
 }
 .viewer-loading {
   flex: 1;
@@ -1511,8 +1507,8 @@ dialog p {
     position: relative;
     grid-template-columns: auto 36px minmax(0, 1fr) auto;
     gap: 8px;
-    min-height: 56px;
-    padding: 8px 12px;
+    min-height: 40px;
+    padding: 0 var(--page-inset);
   }
   .gallery-masthead .wordmark {
     grid-column: 1;
@@ -1604,9 +1600,10 @@ dialog p {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-bottom: 12px;
+  padding-bottom: var(--page-inset);
 }
 .capture-player {
+  container-type: inline-size;
   flex: 1;
   min-height: 0;
   min-width: 0;
@@ -1616,46 +1613,41 @@ dialog p {
   width: 100%;
   min-width: 0;
   max-width: none;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
 }
 .print-moment .artwork-container {
-  height: 100%;
+  flex: 0 1 auto;
+  height: auto;
+  aspect-ratio: 388 / 560;
   min-width: 0;
   min-height: 0;
   align-items: flex-start;
 }
 .player-toolbar {
   display: flex;
-  flex-wrap: wrap-reverse;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
-  column-gap: 16px;
+  gap: 12px;
+  padding-top: 8px;
 }
 .player-toolbar .viewer-details {
-  flex: 1 1 220px;
+  flex: 1 1 0;
   min-width: 0;
+  min-height: 40px;
 }
 .print-moment .player-toolbar .transport {
   flex: 0 0 auto;
+  flex-wrap: nowrap;
   margin-left: auto;
-  padding: 8px 0;
+  padding: 0;
   gap: 4px;
 }
 .player-toolbar .transport output {
   margin-left: 12px;
   min-width: 5ch;
   text-align: right;
-}
-@media (max-width: 700px) {
-  .player-toolbar {
-    flex-direction: column-reverse;
-    align-items: stretch;
-  }
-  .player-toolbar .viewer-details {
-    flex: 0 0 auto;
-  }
 }
 .print-moment .transport button {
   display: grid;
@@ -1693,6 +1685,34 @@ dialog p {
 }
 .print-moment .parcel-selector {
   font-size: 11px;
+}
+.player-toolbar .parcel-selector,
+.player-toolbar .parcel-selector > a {
+  min-width: 0;
+}
+.player-toolbar .parcel-selector > a,
+.player-toolbar .parcel-location {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+@container (max-width: 480px) {
+  .print-moment .player-toolbar .transport {
+    gap: 2px;
+  }
+  .print-moment .transport button {
+    width: 32px;
+    padding-inline: 4px;
+  }
+  .print-moment .transport .capture {
+    flex-basis: 32px;
+    width: 32px;
+    margin-left: 4px;
+  }
+  .player-toolbar .transport output {
+    margin-left: 4px;
+  }
 }
 .print-panel {
   position: fixed;

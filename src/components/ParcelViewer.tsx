@@ -10,11 +10,8 @@ export function ParcelViewer({
   onClose,
   onEscape,
   onRetry,
-  onPrint,
-  hasDraft = false,
   frame,
   pending,
-  showingPrint,
   onCapture,
 }: {
   tokenId: number;
@@ -23,11 +20,8 @@ export function ParcelViewer({
   onClose: () => void;
   onEscape: () => void;
   onRetry: () => void;
-  onPrint: () => void;
-  hasDraft?: boolean;
   frame: CapturedFrame | null;
   pending: boolean;
-  showingPrint: boolean;
   onCapture: (frame: CapturedFrame) => void;
 }) {
   const close = useRef<HTMLButtonElement>(null);
@@ -63,14 +57,11 @@ export function ParcelViewer({
           </a>
         </h1>
         {artwork?.location ? (
-          <span className="parcel-location">{artwork.location.replace(/^level\b/i, 'lvl')}</span>
+          <span className="parcel-location" title={artwork.location}>
+            {artwork.location.replace(/^level\b/i, 'lvl')}
+          </span>
         ) : null}
       </div>
-      {hasDraft && !showingPrint ? (
-        <button className="viewer-print" onClick={onPrint}>
-          resume print ↗
-        </button>
-      ) : null}
     </div>
   );
 
