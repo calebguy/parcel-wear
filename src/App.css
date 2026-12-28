@@ -1573,6 +1573,7 @@ dialog p {
     min-width: 0;
     min-height: 40px;
     width: 100%;
+    font-size: 16px;
   }
   .gallery-masthead .search-clear {
     grid-column: 4;

@@ -24,6 +24,7 @@ export function ParcelSearch({
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  const search = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const listId = useId();
@@ -33,6 +34,15 @@ export function ParcelSearch({
     ).values(),
   ].sort((a, b) => SEARCH_GROUPS.indexOf(a.group) - SEARCH_GROUPS.indexOf(b.group));
   const activeIndex = Math.min(active, options.length - 1);
+
+  useEffect(() => {
+    if (!open) return;
+    function dismissOutside(event: PointerEvent) {
+      if (event.target instanceof Node && !search.current?.contains(event.target)) setOpen(false);
+    }
+    document.addEventListener('pointerdown', dismissOutside, true);
+    return () => document.removeEventListener('pointerdown', dismissOutside, true);
+  }, [open]);
 
   useEffect(() => {
     if (open)
@@ -51,9 +61,10 @@ export function ParcelSearch({
 
   return (
     <div
+      ref={search}
       className="parcel-search"
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
           setOpen(false);
         }
       }}
@@ -186,7 +197,7 @@ export function ParcelSearch({
                           .filter(Boolean)
                           .join(' ')}
                         aria-selected={index === activeIndex}
-                        onPointerDown={(event) => event.preventDefault()}
+                        onMouseDown={(event) => event.preventDefault()}
                         onClick={() => choose(option)}
                       >
                         <span className="search-option-label">{option.label}</span>

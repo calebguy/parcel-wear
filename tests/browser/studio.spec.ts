@@ -273,6 +273,8 @@ test.describe('touch search', () => {
       }
       const search = page.getByRole('combobox');
       await search.tap();
+      await expect(search).toHaveCSS('font-size', '16px');
+      await search.evaluate((element) => (element as HTMLInputElement).blur());
       await page.getByRole('option', { name: 'lvl 7', exact: true }).tap();
       await expect(page.getByRole('button', { name: 'Remove level 7 filter' })).toBeVisible();
       await search.tap();
@@ -281,6 +283,17 @@ test.describe('touch search', () => {
       await expect(
         page.getByRole('button', { name: 'Remove zone Nightrose filter' }),
       ).toBeVisible();
+      await search.tap();
+      const zoom = page.locator('.mobile-search-controls');
+      const slider = zoom.getByRole('slider', { name: 'Parcel size' });
+      const initialSize = Number(await slider.inputValue());
+      await search.evaluate((element) => (element as HTMLInputElement).blur());
+      await zoom.getByRole('button', { name: 'Smaller parcels' }).tap();
+      await expect(slider).toHaveValue(String(initialSize - 1));
+      await zoom.getByRole('button', { name: 'Larger parcels' }).tap();
+      await expect(slider).toHaveValue(String(initialSize));
+      await page.locator('.wordmark').tap();
+      await expect(page.getByRole('listbox')).toHaveCount(0);
       await search.tap();
       await search.fill('4795');
       await page.getByRole('option', { name: /4795/ }).first().tap();
@@ -297,7 +310,7 @@ test('focusing search keeps the header and artwork positions stable', async ({ p
     await page.setViewportSize({ width, height: 1000 });
     await expect(
       page.locator('.header-gallery-controls input[aria-label="Parcel size"]'),
-    ).toHaveAttribute('max', String(width === 390 ? 4 : 10));
+    ).toHaveAttribute('max', String(width === 390 ? 5 : 16));
     for (const mode of ['gallery', 'viewer']) {
       if (mode === 'viewer') await page.locator('.explore-card').first().click();
       const header = page.getByRole('banner');
