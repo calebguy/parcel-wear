@@ -4,7 +4,7 @@ Capture a moment from a Terraform and turn it into a shirt or poster.
 
 [Live site](https://parcelwear.com) · [Contributing](CONTRIBUTING.md) · [Architecture](docs/architecture.md)
 
-![Parcel Wear running locally with synthetic demo artwork](docs/images/demo.png)
+![{parcel, wear} in off-white Lunchtype lettering on a dark background](public/og-image-v2.png)
 
 Explore the gallery, play the contract-sourced artwork, and capture the frame you want to print. Anyone can purchase; no wallet, NFT ownership, contract write, or gas payment is required. This is an independent project, not an official Mathcastles product.
 
