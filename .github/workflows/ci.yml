@@ -38,13 +38,6 @@ jobs:
         run: bun run test:e2e --browser=webkit --grep 'touch search|capture reveals only|shirt color menu fits'
       - name: WebKit demo smoke test
         run: bun run test:demo --browser=webkit
-      - uses: actions/upload-artifact@v7
-        if: github.event_name == 'pull_request'
-        with:
-          name: pr-preview-${{ github.event.pull_request.head.sha }}
-          path: dist-preview/
-          retention-days: 3
-          if-no-files-found: error
       - name: Save browser failure traces
         if: failure()
         uses: actions/upload-artifact@v7

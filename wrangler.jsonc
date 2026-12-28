@@ -5,16 +5,30 @@
   "workers_dev": true,
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-23",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": {
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"],
   },
-  "triggers": { "crons": ["17 * * * *"] },
-  "observability": { "enabled": true, "traces": { "enabled": true, "head_sampling_rate": 0.1 } },
+  "triggers": {
+    "crons": ["17 * * * *"],
+  },
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1,
+    },
+  },
   "d1_databases": [
-    { "binding": "PARCEL_INDEX", "database_name": "parcel-wear-index", "database_id": "1d85236c-f6c2-4a64-9379-9acd1adf0dce", "migrations_dir": "indexer/migrations", "remote": true },
+    {
+      "binding": "PARCEL_INDEX",
+      "database_name": "parcel-wear-index",
+      "database_id": "1d85236c-f6c2-4a64-9379-9acd1adf0dce",
+      "migrations_dir": "indexer/migrations",
+      "remote": true,
+    },
     {
       "binding": "DB",
       "database_name": "terraform-shirts",
@@ -22,15 +36,57 @@
       "migrations_dir": "migrations",
     },
   ],
-  "r2_buckets": [{ "binding": "PARCEL_MEDIA", "bucket_name": "parcel-wear-media", "remote": true },{ "binding": "ARTWORK", "bucket_name": "terraform-shirts-artwork" }],
+  "r2_buckets": [
+    {
+      "binding": "PARCEL_MEDIA",
+      "bucket_name": "parcel-wear-media",
+      "remote": true,
+    },
+    {
+      "binding": "ARTWORK",
+      "bucket_name": "terraform-shirts-artwork",
+    },
+  ],
   "workflows": [
-    { "binding": "PRODUCTS", "name": "terraform-shirts-products", "class_name": "ProductWorkflow" },
-    { "binding": "PREVIEWS", "name": "terraform-shirts-previews", "class_name": "PreviewWorkflow" },
+    {
+      "binding": "PRODUCTS",
+      "name": "terraform-shirts-products",
+      "class_name": "ProductWorkflow",
+    },
+    {
+      "binding": "PREVIEWS",
+      "name": "terraform-shirts-previews",
+      "class_name": "PreviewWorkflow",
+    },
   ],
   "vars": {
     "FOURTHWALL_TEMPLATE_ID": "pro_8be1acca2fe7403f89",
     "FOURTHWALL_POSTER_TEMPLATE_ID": "pro_15bc29bc8a324d449d",
     "FOURTHWALL_CHECKOUT_DOMAIN": "parcel-wear-shop.fourthwall.com",
     "FOURTHWALL_PROFIT_USD": "3.50",
+    "APP_MODE": "production",
+  },
+  "previews": {
+    "vars": {
+      "APP_MODE": "preview",
+      "FOURTHWALL_TEMPLATE_ID": "",
+      "FOURTHWALL_POSTER_TEMPLATE_ID": "",
+      "FOURTHWALL_CHECKOUT_DOMAIN": "",
+      "FOURTHWALL_PROFIT_USD": "0",
+    },
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "parcel-wear-pr-previews",
+        "database_id": "d6518794-146e-4bf3-b076-632c5e0fb800",
+        "migrations_dir": "preview/migrations",
+      },
+    ],
+    "r2_buckets": [
+      {
+        "binding": "ARTWORK",
+        "bucket_name": "parcel-wear-pr-previews",
+      },
+    ],
   },
 }

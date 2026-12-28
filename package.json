@@ -24,10 +24,8 @@
     "dev:test": "bun run db:test && vite --mode test --host 127.0.0.1 --port 5176 --strictPort",
     "db:test": "wrangler d1 migrations apply DB --config tests/local/wrangler.jsonc --local --persist-to .wrangler/test-state && wrangler d1 migrations apply PARCEL_INDEX --config tests/local/wrangler.jsonc --local --persist-to .wrangler/test-state",
     "test:demo": "playwright test --config playwright.demo.config.ts",
-    "check": "bun run lint && bun run test && bun run build && bun run test:e2e && bun run test:demo && bun run build:pr-preview",
-    "build:pr-preview": "bun run typecheck:preview && vite build --mode pr-preview",
-    "typecheck:preview": "wrangler types --config preview/wrangler.jsonc --env-interface PreviewEnv preview/worker-configuration.d.ts && tsc -p tsconfig.preview.json",
-    "dev:pr-preview": "wrangler d1 migrations apply DB --config preview/wrangler.jsonc --local --persist-to .wrangler/pr-preview-state && vite --mode pr-preview --host 127.0.0.1 --port 5177 --strictPort"
+    "check": "bun run lint && bun run test && bun run build && bun run test:e2e && bun run test:demo",
+    "dev:pr-preview": "wrangler d1 migrations apply DB --config preview/local.jsonc --local --persist-to .wrangler/pr-preview-state && vite --mode pr-preview --host 127.0.0.1 --port 5177 --strictPort"
   },
   "dependencies": {
     "@cloudflare/puppeteer": "^3.0.0",

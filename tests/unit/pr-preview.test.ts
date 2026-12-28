@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import preview, { publicResource } from '../../preview/worker';
-import { prepareDeployment } from '../../scripts/pr-preview-ci';
+import preview, {
+  isPreviewMode,
+  publicResource,
+  type PreviewBindings,
+} from '../../worker/pr-preview';
 import { testDatabase } from '../helpers/database';
 
 describe('PR preview public API boundary', () => {
@@ -29,13 +29,13 @@ describe('PR preview public API boundary', () => {
     for (const path of ['/api/designs', '/api/preview-session', '/api/designs/anything/product']) {
       const response = await preview.fetch(
         new Request(`https://pr.example${path}`, { method: 'POST' }),
-        {} as PreviewEnv,
+        {} as PreviewBindings,
       );
       expect(response.status).toBe(403);
     }
     const config = await preview.fetch(
       new Request('https://pr.example/api/config'),
-      {} as PreviewEnv,
+      {} as PreviewBindings,
     );
     expect(await config.json()).toEqual({
       preview: true,
@@ -59,7 +59,7 @@ describe('PR preview public API boundary', () => {
       | undefined;
     const env = {
       DB: testDatabase(db),
-      PUBLIC_CACHE: {
+      ARTWORK: {
         get: async () => cached ?? null,
         put: async (
           _key: string,
@@ -69,7 +69,7 @@ describe('PR preview public API boundary', () => {
           cached = { body, ...options };
         },
       },
-    } as unknown as PreviewEnv;
+    } as unknown as PreviewBindings;
     globalThis.fetch = (async (url: URL, init: RequestInit) => {
       calls++;
       expect(url.origin).toBe('https://parcelwear.com');
@@ -97,27 +97,26 @@ describe('PR preview public API boundary', () => {
   });
 });
 
-test('deployment ignores artifact configuration and uses only preview resources', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'preview-artifact-'));
-  try {
-    await mkdir(join(directory, 'parcel_wear_pr_previews'));
-    await mkdir(join(directory, 'client'));
-    await writeFile(join(directory, 'parcel_wear_pr_previews/index.js'), 'export default {}');
-    await writeFile(
-      join(directory, 'wrangler.json'),
-      JSON.stringify({ name: 'terraform-shirts', build: { command: 'echo unsafe' } }),
-    );
-    const path = await prepareDeployment(directory);
-    const config = JSON.parse(await Bun.file(path).text());
-    expect(config.name).toBe('parcel-wear-pr-previews');
-    expect(config.build).toBeUndefined();
-    expect(config.previews.d1_databases[0].database_id).toBe(
-      'd6518794-146e-4bf3-b076-632c5e0fb800',
-    );
-    expect(config.previews.r2_buckets[0].bucket_name).toBe('parcel-wear-pr-previews');
-    await symlink('/tmp', join(directory, 'escape'));
-    await expect(prepareDeployment(directory)).rejects.toThrow('symlinks');
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
+test('native previews bind only isolated storage and disable commerce', () => {
+  const config = Bun.JSONC.parse(readFileSync('wrangler.jsonc', 'utf8'));
+  expect(isPreviewMode(config.vars.APP_MODE)).toBe(false);
+  expect(isPreviewMode(config.previews.vars.APP_MODE)).toBe(true);
+  expect(config.previews.vars.FOURTHWALL_TEMPLATE_ID).toBe('');
+  expect(config.previews.vars.FOURTHWALL_CHECKOUT_DOMAIN).toBe('');
+  expect(
+    config.previews.d1_databases.map((binding: { binding: string }) => binding.binding),
+  ).toEqual(['DB']);
+  expect(config.previews.d1_databases[0].database_id).not.toBe(
+    config.d1_databases.find((binding: { binding: string }) => binding.binding === 'DB')
+      .database_id,
+  );
+  expect(config.previews.r2_buckets.map((binding: { binding: string }) => binding.binding)).toEqual(
+    ['ARTWORK'],
+  );
+  expect(config.previews.r2_buckets[0].bucket_name).not.toBe(
+    config.r2_buckets.find((binding: { binding: string }) => binding.binding === 'ARTWORK')
+      .bucket_name,
+  );
+  expect(config.previews.workflows).toBeUndefined();
+  expect(config.previews.services).toBeUndefined();
 });

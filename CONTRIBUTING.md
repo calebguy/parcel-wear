@@ -48,7 +48,7 @@ Then:
 bun run check
 ```
 
-This runs lint, unit tests, build/type checks, the Chromium suite, demo integration tests, and the PR preview build. The test and demo servers use isolated local resources. Add focused tests for meaningful behavior changes; a simple copy/style change usually needs visual verification rather than a new test that repeats its implementation. Follow the [WebKit instructions](docs/development.md#checks) for touch/Safari changes.
+This runs lint, unit tests, build/type checks, the Chromium suite, and demo integration tests. The test and demo servers use isolated local resources. Add focused tests for meaningful behavior changes; a simple copy/style change usually needs visual verification rather than a new test that repeats its implementation. Follow the [WebKit instructions](docs/development.md#checks) for touch/Safari changes.
 
 Do not use live commerce calls, paid orders, deployment, or production database changes as routine verification. Do not include secrets, `.wrangler` state, generated type declarations, or test output in your PR.
 
@@ -56,7 +56,7 @@ Do not use live commerce calls, paid orders, deployment, or production database 
 
 Describe the user-visible problem and resulting behavior. Link the related issue, explain how you tested the change, and include before/after screenshots for visible UI changes. Mention limitations or checks you could not run. Keep the diff small enough to review independently.
 
-CI runs automatically on pull requests and pushes to `main` without service secrets. GitHub may require maintainer approval for a first-time external contributor's workflow. CI checks do not deploy production. After CI passes, a separate workflow can deploy a functional [PR preview](docs/previews.md). Outside contributions require maintainer approval before deployment. Respond to review feedback in the same PR; maintainers handle merging and deployment.
+CI runs automatically on pull requests and pushes to `main` without service secrets. GitHub may require maintainer approval for a first-time external contributor's workflow. CI checks do not deploy production. Cloudflare Workers Builds independently creates native [PR previews](docs/previews.md) for branches in the connected repository. For outside contributions, maintainers review the changes before preparing a hosted preview. Respond to review feedback in the same PR; maintainers handle merging and deployment.
 
 ## Licensing and reports
 

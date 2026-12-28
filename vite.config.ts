@@ -7,10 +7,9 @@ export default defineConfig(({ mode }) => {
   const configs: Record<string, string> = {
     demo: 'demo/wrangler.jsonc',
     test: 'tests/local/wrangler.jsonc',
-    'pr-preview': 'preview/wrangler.jsonc',
+    'pr-preview': 'preview/local.jsonc',
   };
   return {
-    build: mode === 'pr-preview' ? { outDir: 'dist-preview' } : undefined,
     plugins: [
       react(),
       cloudflare(
