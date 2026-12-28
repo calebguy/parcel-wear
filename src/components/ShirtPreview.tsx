@@ -1,7 +1,6 @@
 import type { CapturedFrame } from '../lib/print';
 import type { Placement } from '../../shared/types';
 import { fitArtwork } from '../lib/print';
-import { getShirtPhoto } from '../lib/shirt-photos';
 
 const PHOTO_SIZE = 2048;
 // Mapped from Fourthwall front/back mockups relative to the collar and hem.
@@ -13,19 +12,18 @@ const PHOTO_PRINT_REGIONS = {
 export function ShirtPreview({
   frame,
   color,
-  photoColor,
+  photo,
   ratio,
   placement: settings,
   side,
 }: {
   frame: CapturedFrame | null;
   color: string;
-  photoColor?: string;
+  photo?: string;
   ratio: number;
   placement: Placement;
   side: 'front' | 'back';
 }) {
-  const photo = getShirtPhoto(photoColor, side);
   const photoRegion = PHOTO_PRINT_REGIONS[side];
   const region = photo
     ? {

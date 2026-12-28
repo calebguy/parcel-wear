@@ -16,6 +16,7 @@ import { DesignHistory } from './components/DesignHistory';
 import { ParcelViewer } from './components/ParcelViewer';
 import { PrintPanel } from './components/PrintPanel';
 import { PosterPreview } from './components/PosterPreview';
+import { ColorPicker } from './components/ColorPicker';
 import { ShirtPreview } from './components/ShirtPreview';
 import { PrintSideControl } from './components/PrintSideControl';
 import { ProductPrice, PriceNotice } from './components/ProductPrice';
@@ -25,6 +26,8 @@ import { api, message, post } from './lib/api';
 import { COMFORT_COLORS_TEMPLATE_ID, shirtPreviewMockups } from '../shared/shirt-mockups';
 import { capturedBackground, composePrint, DEFAULT_PLACEMENT, FRONT_PLACEMENT } from './lib/print';
 import type { CapturedFrame } from './lib/print';
+import { getShirtPhoto } from './lib/shirt-photos';
+import { useDecodedImage } from './lib/useDecodedImage';
 import './App.css';
 
 const STUDY_REGIONS: PrintRegion[] = [
@@ -78,6 +81,8 @@ export default function App() {
   const [tokenId, setTokenId] = useState<number | null>(parcelFromUrl);
   const hasParcel = tokenId !== null;
   const [printMode, setPrintMode] = useState(false);
+  const [revealedFrameId, setRevealedFrameId] = useState<string | null>(null);
+  const [imageAttempt, setImageAttempt] = useState(0);
   const [artwork, setArtwork] = useState<TokenArtwork | null>(null);
   const [artError, setArtError] = useState('');
   const [reload, setReload] = useState(0);
@@ -111,6 +116,16 @@ export default function App() {
     (isPoster && garment?.sizeRegions?.[chosenSize]) ||
     regions.find((item) => item.id === regionId) ||
     regions[0];
+  const shirtSide = region.side === 'back' ? 'back' : 'front';
+  const shirtPhoto =
+    !isPoster && garment?.id === COMFORT_COLORS_TEMPLATE_ID
+      ? getShirtPhoto(chosenColor?.name, shirtSide)
+      : undefined;
+  const photoStatus = useDecodedImage(hasParcel ? shirtPhoto : undefined, imageAttempt);
+  const frameStatus = useDecodedImage(frame?.url, imageAttempt);
+  const previewLoading =
+    (!productReady && !catalogError) || photoStatus === 'loading' || frameStatus === 'loading';
+  const previewImageError = photoStatus === 'error' || frameStatus === 'error';
   const placement = region.side === 'front' ? FRONT_PLACEMENT : DEFAULT_PLACEMENT;
   const designId = design?.id;
   const designStatus = design?.status;
@@ -143,7 +158,17 @@ export default function App() {
     ? 'preparing checkout…'
     : (designStatus && DESIGN_ACTION_LABELS[designStatus]) || 'Checkout';
 
-  const showProductPanel = printMode && Boolean(frame || design || previewNeedsUpdate);
+  const showProductPanel =
+    printMode && Boolean(frame ? revealedFrameId === frame.id : design || previewNeedsUpdate);
+  const preparingCapture = printMode && Boolean(frame) && !showProductPanel;
+
+  useEffect(() => {
+    if (printMode && frame && !previewLoading) {
+      // Keep an opened panel in place when the buyer changes product options.
+      // oxlint-disable-next-line react/set-state-in-effect
+      setRevealedFrameId(frame.id);
+    }
+  }, [printMode, frame, previewLoading]);
 
   const invalidatePreview = useCallback(() => {
     if (design) setPreviewNeedsUpdate(true);
@@ -245,7 +270,7 @@ export default function App() {
     };
   }, []);
   useEffect(() => {
-    if (!config?.ordering || !printMode) return;
+    if (!config?.ordering || !hasParcel) return;
     let active = true;
     for (const kind of ['shirt', 'poster'] as const) {
       if (kind === 'poster' && !config?.posters) continue;
@@ -261,7 +286,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [config?.ordering, config?.posters, catalogReload, printMode]);
+  }, [config?.ordering, config?.posters, catalogReload, hasParcel]);
   useEffect(() => {
     const controller = new AbortController();
     // Reset captures when the onchain source changes; old frames belong to a different parcel.
@@ -506,18 +531,27 @@ export default function App() {
         </div>
       ) : (
         <div className="shirt-stage">
-          {isPoster ? (
+          {previewImageError ? (
+            <div className="catalog-status">
+              <p className="error" role="alert">
+                Could not load the print preview.
+              </p>
+              <button className="text-button" onClick={() => setImageAttempt((value) => value + 1)}>
+                Retry preview
+              </button>
+            </div>
+          ) : previewLoading || catalogError ? (
+            <span className="checkout-spinner" role="status" aria-label="Loading print preview" />
+          ) : isPoster ? (
             <PosterPreview frame={frame} region={region} placement={placement} />
           ) : (
             <ShirtPreview
               frame={frame}
               color={chosenColor?.hex ?? '#222321'}
-              photoColor={
-                garment?.id === COMFORT_COLORS_TEMPLATE_ID ? chosenColor?.name : undefined
-              }
+              photo={shirtPhoto}
               ratio={region.width / region.height}
               placement={placement}
-              side={region.side === 'back' ? 'back' : 'front'}
+              side={shirtSide}
             />
           )}
         </div>
@@ -541,48 +575,17 @@ export default function App() {
             </div>
             <div className="product-options">
               {!isPoster && (
-                <details className="color-picker">
-                  <summary
-                    aria-label={`Shirt color: ${chosenColor?.name ?? 'choose color'}`}
-                    title={chosenColor?.name}
-                  >
-                    <i style={{ background: chosenColor?.hex }} />
-                    <svg
-                      className="color-chevron"
-                      width="16"
-                      height="16"
-                      viewBox="0 0 16 16"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                      aria-hidden="true"
-                    >
-                      <path d="m4 6 4 4 4-4" />
-                    </svg>
-                  </summary>
-                  <div className="color-row">
-                    <div className="swatches" role="group" aria-label="Shirt color">
-                      {colors.map((item) => (
-                        <button
-                          key={item.name}
-                          className={chosenColor?.name === item.name ? 'selected' : ''}
-                          disabled={pending}
-                          onClick={(event) => {
-                            event.currentTarget.closest('details')?.removeAttribute('open');
-                            if (chosenColor?.name === item.name) return;
-                            setColor(item.name);
-                            setSize(item.sizes.includes(size) ? size : (item.sizes[0] ?? ''));
-                            invalidatePreview();
-                          }}
-                          aria-label={item.name}
-                          aria-pressed={chosenColor?.name === item.name}
-                        >
-                          <i style={{ background: item.hex }} />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </details>
+                <ColorPicker
+                  colors={colors}
+                  selected={chosenColor}
+                  disabled={pending}
+                  onSelect={(item) => {
+                    if (chosenColor?.name === item.name) return;
+                    setColor(item.name);
+                    setSize(item.sizes.includes(size) ? size : (item.sizes[0] ?? ''));
+                    invalidatePreview();
+                  }}
+                />
               )}
               {garment ? (
                 <div
@@ -763,10 +766,11 @@ export default function App() {
                 artwork={artwork?.id === tokenId ? artwork : null}
                 error={artError}
                 onClose={closeViewer}
-                onEscape={showProductPanel ? () => setPrintMode(false) : closeViewer}
+                onEscape={printMode ? () => setPrintMode(false) : closeViewer}
                 onRetry={() => setReload((value) => value + 1)}
                 frame={frame}
                 pending={pending}
+                preparingCapture={preparingCapture}
                 onCapture={capture}
               />
             ) : null

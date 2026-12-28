@@ -12,6 +12,7 @@ export function ParcelViewer({
   onRetry,
   frame,
   pending,
+  preparingCapture,
   onCapture,
 }: {
   tokenId: number;
@@ -22,6 +23,7 @@ export function ParcelViewer({
   onRetry: () => void;
   frame: CapturedFrame | null;
   pending: boolean;
+  preparingCapture: boolean;
   onCapture: (frame: CapturedFrame) => void;
 }) {
   const close = useRef<HTMLButtonElement>(null);
@@ -91,6 +93,7 @@ export function ParcelViewer({
           artwork={artwork}
           frame={frame}
           pending={pending}
+          preparingCapture={preparingCapture}
           onCapture={onCapture}
           onEscape={onEscape}
           details={details}

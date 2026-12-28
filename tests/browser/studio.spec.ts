@@ -857,6 +857,149 @@ test('fits the mobile viewport', async ({ page }) => {
   await openStudio(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+for (const width of [1440, 390]) {
+  test(`capture reveals only the completed shirt preview at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 });
+    await openEntry(page);
+    await page.route('**/api/config', (route) =>
+      route.fulfill({ json: { ordering: true, gallery: true } }),
+    );
+    let releaseCatalog!: () => void;
+    const catalogGate = new Promise<void>((resolve) => {
+      releaseCatalog = resolve;
+    });
+    await page.route('**/api/garment', async (route) => {
+      await catalogGate;
+      await route.fulfill({ json: catalogShirt });
+    });
+    let releasePhoto!: () => void;
+    const photoGate = new Promise<void>((resolve) => {
+      releasePhoto = resolve;
+    });
+    await page.route(/\/black-front\.png(?:\?.*)?$/, async (route) => {
+      if (route.request().resourceType() !== 'image') return route.continue();
+      await photoGate;
+      await route.continue();
+    });
+    await page.reload();
+    const catalogRequest = page.waitForRequest('**/api/garment');
+    await enterParcel(page, 1674);
+    await catalogRequest;
+    const capture = page.getByRole('button', { name: 'capture', exact: true });
+    await capture.click();
+    await expect(capture).toHaveAttribute('aria-busy', 'true');
+    await expect(page.getByRole('dialog', { name: 'your print' })).toHaveCount(0);
+    const photoRequest = page.waitForRequest(/\/black-front\.png(?:\?.*)?$/);
+    releaseCatalog();
+    await photoRequest;
+    await expect(capture).toHaveAttribute('aria-busy', 'true');
+    await expect(page.locator('.shirt')).toHaveCount(0);
+    releasePhoto();
+    await expect(page.getByRole('dialog', { name: 'your print' })).toBeVisible();
+    await expect(page.locator('.shirt-photo')).toBeVisible();
+    await expect(page.locator('.shirt-print-artwork')).toHaveAttribute('href', /^blob:/);
+    await expect(page.getByText('Loading product options…')).toHaveCount(0);
+    await expect(capture).toHaveAttribute('aria-busy', 'false');
+  });
+}
+
+test('capture preview can recover from a failed shirt photo', async ({ page }) => {
+  await openEntry(page);
+  await page.route('**/api/config', (route) =>
+    route.fulfill({ json: { ordering: true, gallery: true } }),
+  );
+  await page.route('**/api/garment', (route) => route.fulfill({ json: catalogShirt }));
+  const photoPattern = /\/black-front\.png(?:\?.*)?$/;
+  await page.route(photoPattern, (route) =>
+    route.request().resourceType() === 'image' ? route.abort() : route.continue(),
+  );
+  await page.reload();
+  await enterParcel(page, 1674);
+  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await expect(page.getByText('Could not load the print preview.')).toBeVisible();
+  await expect(page.locator('.shirt-print-artwork')).toHaveCount(0);
+  await page.unroute(photoPattern);
+  await page.getByRole('button', { name: 'Retry preview' }).click();
+  await expect(page.locator('.shirt-photo')).toBeVisible();
+  await expect(page.locator('.shirt-print-artwork')).toHaveAttribute('href', /^blob:/);
+});
+
+test('closing a parcel cancels opening its capture preview', async ({ page }) => {
+  await openEntry(page);
+  await page.route('**/api/config', (route) =>
+    route.fulfill({ json: { ordering: true, gallery: true } }),
+  );
+  let releaseCatalog!: () => void;
+  const catalogGate = new Promise<void>((resolve) => {
+    releaseCatalog = resolve;
+  });
+  await page.route('**/api/garment', async (route) => {
+    await catalogGate;
+    await route.fulfill({ json: catalogShirt });
+  });
+  await page.reload();
+  await enterParcel(page, 1674);
+  const capture = page.getByRole('button', { name: 'capture', exact: true });
+  await capture.click();
+  await expect(capture).toHaveAttribute('aria-busy', 'true');
+  await page.getByRole('button', { name: 'Close parcel viewer' }).click();
+  const catalogResponse = page.waitForResponse('**/api/garment');
+  releaseCatalog();
+  await catalogResponse;
+  await expect(page.getByRole('dialog', { name: 'your print' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Close parcel viewer' })).toHaveCount(0);
+});
+
+for (const width of [1440, 390]) {
+  test(`shirt color menu fits without scrolling the panel at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openEntry(page);
+    await page.route('**/api/config', (route) =>
+      route.fulfill({ json: { ordering: true, gallery: true } }),
+    );
+    await page.route('**/api/garment', (route) =>
+      route.fulfill({
+        json: {
+          ...catalogShirt,
+          colors: [
+            catalogShirt.colors[0],
+            ...Array.from({ length: 48 }, (_, index) => ({
+              name: `Color ${index}`,
+              hex: '#555555',
+              sizes: ['M'],
+            })),
+            { name: 'White', hex: '#ffffff', sizes: ['M'] },
+          ],
+        },
+      }),
+    );
+    await page.reload();
+    await enterParcel(page, 1674);
+    await page.getByRole('button', { name: 'capture', exact: true }).click();
+    const trigger = page.locator('.color-picker summary');
+    await trigger.scrollIntoViewIfNeeded();
+    const panel = page.locator('.print-panel-content');
+    const initialScroll = await panel.evaluate((element) => element.scrollTop);
+    await trigger.click();
+    const menu = page.locator('.color-row');
+    await expect(menu).toBeVisible();
+    const bounds = await menu.boundingBox();
+    const triggerBounds = await trigger.boundingBox();
+    const panelBounds = await panel.boundingBox();
+    expect(bounds!.y).toBeGreaterThanOrEqual(panelBounds!.y + 12);
+    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(triggerBounds!.y - 7);
+    expect(await panel.evaluate((element) => element.scrollTop)).toBe(initialScroll);
+    await expect(page.getByRole('button', { name: 'White', exact: true })).toBeInViewport();
+    await page.getByRole('button', { name: 'White', exact: true }).click();
+    await expect(trigger).toHaveAttribute('aria-label', 'Shirt color: White');
+    await expect(menu).toBeHidden();
+    await trigger.click();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(page.getByRole('dialog', { name: 'your print' })).toBeVisible();
+  });
+}
+
 test('recapture replaces the print and download while preserving product settings', async ({
   page,
 }) => {

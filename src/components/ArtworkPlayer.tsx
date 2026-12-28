@@ -11,6 +11,7 @@ export function ArtworkPlayer({
   onCapture,
   onDownload,
   disabled = false,
+  preparingCapture = false,
   fit = 'width',
   active = true,
   onEscape,
@@ -22,6 +23,7 @@ export function ArtworkPlayer({
   onEscape?: () => void;
   details?: ReactNode;
   disabled?: boolean;
+  preparingCapture?: boolean;
   onCapture: (frame: CapturedFrame) => void;
   onDownload?: () => void;
 }) {
@@ -45,6 +47,7 @@ export function ArtworkPlayer({
   const [paused, setPaused] = useState(true);
   const [elapsed, setElapsed] = useState(0);
   const [capturing, setCapturing] = useState(false);
+  const capturePending = capturing || preparingCapture;
   const [error, setError] = useState('');
   const send = useCallback(
     (type: string) => {
@@ -200,7 +203,7 @@ export function ArtworkPlayer({
         {active ? details : null}
         <div className="transport">
           <button
-            disabled={!ready || capturing || disabled}
+            disabled={!ready || capturePending || disabled}
             onClick={() => send(paused ? 'play' : 'pause')}
             aria-label={paused ? 'Play animation' : 'Pause animation'}
             title={paused ? 'Play' : 'Pause'}
@@ -214,7 +217,7 @@ export function ArtworkPlayer({
             </svg>
           </button>
           <button
-            disabled={!ready || capturing || disabled || elapsed <= 0}
+            disabled={!ready || capturePending || disabled || elapsed <= 0}
             onClick={() => {
               setError('');
               setReady(false);
@@ -235,7 +238,7 @@ export function ArtworkPlayer({
             </svg>
           </button>
           <button
-            disabled={!ready || capturing || disabled}
+            disabled={!ready || capturePending || disabled}
             onClick={() => send('step')}
             aria-label="Forward 0.1 seconds"
             title="Next frame (0.1-second history)"
@@ -256,24 +259,28 @@ export function ArtworkPlayer({
             className="capture"
             aria-label="capture"
             title="Capture frame"
-            aria-busy={capturing}
-            disabled={!ready || capturing || disabled}
+            aria-busy={capturePending}
+            disabled={!ready || capturePending || disabled}
             onClick={() => {
               setCapturing(true);
               setError('');
               send('capture');
             }}
           >
-            <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true" focusable="false">
-              <circle cx="14" cy="14" r="11" fill="none" stroke="currentColor" strokeWidth="1" />
-              <circle cx="14" cy="14" r="8" fill="currentColor" />
-            </svg>
+            {capturePending ? (
+              <span className="checkout-spinner" aria-hidden="true" />
+            ) : (
+              <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true" focusable="false">
+                <circle cx="14" cy="14" r="11" fill="none" stroke="currentColor" strokeWidth="1" />
+                <circle cx="14" cy="14" r="8" fill="currentColor" />
+              </svg>
+            )}
           </button>
           {onDownload ? (
             <button
               aria-label="Download artwork"
               title="Download captured frame"
-              disabled={capturing}
+              disabled={capturePending}
               onClick={onDownload}
             >
               <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">

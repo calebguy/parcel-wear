@@ -7,6 +7,7 @@ export function PrintCapture({
   artwork,
   frame,
   pending,
+  preparingCapture,
   onCapture,
   onEscape,
   details,
@@ -14,6 +15,7 @@ export function PrintCapture({
   artwork: TokenArtwork;
   frame: CapturedFrame | null;
   pending: boolean;
+  preparingCapture: boolean;
   onCapture: (frame: CapturedFrame) => void;
   onEscape: () => void;
   details: ReactNode;
@@ -25,6 +27,7 @@ export function PrintCapture({
           artwork={artwork}
           fit="contain"
           disabled={pending}
+          preparingCapture={preparingCapture}
           details={details}
           onEscape={onEscape}
           onCapture={onCapture}

@@ -347,6 +347,8 @@
   position: absolute;
   z-index: 2;
   top: 52px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   left: 0;
   right: 0;
   padding: 12px;
@@ -635,9 +637,9 @@ dialog p {
     border-color: #d0d0c9;
     text-decoration: none;
   }
-  .capture:hover:not(:disabled) {
-    background: var(--ink);
-    color: var(--canvas);
+  .print-moment .transport .capture:hover:not(:disabled) {
+    background: transparent;
+    color: #fff;
   }
   .product-selector button:hover:not(:disabled),
   .parcel-selector:hover:not(:disabled),
