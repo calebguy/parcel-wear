@@ -155,12 +155,6 @@
   font: 11px var(--font-ui);
   padding: 8px 12px;
 }
-.transport output {
-  margin-left: auto;
-  color: var(--muted);
-  font: 11px var(--font-ui);
-  font-variant-numeric: tabular-nums;
-}
 .status-dot {
   width: 5px;
   height: 5px;
@@ -1690,11 +1684,6 @@ dialog p {
   padding: 0;
   gap: 4px;
 }
-.player-toolbar .transport output {
-  margin-left: 12px;
-  min-width: 5ch;
-  text-align: right;
-}
 .print-moment .transport button {
   display: grid;
   place-items: center;
@@ -1754,9 +1743,6 @@ dialog p {
   .print-moment .transport .capture {
     flex-basis: 32px;
     width: 32px;
-    margin-left: 4px;
-  }
-  .player-toolbar .transport output {
     margin-left: 4px;
   }
 }
