@@ -1923,3 +1923,10 @@ dialog p {
     flex-shrink: 0;
   }
 }
+
+.demo-notice {
+  grid-column: 1 / -1;
+  padding: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}

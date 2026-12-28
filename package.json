@@ -7,18 +7,24 @@
   "scripts": {
     "dev": "bun run db:local && vite --host 127.0.0.1 --port 5174",
     "build": "bun run typecheck && vite build",
-    "typecheck": "wrangler types && tsc -b && wrangler types --config indexer/wrangler.jsonc --env-interface IndexerEnv indexer-configuration.d.ts && tsc -p tsconfig.indexer.json",
+    "typecheck": "wrangler types && tsc -b && wrangler types --config indexer/wrangler.jsonc --env-interface IndexerEnv indexer-configuration.d.ts && tsc -p tsconfig.indexer.json && wrangler types --config demo/wrangler.jsonc --env-interface DemoEnv demo/worker-configuration.d.ts && tsc -p tsconfig.demo.json",
     "test": "bun test tests/unit",
     "test:e2e": "playwright test",
-    "lint": "oxlint src worker indexer shared tests scripts",
+    "lint": "oxlint src worker indexer shared tests scripts demo",
     "db:local": "wrangler d1 migrations apply DB --local && wrangler d1 migrations apply PARCEL_INDEX --local",
     "preview": "vite preview --host 127.0.0.1 --port 4174",
     "deploy": "bun run build && wrangler d1 migrations apply DB --remote && wrangler deploy",
     "catalog": "bun scripts/catalog.ts",
-    "format": "prettier --write src worker shared tests scripts *.ts *.json *.jsonc *.md docs",
+    "format": "prettier --write src worker shared tests scripts *.ts *.json *.jsonc *.md docs demo .github",
     "index:start": "bun scripts/start-index.ts",
     "index:status": "bun scripts/index-status.ts",
-    "index:deploy": "wrangler d1 migrations apply PARCEL_INDEX --remote --config indexer/wrangler.jsonc && wrangler deploy --config indexer/wrangler.jsonc"
+    "index:deploy": "wrangler d1 migrations apply PARCEL_INDEX --remote --config indexer/wrangler.jsonc && wrangler deploy --config indexer/wrangler.jsonc",
+    "dev:demo": "bun run demo:seed && vite --mode demo --host 127.0.0.1 --port 5175 --strictPort",
+    "demo:seed": "bun run demo/seed.ts",
+    "dev:test": "bun run db:test && vite --mode test --host 127.0.0.1 --port 5176 --strictPort",
+    "db:test": "wrangler d1 migrations apply DB --config tests/local/wrangler.jsonc --local --persist-to .wrangler/test-state && wrangler d1 migrations apply PARCEL_INDEX --config tests/local/wrangler.jsonc --local --persist-to .wrangler/test-state",
+    "test:demo": "playwright test --config playwright.demo.config.ts",
+    "check": "bun run lint && bun run test && bun run build && bun run test:e2e && bun run test:demo"
   },
   "dependencies": {
     "@cloudflare/puppeteer": "^3.0.0",
@@ -40,5 +46,10 @@
     "typescript": "~7.1.2",
     "vite": "^8.4.5",
     "wrangler": "^4.177.0"
+  },
+  "packageManager": "bun@1.3.14",
+  "engines": {
+    "node": ">=22.18.0",
+    "bun": ">=1.3.0"
   }
 }

@@ -1072,29 +1072,6 @@ test('recapture replaces the print and download while preserving product setting
 });
 
 test('automatically fits the back print and reaches checkout with one click', async ({ page }) => {
-  const { generatePrivateKey, privateKeyToAccount } = await import('viem/accounts');
-  const { hexToString } = await import('viem');
-  const account = privateKeyToAccount(generatePrivateKey());
-  await page.exposeFunction(
-    'testWalletRequest',
-    async ({ method, params }: { method: string; params: string[] }) => {
-      if (method === 'eth_requestAccounts' || method === 'eth_accounts') return [account.address];
-      if (method === 'personal_sign')
-        return account.signMessage({ message: hexToString(params[0] as `0x${string}`) });
-      if (method === 'eth_chainId') return '0x1';
-      throw new Error(`Unexpected wallet method ${method}`);
-    },
-  );
-  await page.addInitScript(() => {
-    Object.assign(window, {
-      ethereum: {
-        request: (input: unknown) =>
-          (
-            window as unknown as { testWalletRequest: (input: unknown) => Promise<unknown> }
-          ).testWalletRequest(input),
-      },
-    });
-  });
   await page.route('**/api/config', (route) =>
     route.fulfill({ json: { ordering: true, gallery: true } }),
   );
@@ -1121,7 +1098,7 @@ test('automatically fits the back print and reaches checkout with one click', as
         html: artwork,
         name: 'Terraform #1674',
         block: '123',
-        owner: account.address,
+        owner: '0x0000000000000000000000000000000000000001',
       },
     }),
   );

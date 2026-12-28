@@ -21,7 +21,7 @@ const pageSchema = z.object({
   zone: z.string().max(100).optional(),
 });
 
-export async function indexedParcels(env: Env, url: URL) {
+export async function indexedParcels(env: Pick<Env, 'PARCEL_INDEX'>, url: URL) {
   if (!env.PARCEL_INDEX) return null;
   const cursor = url.searchParams.get('cursor');
   if (cursor && !cursor.startsWith('index:')) return null;

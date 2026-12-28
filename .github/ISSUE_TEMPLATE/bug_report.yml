@@ -1,0 +1,41 @@
+name: Bug report
+description: Report a reproducible problem with Parcel Wear.
+body:
+  - type: markdown
+    attributes:
+      value: Please search existing issues first. Do not include API keys, cookies, private design URLs, or checkout links.
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Where does this happen?
+      options:
+        - Local demo (dev:demo)
+        - Live-service development (dev)
+        - parcelwear.com
+        - Tests or build
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the parcel ID, selected product, or command where relevant.
+      placeholder: "1. Open…\n2. Click…\n3. Observe…"
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser, OS, and viewport
+      placeholder: Safari on iPhone, Chrome on macOS, or Node/Bun versions for setup issues
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Screenshots or sanitized logs
+      description: Include the commit hash if running locally.

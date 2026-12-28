@@ -11,3 +11,5 @@ Use the template's available region ID, dimensions, colors, and sizes. Checkout 
 Run bun run lint, bun run test, bun run test:e2e, and bun run build for relevant changes. Commerce tests use mocks and never place real orders. Live artwork checks are separate network-dependent scripts.
 
 Keep the Wrangler-compatible Vite plugin pinned. Routine verification does not include deployment or paid orders.
+
+Contributor development: use `bun run dev:demo` for credential-free sample artwork on 127.0.0.1:5175. Keep `bun run dev` and the live bindings unchanged. Demo fixtures are synthetic, never a fallback for failed live artwork. `bun run check` runs lint, unit tests, production build/type checks, isolated browser tests on 5176, and demo integration tests on 5175. CI must run without Cloudflare, Alchemy, or Fourthwall secrets and must never deploy. See CONTRIBUTING.md and docs/development.md.

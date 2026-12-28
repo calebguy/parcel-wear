@@ -36,3 +36,5 @@ test-results
 indexer-configuration.d.ts
 
 .artwork-audit
+
+demo/worker-configuration.d.ts

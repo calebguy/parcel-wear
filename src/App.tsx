@@ -92,7 +92,7 @@ export default function App() {
   const [productErrors, setProductErrors] = useState<Partial<Record<ProductKind, string>>>({});
   const garment = products[productKind] ?? null;
   const isPoster = productKind === 'poster';
-  const productReady = config !== null && (!config?.ordering || garment !== null);
+  const productReady = config !== null && (!(config.ordering || config.demo) || garment !== null);
   const catalogError = configError || productErrors[productKind];
   const [color, setColor] = useState('Ink');
   const [size, setSize] = useState('');
@@ -270,7 +270,7 @@ export default function App() {
     };
   }, []);
   useEffect(() => {
-    if (!config?.ordering || !hasParcel) return;
+    if (!(config?.ordering || config?.demo) || !hasParcel) return;
     let active = true;
     for (const kind of ['shirt', 'poster'] as const) {
       if (kind === 'poster' && !config?.posters) continue;
@@ -286,7 +286,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [config?.ordering, config?.posters, catalogReload, hasParcel]);
+  }, [config?.ordering, config?.posters, config?.demo, catalogReload, hasParcel]);
   useEffect(() => {
     const controller = new AbortController();
     // Reset captures when the onchain source changes; old frames belong to a different parcel.
@@ -683,7 +683,11 @@ export default function App() {
             <CheckoutWaitNotice key={design?.id ?? checkoutIntent ?? 'preparing'} design={design} />
           ) : null}
           {config?.ordering === false ? (
-            <p className="small-note">Ordering opens soon. You can still download your artwork.</p>
+            <p className="small-note">
+              {config.demo
+                ? 'Demo mode: sample artwork and product options. Checkout is unavailable; you can download your capture.'
+                : 'Ordering opens soon. You can still download your artwork.'}
+            </p>
           ) : design?.status !== 'preview_ready' &&
             design?.status !== 'ready' &&
             hasParcel &&
@@ -741,6 +745,11 @@ export default function App() {
               {shortAddress(address)} <span>×</span>
             </button>
           </div>
+        ) : null}
+        {config?.demo ? (
+          <p className="demo-notice" role="status">
+            Local demo · synthetic sample artwork · checkout unavailable
+          </p>
         ) : null}
       </header>
       <main className={`studio explore-home${hasParcel ? ' parcel-view' : ''}`}>

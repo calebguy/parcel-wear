@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.worker.json",
+  "compilerOptions": { "types": ["bun"] },
+  "include": [
+    "demo",
+    "shared",
+    "worker/parcel-index.ts",
+    "worker/secrets.d.ts",
+    "worker-configuration.d.ts"
+  ]
+}
