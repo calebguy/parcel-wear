@@ -1,3 +1,4 @@
+import preview, { isPreviewMode } from './pr-preview';
 import { indexedParcels, parcelMedia } from './parcel-index';
 import {
   startPreviewSession,
@@ -139,6 +140,7 @@ const SCHEDULER_HISTORY_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
 export default {
   async fetch(request, env, context) {
+    if (isPreviewMode(env.APP_MODE)) return preview.fetch(request, env);
     try {
       const isMedia =
         request.method === 'GET' && new URL(request.url).pathname.startsWith('/api/parcel-media/');
@@ -172,6 +174,7 @@ export default {
     }
   },
   async scheduled(_event, env) {
+    if (isPreviewMode(env.APP_MODE)) return;
     await env.DB.batch([
       env.DB.prepare('DELETE FROM sessions WHERE expires<?').bind(Date.now()),
       env.DB.prepare('DELETE FROM nonces WHERE expires<?').bind(Date.now()),

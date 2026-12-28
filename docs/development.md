@@ -56,14 +56,13 @@ bun run check
 
 Linux may need `bunx playwright install --with-deps chromium webkit` first. `bun run check` runs:
 
-| Command                    | What it verifies                                              |
-| -------------------------- | ------------------------------------------------------------- |
-| `bun run lint`             | Source, fixture, and test linting                             |
-| `bun run test`             | Unit tests, including SQLite-backed API rules                 |
-| `bun run build`            | Generated Worker types, TypeScript, and production build      |
-| `bun run test:e2e`         | Chromium UI/rendering tests and private design access         |
-| `bun run build:pr-preview` | Preview Worker types and hosted preview bundle                |
-| `bun run test:demo`        | Unmocked demo API/UI, capture/download, and disabled commerce |
+| Command             | What it verifies                                                        |
+| ------------------- | ----------------------------------------------------------------------- |
+| `bun run lint`      | Source, fixture, and test linting                                       |
+| `bun run test`      | Unit tests, including SQLite-backed API rules                           |
+| `bun run build`     | Generated Worker types, TypeScript, and shared production/preview build |
+| `bun run test:e2e`  | Chromium UI/rendering tests and private design access                   |
+| `bun run test:demo` | Unmocked demo API/UI, capture/download, and disabled commerce           |
 
 For Safari-related changes, also run:
 

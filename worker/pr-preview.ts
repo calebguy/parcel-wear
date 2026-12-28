@@ -1,7 +1,14 @@
-import { HttpError, readBytes, takeRateSlot } from '../worker/http';
+import { HttpError, readBytes, takeRateSlot } from './http';
 
 const PUBLIC_API = 'https://parcelwear.com';
 const SECOND = 1000;
+const MAX_PUBLIC_RESPONSE_BYTES = 16 * 1024 * 1024;
+
+export type PreviewBindings = Pick<Env, 'ASSETS' | 'DB' | 'ARTWORK'>;
+
+export function isPreviewMode(mode: string) {
+  return mode === 'preview';
+}
 
 export function publicResource(url: URL) {
   const path = url.pathname;
@@ -29,11 +36,14 @@ export function publicResource(url: URL) {
   throw new HttpError(404, 'This endpoint is unavailable in PR previews.');
 }
 
-async function cachedPublicResponse(env: PreviewEnv, resource: ReturnType<typeof publicResource>) {
+async function cachedPublicResponse(
+  env: PreviewBindings,
+  resource: ReturnType<typeof publicResource>,
+) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(resource.url.href));
   const key = `public-v1/${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
   if (resource.seconds) {
-    const cached = await env.PUBLIC_CACHE.get(key);
+    const cached = await env.ARTWORK.get(key);
     if (cached && Number(cached.customMetadata?.expires) > Date.now())
       return new Response(cached.body, {
         headers: { 'content-type': cached.httpMetadata?.contentType ?? 'application/json' },
@@ -49,10 +59,10 @@ async function cachedPublicResponse(env: PreviewEnv, resource: ReturnType<typeof
   const contentType = upstream.headers.get('content-type') ?? 'application/json';
   const body = await readBytes(
     new Request('https://preview.invalid/cache', { method: 'POST', body: upstream.body }),
-    16 * 1024 * 1024,
+    MAX_PUBLIC_RESPONSE_BYTES,
   );
   if (upstream.ok && resource.seconds)
-    await env.PUBLIC_CACHE.put(key, body, {
+    await env.ARTWORK.put(key, body, {
       httpMetadata: { contentType },
       customMetadata: { expires: String(Date.now() + resource.seconds * SECOND) },
     });
@@ -79,7 +89,7 @@ export default {
       if (url.pathname === '/api/session') return Response.json({ address: null });
       if (url.pathname === '/api/health') {
         await env.DB.prepare('SELECT 1 FROM rate_limits LIMIT 1').first();
-        await env.PUBLIC_CACHE.list({ limit: 1 });
+        await env.ARTWORK.list({ limit: 1 });
         return Response.json({ preview: true, ordering: false, storage: 'ready' });
       }
       const resource = publicResource(url);
@@ -110,4 +120,4 @@ export default {
       );
     }
   },
-} satisfies ExportedHandler<PreviewEnv>;
+} satisfies ExportedHandler<PreviewBindings>;

@@ -1,56 +1,63 @@
 # PR previews
 
-PR previews use Cloudflare Worker Previews under the separate `parcel-wear-pr-previews` Worker. Production remains `terraform-shirts`. A successful deployment posts a public URL on the PR; Cloudflare adds a no-index header to Preview URLs.
+Cloudflare Workers Builds owns previews under the existing `terraform-shirts` Worker. Each branch gets a native Preview URL, and Cloudflare posts its build status and URL on the PR. GitHub Actions runs checks; it does not deploy previews.
 
 ## What works
 
-The normal frontend supports the real gallery, search, zoom, native artwork playback, capture, shirt/poster options, prices, and PNG downloads. Public gallery/artwork/catalog reads go through an allowlist of production HTTP endpoints. Browser cookies and credentials are never forwarded. Captures remain in the browser.
+The shared application supports real gallery/search, zoom, native artwork playback, capture, shirt/poster controls, prices, and PNG downloads. `APP_MODE=preview` selects the read-only handler in `worker/pr-preview.ts` before production API routing. Public artwork and catalog reads use an allowlist of production HTTP endpoints; browser cookies and credentials are never forwarded. Captures stay in the browser.
 
-Checkout, server uploads, wallet sign-in, and saved-design history are disabled. No Alchemy or Fourthwall secrets are installed on previews. This mode checks the frontend and capture experience; changes to production API routes need local tests. It is not a full commerce staging environment.
+Checkout, uploads, sign-in, and saved-design history are disabled. Preview settings contain no Alchemy or Fourthwall secrets and no production storage or Workflow bindings. This checks the frontend and capture experience; production API and commerce changes still need local tests. Moving deployment to native Previews does not make this a full commerce staging environment.
 
-`bun run dev` keeps its existing live-service behavior. `bun run dev:demo` remains the credential-free synthetic demo. To run the real-data preview locally, use `bun run dev:pr-preview` at http://127.0.0.1:5177. That command uses local preview storage but needs network access to the public production API.
+## Cloudflare configuration
 
-## Deployment flow
+In **terraform-shirts → Settings → Builds**:
 
-1. The ordinary `pull_request` CI workflow runs checks, builds `dist-preview`, and uploads an artifact. This job has no deployment secrets.
-2. The `workflow_run` deployment workflow runs trusted scripts from `main`. It verifies the successful CI run still corresponds to the open PR's current commit.
-3. PRs authored by `calebguy` from this repository deploy automatically through `pr-preview-owner`. Other contributions use `pr-preview-contributor`, which requires Caleb's approval in GitHub's **Review deployments** UI. A new commit requires a new deployment approval.
-4. The deployment job installs only main-branch dependencies, downloads the built artifact, and reconstructs Wrangler configuration from trusted main-branch settings. It never runs PR build scripts with the Cloudflare token, and ignores artifact-supplied bindings/configuration.
-5. Cloudflare creates or updates `pr-N`, the workflow checks its storage health, and updates the PR comment with the URL and commit SHA.
-6. Closing or merging the PR removes `pr-N`. The cleanup workflow uses only `main`; it never checks out the PR's code.
+- Keep the production branch set to `main` and preserve its existing build/deploy commands.
+- Keep **Enable Preview Builds** enabled.
+- The preview build command is `bun run build`.
+- The preview deploy command is `npx wrangler preview` (optionally add `--ignore-base-config` to use only the committed settings).
+- Keep **Previews Base** runtime secrets empty. No production credentials are needed.
 
-Both GitHub deployment environments allow only main-branch workflows. Fork CI may also require GitHub's standard first-time-contributor approval before tests run. Preview deployment approval is a separate step.
+The root `wrangler.jsonc` contains the `previews` block. Vite carries it into `dist/terraform_shirts/wrangler.json`. Preview settings select `APP_MODE=preview`, blank commerce variables, and the isolated D1/R2 resources below. Production retains `APP_MODE=production` and its existing bindings. The shared `global_fetch_strictly_public` flag makes preview HTTP reads reach the public storefront Worker rather than bypassing it to an origin server.
 
-Previews are public and do not contain private store data. Do not put confidential captures, credentials, or production bindings in this environment. A contributor preview executes that contributor's Worker code with access to shared preview storage, so review unfamiliar changes before approving deployment.
+Cloudflare builds on branch pushes independently of GitHub CI; a working Preview URL does not mean all tests passed. Require CI before merging. Subsequent pushes update the same branch URL. Use Cloudflare's preview auto-delete setting to clean up when its Git branch is deleted.
 
-## Resources
+For external contributions, review changes before bringing them onto a branch in the connected repository for a hosted preview. Do not assume the old GitHub environment approval gate applies: that deployment workflow has been removed. Untrusted builds must never receive production secrets or an unrestricted production deployment token.
 
-| Resource                         | Purpose                                                        |
-| -------------------------------- | -------------------------------------------------------------- |
-| Worker `parcel-wear-pr-previews` | Parent for native Cloudflare PR previews                       |
-| D1 `parcel-wear-pr-previews`     | Preview request rate limits; no production sessions or designs |
-| R2 `parcel-wear-pr-previews`     | Cache of public artwork, thumbnails, and catalog responses     |
+## Resources and isolation
 
-Resources are shared between previews and isolated from production. R2 cache entries expire logically after 1–5 minutes for API data and one day for thumbnails; a seven-day bucket lifecycle removes old objects. Schema changes should use a separately provisioned preview database rather than migrating the shared one from a PR.
+| Resource                                 | Preview use                         |
+| ---------------------------------------- | ----------------------------------- |
+| D1 `parcel-wear-pr-previews` (`DB`)      | Request rate limits                 |
+| R2 `parcel-wear-pr-previews` (`ARTWORK`) | Cache of public API/media responses |
 
-The initial schema lives in `preview/migrations`. Maintainers apply approved migrations with:
+These resources are shared between previews and separate from production. R2 entries expire logically after 1–5 minutes for API data and one day for thumbnails; the existing seven-day bucket lifecycle removes old objects. Preview migrations live in `preview/migrations`; maintainers apply approved schema changes explicitly to the preview database. Branch builds must not run production migrations.
+
+Preview URLs are public and Cloudflare marks them no-index. Keep private captures and credentials out of preview storage. Contributors' code can access shared preview storage once deployed.
+
+## Local workflow
+
+`bun run dev` and `bun run dev:demo` retain their existing behavior. For the read-only live-data mode locally:
 
 ```sh
-bunx wrangler d1 migrations apply DB --remote --config preview/wrangler.jsonc
+bun run dev:pr-preview
 ```
 
-PR workflows never apply arbitrary branch migrations remotely. Preview D1 rate-limit rows can be cleared by a maintainer without affecting production.
+Open http://127.0.0.1:5177. `preview/local.jsonc` uses the same Worker entry point with local-only storage and no credentials; it is not a hosted deployment configuration. Public artwork reads require network access.
 
-## GitHub credential
+Maintainers can create a native preview manually with:
 
-Set the environment secret `CLOUDFLARE_PREVIEW_API_TOKEN` in both `pr-preview-owner` and `pr-preview-contributor`. Use a dedicated token with Workers Editor access scoped to the existing `parcel-wear-pr-previews` Worker. Binding the existing D1/R2 resources does not require direct database or bucket API permissions. No production Worker or zone permissions are needed.
+```sh
+bun run build
+bunx wrangler preview --name my-branch --ignore-base-config
+```
 
-Keep the token in environment secrets, not repository-wide secrets. A trusted maintainer can rotate it using GitHub settings or `gh secret set CLOUDFLARE_PREVIEW_API_TOKEN --env ENVIRONMENT` with secure stdin. Do not put it in source or command arguments.
+This targets `terraform-shirts` and uses only its `previews` settings. Never use `bun run deploy` for a PR preview: that command applies production migrations and publishes production.
 
-To retry deployment after fixing credentials, rerun the deployment workflow or dispatch **Deploy PR preview** with the successful CI run ID. It rejects closed PRs and outdated commits. If an artifact has expired after three days, rerun CI first.
+## Migration from the separate preview Worker
 
-## Future checkout staging
+The custom deployment/cleanup workflows, artifact upload, and deployment script are removed. Once this migration is merged and native branch builds are verified, retire the old `parcel-wear-pr-previews` **Worker**, its hosted previews, the two GitHub preview environments, and their `CLOUDFLARE_PREVIEW_API_TOKEN` secrets. Revoke the old token in Cloudflare. Retain the identically named **D1 database and R2 bucket**, which native previews now use.
 
-Real checkout requires dedicated non-production Workflows and a separate Fourthwall shop. Do not add production store credentials to PR previews. A Workflow binding calls the deployed Workflow's code; it does not automatically become a branch-specific Workflow.
+Existing branches based on an older `main` need the migration changes before Cloudflare can build their previews. Their root configuration does not yet contain the required `previews` block.
 
-References: [Cloudflare Previews](https://developers.cloudflare.com/workers/previews/get-started/), [resource isolation](https://developers.cloudflare.com/workers/previews/resources/), [Workers token scope](https://developers.cloudflare.com/workers/authorization/workers/).
+References: [Cloudflare Preview configuration](https://developers.cloudflare.com/workers/previews/configuration/), [build branches](https://developers.cloudflare.com/workers/ci-cd/builds/build-branches/), [resource isolation](https://developers.cloudflare.com/workers/previews/resources/).
