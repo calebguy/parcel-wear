@@ -1,7 +1,7 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from 'cloudflare:workers';
 import { getDesign } from './designs';
 import { customizationSchema, getPrintProduct, mockupGallery, selectedRegion } from './fourthwall';
-import { uploadArtwork, uploadBlankPreview } from './rendering';
+import { uploadDesignPrints, uploadBlankPreview } from './rendering';
 import {
   FourthwallScheduler,
   recordJobFailure,
@@ -9,6 +9,7 @@ import {
   type CommerceJob,
 } from './fourthwall-scheduler';
 import { COMFORT_COLORS_TEMPLATE_ID } from '../shared/shirt-mockups';
+import { validatePrints } from './design-prints';
 import type { ProductParams } from './product-workflow';
 
 export class PreviewWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
@@ -33,6 +34,7 @@ export class PreviewWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
           design.template_id ?? this.env.FOURTHWALL_TEMPLATE_ID,
         );
         if (garment.id !== design.template_id) throw new Error('The product template changed.');
+        validatePrints({ product: garment, prints: design.prints, size: design.size });
         const region = selectedRegion(garment, design.region ?? '', design.size);
         if (region.width !== design.width || region.height !== design.height)
           throw new Error('Print dimensions changed.');
@@ -40,15 +42,13 @@ export class PreviewWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
           !garment.colors.find((color) => color.name === design.color)?.sizes.includes(design.size)
         )
           throw new Error('This selection is no longer available.');
-        if (garment.id !== COMFORT_COLORS_TEMPLATE_ID) return null;
+        if (garment.id !== COMFORT_COLORS_TEMPLATE_ID || design.prints.length > 1) return null;
         const oppositeSide = region.side === 'back' ? 'front' : 'back';
         return garment.regions.find((item) => item.side === oppositeSide)?.id ?? null;
       });
-      const imageId = await uploadArtwork(this.env, scheduler, design);
-      await step.do('save-image-reference', async () => {
-        await this.env.DB.prepare('UPDATE designs SET image_id=? WHERE id=?')
-          .bind(imageId, id)
-          .run();
+      const printRegions = await uploadDesignPrints(this.env, scheduler, {
+        ...design,
+        workflow_id: job.runId,
       });
       const blankImageId = oppositeRegion ? await uploadBlankPreview(this.env, scheduler) : null;
       const preview = customizationSchema.parse(
@@ -57,7 +57,7 @@ export class PreviewWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
           body: {
             productTemplateId: design.template_id,
             regions: [
-              { region: design.region, imageId, placementStrategy: 'FULL_REGION' },
+              ...printRegions,
               ...(oppositeRegion && blankImageId
                 ? [
                     {

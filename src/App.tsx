@@ -19,13 +19,13 @@ import { PrintPanel } from './components/PrintPanel';
 import { PosterPreview } from './components/PosterPreview';
 import { ColorPicker } from './components/ColorPicker';
 import { ShirtPreview } from './components/ShirtPreview';
-import { PrintSideControl } from './components/PrintSideControl';
+import { ShirtSideControls } from './components/ShirtSideControls';
 import { ProductPrice, PriceNotice } from './components/ProductPrice';
 import { CheckoutWaitNotice } from './components/CheckoutWaitNotice';
 import { MockupGallery } from './components/MockupGallery';
 import { api, message, post } from './lib/api';
 import { COMFORT_COLORS_TEMPLATE_ID, shirtPreviewMockups } from '../shared/shirt-mockups';
-import { capturedBackground, composePrint, DEFAULT_PLACEMENT, FRONT_PLACEMENT } from './lib/print';
+import { capturedBackground, composePrints, DEFAULT_PLACEMENT, FRONT_PLACEMENT } from './lib/print';
 import type { CapturedFrame } from './lib/print';
 import { getShirtPhoto } from './lib/shirt-photos';
 import { useDecodedImage } from './lib/useDecodedImage';
@@ -101,6 +101,7 @@ export default function App() {
   const [size, setSize] = useState('');
   const [regionId, setRegionId] = useState('front_large');
   const [placements, setPlacements] = useState<Record<string, Placement>>({});
+  const [printedSides, setPrintedSides] = useState({ front: true, back: false });
   const [editingPlacement, setEditingPlacement] = useState(false);
   const [design, setDesign] = useState<Design | null>(null);
   const [previewNeedsUpdate, setPreviewNeedsUpdate] = useState(false);
@@ -122,6 +123,15 @@ export default function App() {
     regions.find((item) => item.id === regionId) ||
     regions[0];
   const shirtSide = region.side === 'back' ? 'back' : 'front';
+  const hasCurrentPrint = isPoster || printedSides[shirtSide];
+  const activePrints = (
+    isPoster ? [region] : regions.filter((item) => item.side !== 'print' && printedSides[item.side])
+  ).map((item) => ({
+    region: item,
+    placement:
+      placements[`${productKind}:${item.id}`] ??
+      (item.side === 'front' ? FRONT_PLACEMENT : DEFAULT_PLACEMENT),
+  }));
   const shirtPhoto =
     !isPoster && garment?.id === COMFORT_COLORS_TEMPLATE_ID
       ? getShirtPhoto(chosenColor?.name, shirtSide)
@@ -213,7 +223,7 @@ export default function App() {
   }
   const placementEditor = {
     selected: editingPlacement,
-    disabled: pending || !frame,
+    disabled: pending || !frame || !hasCurrentPrint,
     onSelect: () => setEditingPlacement(true),
     onChange: changePlacement,
   };
@@ -336,6 +346,7 @@ export default function App() {
     setArtError('');
     setFrame(null);
     setPlacements({});
+    setPrintedSides({ front: true, back: false });
     setEditingPlacement(false);
     setOrderError('');
     if (tokenId === null) return;
@@ -391,11 +402,13 @@ export default function App() {
   const capture = useCallback(
     (next: CapturedFrame) => {
       setFrame(next);
+      setPrintedSides({ front: true, back: false });
+      setRegionId(productKind === 'poster' ? 'default' : 'front_large');
       setEditingPlacement(false);
       setPrintMode(true);
       invalidatePreview();
     },
-    [invalidatePreview],
+    [invalidatePreview, productKind],
   );
   async function disconnect() {
     try {
@@ -409,7 +422,8 @@ export default function App() {
     }
   }
   async function startCheckout() {
-    if (!frame || !garment || !chosenColor || !chosenSize || !artwork) return;
+    if (!frame || !garment || !chosenColor || !chosenSize || !artwork || !activePrints.length)
+      return;
     const version = checkoutVersion.current;
     setBusy(true);
     setOrderError('');
@@ -419,35 +433,55 @@ export default function App() {
         garment.id,
         chosenColor.name,
         chosenSize,
-        region.id,
-        placement,
+        activePrints,
         isPoster ? capturedBackground(frame) : null,
       ]);
       if (submission.current?.key !== key) submission.current = { key, id: crypto.randomUUID() };
       const id = submission.current.id;
       productRequested.current = null;
       setCheckoutIntent(id);
-      const [print] = await Promise.all([
-        composePrint(
+      const [prints] = await Promise.all([
+        composePrints(
           frame,
-          { ...region, background: isPoster ? capturedBackground(frame) : undefined },
-          placement,
+          activePrints.map((print) => ({
+            ...print,
+            region: {
+              ...print.region,
+              background: isPoster ? capturedBackground(frame) : undefined,
+            },
+          })),
         ),
         post('/api/preview-session', {}),
       ]);
       if (version !== checkoutVersion.current) return;
+      const primary = activePrints[0];
+      let body: Blob | FormData = prints[0];
+      if (prints.length > 1) {
+        const form = new FormData();
+        form.set(
+          'prints',
+          JSON.stringify(
+            activePrints.map((print) => ({
+              region: print.region.id,
+              placement: print.placement,
+            })),
+          ),
+        );
+        prints.forEach((print, index) => form.set(`print-${index}`, print, `print-${index}.png`));
+        body = form;
+      }
       const saved = await api<Design>('/api/designs', {
         method: 'POST',
-        body: print,
+        body,
         headers: {
-          'content-type': 'image/png',
+          ...(body instanceof Blob ? { 'content-type': 'image/png' } : {}),
           'x-token-id': String(tokenId),
           'x-design-id': id,
           'x-captured-at': frame.capturedAt,
           'x-template-id': garment.id,
-          'x-region-id': region.id,
+          'x-region-id': primary.region.id,
           'x-print-size': chosenSize,
-          'x-placement': JSON.stringify(placement),
+          'x-placement': JSON.stringify(primary.placement),
         },
       });
       if (version !== checkoutVersion.current) return;
@@ -455,7 +489,7 @@ export default function App() {
         ...saved,
         color: chosenColor.name,
         size: chosenSize,
-        region: region.id,
+        region: primary.region.id,
       };
       setDesign(prepared);
       await prepareCheckout(prepared);
@@ -513,6 +547,8 @@ export default function App() {
       setPrintMode(true);
       setProductKind(restored.product_kind ?? 'shirt');
       setCheckoutIntent(null);
+      setFrame(null);
+      setEditingPlacement(false);
       setDesign(restored);
       setPreviewNeedsUpdate(false);
       if (restored.color) setColor(restored.color);
@@ -557,6 +593,7 @@ export default function App() {
       (price) => price.color === chosenColor?.name && price.size === chosenSize,
     ),
     status: design?.id === checkoutIntent ? undefined : design?.status,
+    additionalPrint: !isPoster && (design ? (design.prints?.length ?? 1) : activePrints.length) > 1,
   };
 
   const productPanel = (
@@ -567,8 +604,12 @@ export default function App() {
             key={design?.id}
             images={mockups}
             title={isPoster ? 'Poster preview' : 'Shirt preview'}
-            printedSide={
-              isPoster ? undefined : design?.region?.startsWith('back') ? 'back' : 'front'
+            printedSides={
+              isPoster
+                ? undefined
+                : (design?.prints?.map((print) =>
+                    print.region.startsWith('back') ? ('back' as const) : ('front' as const),
+                  ) ?? [design?.region?.startsWith('back') ? 'back' : 'front'])
             }
           />
         ) : unavailableMockups ? (
@@ -605,7 +646,7 @@ export default function App() {
               <ShirtPreview
                 key={placementKey}
                 editor={placementEditor}
-                frame={frame}
+                frame={hasCurrentPrint ? frame : null}
                 color={chosenColor?.hex ?? '#222321'}
                 photo={shirtPhoto}
                 ratio={region.width / region.height}
@@ -615,7 +656,25 @@ export default function App() {
             )}
           </div>
         )}
-        {frame && !previewLoading && !previewImageError && !catalogError ? (
+        {frame && !isPoster && !mockups.length && !catalogError ? (
+          <ShirtSideControls
+            side={shirtSide}
+            canFlip={regions.some((item) => item.side !== shirtSide)}
+            hasPrint={hasCurrentPrint}
+            disabled={pending || previewLoading || previewImageError}
+            onFlip={() => {
+              const next = regions.find((item) => item.side !== shirtSide);
+              if (next) setRegionId(next.id);
+              setEditingPlacement(false);
+            }}
+            onAdd={() => {
+              setPrintedSides((previous) => ({ ...previous, [shirtSide]: true }));
+              invalidatePreview();
+              setEditingPlacement(true);
+            }}
+          />
+        ) : null}
+        {frame && hasCurrentPrint && !previewLoading && !previewImageError && !catalogError ? (
           <div className={`placement-controls${editingPlacement ? ' is-editing' : ''}`}>
             {editingPlacement ? (
               <>
@@ -642,13 +701,29 @@ export default function App() {
                   onClick={() => changePlacement(defaultPlacement)}
                 >
                   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
-                    <path
-                      d="M3 10a9 9 0 1 1 2.6 8.4M3 4v6h6"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                    />
+                    <path d="M3 10a9 9 0 1 1 2.6 8.4M3 4v6h6" stroke="currentColor" />
                   </svg>
                 </button>
+                {!isPoster ? (
+                  <button
+                    className="text-button placement-icon"
+                    aria-label={`Remove ${shirtSide} artwork`}
+                    title="Remove artwork"
+                    disabled={pending}
+                    onClick={() => {
+                      setPrintedSides((previous) => ({ ...previous, [shirtSide]: false }));
+                      setEditingPlacement(false);
+                      invalidatePreview();
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
+                      <path
+                        d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"
+                        stroke="currentColor"
+                      />
+                    </svg>
+                  </button>
+                ) : null}
                 <button
                   className="text-button placement-icon"
                   aria-label="Done adjusting artwork"
@@ -656,7 +731,7 @@ export default function App() {
                   onClick={() => setEditingPlacement(false)}
                 >
                   <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
-                    <path d="m3 12 6 6L21 4" stroke="currentColor" strokeWidth="1.5" />
+                    <path d="m3 12 6 6L21 4" stroke="currentColor" />
                   </svg>
                 </button>
               </>
@@ -675,8 +750,6 @@ export default function App() {
                   <path
                     d="m15 5 4 4M4 20l4-1L20 7a2.83 2.83 0 0 0-4-4L4 15v5Z"
                     stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinejoin="round"
                   />
                 </svg>
               </button>
@@ -741,17 +814,6 @@ export default function App() {
                 </div>
               ) : null}
             </div>
-            <PrintSideControl
-              regions={regions}
-              region={region}
-              disabled={pending}
-              onRegion={(id) => {
-                if (region.id === id) return;
-                setRegionId(id);
-                setEditingPlacement(false);
-                invalidatePreview();
-              }}
-            />
           </>
         ) : catalogError ? (
           <div className="catalog-status">
@@ -779,7 +841,7 @@ export default function App() {
             design?.status === 'ready' &&
             design.checkout_url ? (
             <a className="primary" href={design.checkout_url}>
-              Checkout <span aria-hidden="true">↗</span>
+              Checkout
             </a>
           ) : (
             <button
@@ -789,6 +851,7 @@ export default function App() {
                 pending ||
                 !config?.ordering ||
                 !garment ||
+                (!design && activePrints.length === 0) ||
                 design?.status === 'review' ||
                 (!['saved', 'preview_ready', 'preview_busy', 'checkout_busy'].includes(
                   design?.status ?? '',
@@ -803,9 +866,7 @@ export default function App() {
                   <span className="checkout-spinner" aria-hidden="true" />
                 </>
               ) : (
-                <>
-                  {actionLabel} <span aria-hidden="true">↗</span>
-                </>
+                actionLabel
               )}
             </button>
           )}

@@ -1063,7 +1063,7 @@ test('recapture replaces the print and download while preserving product setting
   await page.locator('.color-picker summary').click();
   await page.getByRole('button', { name: 'White', exact: true }).click();
   await page.getByRole('button', { name: 'L', exact: true }).click();
-  await page.getByRole('button', { name: 'Back only', exact: true }).click();
+  await page.getByRole('button', { name: 'Show back of shirt', exact: true }).click();
   await page.getByRole('button', { name: 'Close print panel' }).click();
   await page.getByRole('button', { name: 'Forward 0.1 seconds' }).click();
   await capture.click();
@@ -1077,10 +1077,7 @@ test('recapture replaces the print and download while preserving product setting
     'aria-pressed',
     'true',
   );
-  await expect(page.getByRole('button', { name: 'Back only', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(page.getByRole('button', { name: 'Show back of shirt' })).toBeVisible();
   expect(
     await page.evaluate(
       (url) =>
@@ -1225,15 +1222,13 @@ test('automatically fits the back print and reaches checkout with one click', as
   await enterParcel(page, 1674);
   await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'capture', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Front only', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await page.getByRole('button', { name: 'Back only', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Back only', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(page.getByRole('button', { name: 'Show back of shirt' })).toBeVisible();
+  await page.getByRole('button', { name: 'adjust artwork', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove front artwork' }).click();
+  await page.getByRole('button', { name: 'Show back of shirt', exact: true }).click();
+  await page.getByRole('button', { name: 'Add artwork to back' }).click();
+  await page.getByRole('button', { name: 'Done adjusting artwork' }).click();
+  await expect(page.getByRole('button', { name: 'Show front of shirt' })).toBeVisible();
   await expect(page.getByText('Adjust', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'L', exact: true }).click();
   await page.route('https://example.fourthwall.com/**', (route) =>
@@ -1249,88 +1244,103 @@ test('automatically fits the back print and reaches checkout with one click', as
   expect(previewRequests).toBe(0);
 });
 
-test('restores only product photos for a prepared shirt on mobile', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await openStudio(page);
-  const address = '0x0000000000000000000000000000000000000001';
-  await page.route('**/api/session', (route) => route.fulfill({ json: { address } }));
-  await page.route('**/api/parcels*', (route) =>
-    route.fulfill({ json: { parcels: [], cursor: null } }),
-  );
-  await page.route(/\/api\/designs\/[^/]+$/, (route) =>
-    route.fulfill({
-      json: {
-        id: 'restored-design',
-        template_id: COMFORT_COLORS_TEMPLATE_ID,
-        token_id: 1674,
-        status: 'ready',
-        color: 'White',
-        size: 'M',
-        region: 'back_large',
-        placement: { scale: 0.65, x: 0.3, y: 0.7 },
-        checkout_url: 'https://example.fourthwall.com/cart/checkout?products=variant:1',
-        mockups: Array.from({ length: 22 }, (_, index) => ({
-          url: `https://example.com/view-${index}.png`,
-        })),
-      },
-    }),
-  );
-  await page.route('https://example.com/*.png', (route) =>
-    route.fulfill({
-      contentType: 'image/svg+xml',
-      body: '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"/>',
-    }),
-  );
-  await page.route('**/api/designs', (route) =>
-    route.fulfill({
-      json: {
-        designs: [
-          {
-            id: 'restored-design',
-            token_id: 1674,
-            product_kind: 'shirt',
-            color: 'White',
-            size: 'M',
-            status: 'ready',
-            created_at: 1798110000000,
-            thumbnail_url: null,
-          },
-        ],
-        cursor: null,
-      },
-    }),
-  );
-  await page.reload();
-  await page.getByRole('button', { name: 'saved designs', exact: true }).click();
-  await page.locator('.design-card').click();
-  await expect(page.locator('.moment-heading .parcel-selector')).toHaveText('Parcel #1674');
-  await expect(page.getByRole('button', { name: /View mockup / })).toHaveCount(2);
-  await expect(page.locator('.mockup-main img')).toHaveAttribute('alt', /back · printed/);
-  await expect(page.getByRole('img', { name: 'Fourthwall mockup 1' })).toHaveAttribute(
-    'src',
-    'https://example.com/view-18.png',
-  );
-  await expect(page.getByRole('button', { name: 'Back only', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await expect(page.getByRole('slider', { name: /^Size\b/ })).not.toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.getByRole('button', { name: 'View mockup 2', exact: true }).click();
-  await expect(page.locator('.mockup-main img')).toHaveAttribute('alt', /front · blank/);
-  await expect(page.getByRole('img', { name: 'Fourthwall mockup 2' })).toBeVisible();
-  await expect(page.getByRole('img', { name: 'Fourthwall mockup 2' })).toHaveAttribute(
-    'src',
-    'https://example.com/view-0.png',
-  );
-  await page.getByRole('button', { name: 'Enlarge mockup' }).click();
-  await expect(page.getByRole('dialog', { name: 'Shirt preview' })).toBeVisible();
-  await expect(page.locator('.enlarged-mockup-label')).toHaveText('front · blank');
-  await page.keyboard.press('Escape');
-  await expect(page.locator('dialog[open]')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Front only', exact: true }).click();
-  await expect(page.getByRole('link', { name: 'Checkout', exact: true })).toHaveCount(0);
-});
+for (const bothSides of [false, true]) {
+  test(`restores product photos for a ${bothSides ? 'two-sided' : 'back-only'} shirt on mobile`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openStudio(page);
+    const address = '0x0000000000000000000000000000000000000001';
+    await page.route('**/api/session', (route) => route.fulfill({ json: { address } }));
+    await page.route('**/api/parcels*', (route) =>
+      route.fulfill({ json: { parcels: [], cursor: null } }),
+    );
+    await page.route(/\/api\/designs\/[^/]+$/, (route) =>
+      route.fulfill({
+        json: {
+          id: 'restored-design',
+          template_id: COMFORT_COLORS_TEMPLATE_ID,
+          token_id: 1674,
+          status: 'ready',
+          color: 'White',
+          size: 'M',
+          region: 'back_large',
+          prints: bothSides
+            ? ['back_large', 'front_large'].map((region) => ({
+                region,
+                placement: { scale: 1, x: 0.5, y: 0.5 },
+                width: 2250,
+                height: 2700,
+              }))
+            : undefined,
+          placement: { scale: 0.65, x: 0.3, y: 0.7 },
+          checkout_url: 'https://example.fourthwall.com/cart/checkout?products=variant:1',
+          mockups: Array.from({ length: 22 }, (_, index) => ({
+            url: `https://example.com/view-${index}.png`,
+          })),
+        },
+      }),
+    );
+    await page.route('https://example.com/*.png', (route) =>
+      route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="50" height="50"/>',
+      }),
+    );
+    await page.route('**/api/designs', (route) =>
+      route.fulfill({
+        json: {
+          designs: [
+            {
+              id: 'restored-design',
+              token_id: 1674,
+              product_kind: 'shirt',
+              color: 'White',
+              size: 'M',
+              status: 'ready',
+              created_at: 1798110000000,
+              thumbnail_url: null,
+            },
+          ],
+          cursor: null,
+        },
+      }),
+    );
+    await page.reload();
+    await page.getByRole('button', { name: 'saved designs', exact: true }).click();
+    await page.locator('.design-card').click();
+    await expect(page.locator('.moment-heading .parcel-selector')).toHaveText('Parcel #1674');
+    await expect(page.getByRole('button', { name: /View mockup / })).toHaveCount(2);
+    await expect(page.locator('.mockup-main img')).toHaveAttribute('alt', /back · printed/);
+    await expect(page.getByRole('img', { name: 'Fourthwall mockup 1' })).toHaveAttribute(
+      'src',
+      'https://example.com/view-18.png',
+    );
+    await expect(page.locator('.shirt-side-controls')).toHaveCount(0);
+    await expect(page.getByRole('slider', { name: /^Size\b/ })).not.toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await page.getByRole('button', { name: 'View mockup 2', exact: true }).click();
+    await expect(page.locator('.mockup-main img')).toHaveAttribute(
+      'alt',
+      bothSides ? /front · printed/ : /front · blank/,
+    );
+    await expect(page.getByRole('img', { name: 'Fourthwall mockup 2' })).toBeVisible();
+    await expect(page.getByRole('img', { name: 'Fourthwall mockup 2' })).toHaveAttribute(
+      'src',
+      'https://example.com/view-0.png',
+    );
+    await page.getByRole('button', { name: 'Enlarge mockup' }).click();
+    await expect(page.getByRole('dialog', { name: 'Shirt preview' })).toBeVisible();
+    await expect(page.locator('.enlarged-mockup-label')).toHaveText(
+      bothSides ? 'front · printed' : 'front · blank',
+    );
+    await page.keyboard.press('Escape');
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Checkout', exact: true })).toBeVisible();
+  });
+}
 
 test('optional print controls stay hidden and parcel selection returns to the gallery', async ({
   page,
@@ -1589,21 +1599,20 @@ test('parcel input accepts token IDs and rejects unrelated links and non-integer
   await expect(page.getByRole('heading', { name: 'Parcel #11104', exact: true })).toBeVisible();
 });
 
-test('shows parcel coordinates and keeps print side selection keyboard accessible', async ({
-  page,
-}) => {
+test('shows parcel coordinates and keeps the shirt flip keyboard accessible', async ({ page }) => {
   await openStudio(page);
   await expect(page.locator('.parcel-location')).toHaveText('lvl 10 at {24, 3}');
   await page.getByRole('button', { name: 'capture', exact: true }).click();
   await expect(page.getByText('Adjust', { exact: true })).toHaveCount(0);
-  const back = page.getByRole('button', { name: 'Back only', exact: true });
+  const back = page.getByRole('button', { name: 'Show back of shirt', exact: true });
   await back.focus();
   await back.press('Enter');
-  await expect(back).toHaveAttribute('aria-pressed', 'true');
-  const front = page.getByRole('button', { name: 'Front only', exact: true });
+  await expect(page.getByRole('button', { name: 'Show front of shirt' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add artwork to back' })).toBeVisible();
+  const front = page.getByRole('button', { name: 'Show front of shirt', exact: true });
   await front.focus();
   await front.press('Enter');
-  await expect(front).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Show back of shirt' })).toBeVisible();
   await page.setViewportSize({ width: 320, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
@@ -1815,22 +1824,22 @@ test('shows variant pricing before preview and updates poster materials and esti
   await page.getByRole('button', { name: 'capture', exact: true }).click();
   const checkout = page.locator('.shirt-action button.primary');
   const overview = page.locator('.product-summary .product-price');
-  await expect(overview).toHaveText('~$18.95');
-  await expect(checkout).toHaveText('Checkout ↗');
+  await expect(overview).toHaveText('~$19');
+  await expect(checkout).toHaveText('Checkout');
   await expect(overview.getByText('price breakdown')).toHaveCount(0);
   await expect(overview.getByText('Shipping and taxes calculated at checkout.')).toHaveCount(0);
   await page.locator('.color-picker summary').click();
   await page.getByRole('button', { name: 'Neon Pink', exact: true }).click();
-  await expect(overview).toHaveText('~$19.95');
+  await expect(overview).toHaveText('~$20');
   await page.getByRole('button', { name: 'L', exact: true }).click();
-  await expect(overview).toHaveText('~$20.95');
+  await expect(overview).toHaveText('~$21');
   await page.getByRole('button', { name: 'Poster', exact: true }).click();
-  await expect(overview).toHaveText('~$9.00');
+  await expect(overview).toHaveText('~$9');
   await expect(page.locator('.product-materials')).toContainText('189 g/m² matte paper');
   await page.getByRole('button', { name: '12" x 18"', exact: true }).click();
-  await expect(overview).toHaveText('~$15.00');
+  await expect(overview).toHaveText('~$15');
   await page.getByRole('button', { name: '18" x 24"', exact: true }).click();
-  await expect(overview).toHaveText('~$16.50');
+  await expect(overview).toHaveText('~$17');
   await page.setViewportSize({ width: 320, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: '/tmp/parcelwear-price-overview-mobile.png', fullPage: true });
@@ -2689,7 +2698,7 @@ test('printing stays in the gallery workspace and preserves the current print wh
   expect(panelBounds.x).toBeGreaterThan(galleryBounds!.x);
   expect(await gallery.boundingBox()).toEqual(galleryBounds);
   expect(await page.locator('.artwork-mount').boundingBox()).toEqual(playerBounds);
-  await page.getByRole('button', { name: 'Back only', exact: true }).click();
+  await page.getByRole('button', { name: 'Show back of shirt', exact: true }).click();
   await expect(page.getByText('Adjust', { exact: true })).toHaveCount(0);
   await page.screenshot({ path: '/tmp/parcel-print-panel-desktop.png' });
   await page.getByRole('button', { name: 'Close print panel' }).click();
@@ -2703,10 +2712,7 @@ test('printing stays in the gallery workspace and preserves the current print wh
   await expectPlaybackElapsed(page, pausedTime);
   await page.getByRole('button', { name: 'capture', exact: true }).click();
   await expect(printImage).not.toHaveAttribute('href', frameUrl!);
-  await expect(page.getByRole('button', { name: 'Back only', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(page.getByRole('button', { name: 'Show back of shirt' })).toBeVisible();
   await expect(page.getByText('Adjust', { exact: true })).toHaveCount(0);
   expect(galleryRequests).toBe(requestsBefore);
   await page.keyboard.press('Escape');
@@ -2940,6 +2946,17 @@ async function openPlacementEditor(page: Page) {
           }
         : {
             ...catalogShirt,
+            prices: [
+              {
+                color: 'Black',
+                size: 'M',
+                currency: 'USD',
+                base: 15.45,
+                margin: 5,
+                total: 20.45,
+                additionalPrintCost: 5.95,
+              },
+            ],
             regions: [
               ...catalogShirt.regions,
               { id: 'back_large', side: 'back', width: 2250, height: 2700 },
@@ -2970,8 +2987,8 @@ for (const side of ['front', 'back']) {
   }) => {
     await openPlacementEditor(page);
     if (side === 'back') {
-      await page.getByRole('button', { name: 'Back only', exact: true }).click();
-      await page.getByRole('button', { name: 'adjust artwork', exact: true }).click();
+      await page.getByRole('button', { name: 'Show back of shirt', exact: true }).click();
+      await page.getByRole('button', { name: 'Add artwork to back' }).click();
     }
     const original = await artworkBounds(page);
     await setArtworkScale(page, '0.5');
@@ -3014,8 +3031,8 @@ test('artwork placements stay separate for shirt front, back, and poster', async
   await setArtworkScale(page, '0.45');
   await page.getByRole('button', { name: 'Move artwork' }).press('ArrowDown');
   const front = await artworkBounds(page);
-  await page.getByRole('button', { name: 'Back only', exact: true }).click();
-  await page.getByRole('button', { name: 'adjust artwork', exact: true }).click();
+  await page.getByRole('button', { name: 'Show back of shirt', exact: true }).click();
+  await page.getByRole('button', { name: 'Add artwork to back' }).click();
   await expect(page.getByRole('slider', { name: 'Artwork scale' })).toHaveValue('1');
   await setArtworkScale(page, '0.6');
   await page.getByRole('button', { name: 'Poster', exact: true }).click();
@@ -3025,7 +3042,7 @@ test('artwork placements stay separate for shirt front, back, and poster', async
   await page.getByRole('button', { name: 'Shirt', exact: true }).click();
   await page.getByRole('button', { name: 'adjust artwork', exact: true }).click();
   expect(await artworkBounds(page)).toEqual(front);
-  await page.getByRole('button', { name: 'Back only', exact: true }).click();
+  await page.getByRole('button', { name: 'Show back of shirt', exact: true }).click();
   await page.getByRole('button', { name: 'adjust artwork', exact: true }).click();
   await expect(page.getByRole('slider', { name: 'Artwork scale' })).toHaveValue('0.6');
   await page.getByRole('button', { name: 'Poster', exact: true }).click();
@@ -3042,8 +3059,9 @@ for (const side of [
   }) => {
     await openPlacementEditor(page);
     if (side.name === 'back') {
-      await page.getByRole('button', { name: 'Back only', exact: true }).click();
-      await page.getByRole('button', { name: 'adjust artwork', exact: true }).click();
+      await page.getByRole('button', { name: 'Remove front artwork' }).click();
+      await page.getByRole('button', { name: 'Show back of shirt', exact: true }).click();
+      await page.getByRole('button', { name: 'Add artwork to back' }).click();
     }
     await setArtworkScale(page, '0.5');
     const target = page.getByRole('button', { name: 'Move artwork' });
@@ -3154,4 +3172,156 @@ test.describe('touch artwork editing', () => {
     expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1);
     await session.detach();
   });
+});
+
+for (const width of [1440, 390]) {
+  test(`shirt sides can be added, positioned, and removed independently at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openPlacementEditor(page);
+    await expect(page.getByRole('group', { name: 'Print side' })).toHaveCount(0);
+    await setArtworkScale(page, '0.4');
+    await page.getByRole('button', { name: 'Move artwork' }).press('ArrowDown');
+    const front = await artworkBounds(page);
+    await page.getByRole('button', { name: 'Show back of shirt' }).click();
+    await expect(page.locator('.shirt-print-artwork')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: 'Add artwork to back' }).click();
+    await setArtworkScale(page, '0.7');
+    await expect(page.locator('.product-price')).toHaveText('~$26');
+    const back = await artworkBounds(page);
+    await page.screenshot({ path: `/tmp/parcel-two-sided-${width}.png` });
+    await page.getByRole('button', { name: 'Show front of shirt' }).click();
+    expect(await artworkBounds(page)).toEqual(front);
+    await page.getByRole('button', { name: 'adjust artwork', exact: true }).click();
+    await page.getByRole('button', { name: 'Remove front artwork' }).click();
+    await expect(page.locator('.product-price')).toHaveText('~$20');
+    await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: 'Show back of shirt' }).click();
+    expect(await artworkBounds(page)).toEqual(back);
+    await page.getByRole('button', { name: 'adjust artwork', exact: true }).click();
+    await page.getByRole('button', { name: 'Remove back artwork' }).click();
+    await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeDisabled();
+    await page.getByRole('button', { name: 'Add artwork to back' }).click();
+    expect(await artworkBounds(page)).toEqual(back);
+    await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeEnabled();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  });
+}
+
+test('two-sided checkout sends both print PNGs and freezes the selected sides while preparing', async ({
+  page,
+}) => {
+  await openPlacementEditor(page);
+  await setArtworkScale(page, '0.4');
+  await page.getByRole('button', { name: 'Show back of shirt' }).click();
+  await page.getByRole('button', { name: 'Add artwork to back' }).click();
+  await setArtworkScale(page, '0.7');
+  await page.evaluate(() => {
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      if (String(input).endsWith('/api/designs') && init?.body instanceof FormData) {
+        const form = init.body;
+        const files = await Promise.all(
+          [0, 1].map(async (index) => {
+            const file = form.get(`print-${index}`) as File;
+            const bitmap = await createImageBitmap(file);
+            const result = { width: bitmap.width, height: bitmap.height, bytes: file.size };
+            bitmap.close();
+            return result;
+          }),
+        );
+        (window as Window & { savedPrints?: unknown }).savedPrints = {
+          prints: JSON.parse(String(form.get('prints'))),
+          files,
+        };
+      }
+      return originalFetch(input, init);
+    };
+  });
+  let savedId = '';
+  let requests = 0;
+  const prepared = () => ({
+    id: savedId,
+    token_id: 1674,
+    status: 'queued',
+    region: 'front_large',
+    color: 'Black',
+    size: 'M',
+  });
+  await page.route('**/api/designs', async (route) => {
+    savedId = route.request().headers()['x-design-id'];
+    expect(route.request().headers()['content-type']).toContain('multipart/form-data; boundary=');
+    await route.fulfill({ json: { ...prepared(), status: 'saved' } });
+  });
+  await page.route('**/api/designs/*/product', async (route) => {
+    requests++;
+    expect(route.request().postDataJSON()).toEqual({
+      color: 'Black',
+      size: 'M',
+      region: 'front_large',
+    });
+    await route.fulfill({ json: prepared() });
+  });
+  await page.route(/\/api\/designs\/[^/]+$/, (route) => route.fulfill({ json: prepared() }));
+  await page.getByRole('button', { name: 'Checkout', exact: true }).click();
+  await expect.poll(() => requests).toBe(1);
+  const captured = await page.evaluate(
+    () =>
+      (
+        window as Window & {
+          savedPrints?: {
+            prints: unknown;
+            files: { width: number; height: number; bytes: number }[];
+          };
+        }
+      ).savedPrints,
+  );
+  expect(captured?.prints).toEqual([
+    { region: 'front_large', placement: { scale: 0.4, x: 0.5, y: 0 } },
+    { region: 'back_large', placement: { scale: 0.7, x: 0.5, y: 0.5 } },
+  ]);
+  expect(captured?.files.map(({ width, height }) => ({ width, height }))).toEqual([
+    { width: 2250, height: 2700 },
+    { width: 2250, height: 2700 },
+  ]);
+  expect(captured?.files.every((file) => file.bytes > 1000)).toBe(true);
+  await expect(page.getByRole('button', { name: 'Show front of shirt' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'adjust artwork', exact: true })).toBeDisabled();
+});
+
+test('removing a printed side changes the immutable checkout upload while flipping alone does not', async ({
+  page,
+}) => {
+  await openPlacementEditor(page);
+  await page.getByRole('button', { name: 'Show back of shirt' }).click();
+  await page.getByRole('button', { name: 'Add artwork to back' }).click();
+  const uploads: { id: string; contentType: string; region: string }[] = [];
+  await page.route('**/api/designs', async (route) => {
+    const headers = route.request().headers();
+    uploads.push({
+      id: headers['x-design-id'],
+      contentType: headers['content-type'],
+      region: headers['x-region-id'],
+    });
+    await route.fulfill({ status: 503, json: { error: 'Test upload unavailable.' } });
+  });
+  const checkout = page.getByRole('button', { name: 'Checkout', exact: true });
+  await checkout.click();
+  await expect(page.getByText('Test upload unavailable.')).toBeVisible();
+  await page.getByRole('button', { name: 'Show front of shirt' }).click();
+  await checkout.click();
+  await expect.poll(() => uploads.length).toBe(2);
+  await expect(checkout).toBeEnabled();
+  expect(uploads[1].id).toBe(uploads[0].id);
+  await page.getByRole('button', { name: 'Show back of shirt' }).click();
+  await page.getByRole('button', { name: 'adjust artwork', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove back artwork' }).click();
+  await checkout.click();
+  await expect.poll(() => uploads.length).toBe(3);
+  expect(uploads[2].id).not.toBe(uploads[0].id);
+  expect(uploads[2]).toMatchObject({ contentType: 'image/png', region: 'front_large' });
 });

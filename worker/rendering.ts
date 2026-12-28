@@ -2,25 +2,41 @@ import { uploadSchema, registeredImageSchema } from './fourthwall';
 import { FourthwallScheduler, ONCE } from './fourthwall-scheduler';
 import type { getDesign } from './designs';
 
-export async function uploadArtwork(
+export async function uploadDesignPrints(
   env: Env,
   scheduler: FourthwallScheduler,
   design: Awaited<ReturnType<typeof getDesign>>,
 ) {
-  if (design.image_id) return design.image_id;
-  const size = await scheduler.step.do('artwork-size', async () => {
-    const file = await env.ARTWORK.head(design.artwork_key);
-    if (!file) throw new Error('Saved artwork is missing.');
-    return file.size;
-  });
-  return registerPng(env, scheduler, {
-    operation: 'artwork',
-    name: `terraform-${design.token_id}-${design.id}.png`,
-    size,
-    key: design.artwork_key,
-    width: design.width,
-    height: design.height,
-  });
+  const prints = [...design.prints];
+  const regions: { region: string; imageId: string; placementStrategy: 'FULL_REGION' }[] = [];
+  for (const [index, print] of prints.entries()) {
+    const operation = index === 0 ? 'artwork' : `artwork-${index}`;
+    let imageId = print.image_id;
+    if (!imageId) {
+      const size = await scheduler.step.do(`${operation}-size`, async () => {
+        const file = await env.ARTWORK.head(print.artwork_key);
+        if (!file) throw new Error('Saved artwork is missing.');
+        return file.size;
+      });
+      imageId = await registerPng(env, scheduler, {
+        operation,
+        name: `terraform-${design.token_id}-${design.id}-${print.region}.png`,
+        size,
+        key: print.artwork_key,
+        width: print.width,
+        height: print.height,
+      });
+      prints[index] = { ...print, image_id: imageId };
+      await scheduler.step.do(`save-${operation}-reference`, () =>
+        env.DB.prepare('UPDATE designs SET prints_json=?,image_id=? WHERE id=? AND workflow_id=?')
+          .bind(JSON.stringify(prints), prints[0].image_id, design.id, design.workflow_id)
+          .run()
+          .then(() => undefined),
+      );
+    }
+    regions.push({ region: print.region, imageId, placementStrategy: 'FULL_REGION' });
+  }
+  return regions;
 }
 
 async function registerPng(

@@ -41,6 +41,18 @@ export function fitArtwork(input: {
     height,
   };
 }
+export async function composePrints(
+  frame: CapturedFrame,
+  prints: {
+    region: { width: number; height: number; background?: string };
+    placement: Placement;
+  }[],
+) {
+  const images: Blob[] = [];
+  // Decode one full-resolution capture at a time to bound memory use on mobile.
+  for (const print of prints) images.push(await composePrint(frame, print.region, print.placement));
+  return images;
+}
 export async function composePrint(
   frame: CapturedFrame,
   dimensions: { width: number; height: number; background?: string },

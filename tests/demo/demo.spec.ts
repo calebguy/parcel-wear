@@ -33,7 +33,7 @@ for (const width of [1440, 390]) {
     await expect(page.getByText(/Demo mode: sample artwork/)).toBeVisible();
     await page.locator('.color-picker summary').click();
     await page.getByRole('button', { name: 'White', exact: true }).click();
-    await page.getByRole('button', { name: 'Back only', exact: true }).click();
+    await page.getByRole('button', { name: 'Show back of shirt', exact: true }).click();
     await expect(page.locator('.shirt-photo image').first()).toHaveAttribute('href', /white-back/);
     await page.getByRole('button', { name: 'Poster', exact: true }).click();
     await page.getByRole('button', { name: '18" x 24"', exact: true }).click();

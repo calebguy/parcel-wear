@@ -5,11 +5,11 @@ import type { Mockup } from '../../shared/types';
 export function MockupGallery({
   images,
   title = 'Shirt preview',
-  printedSide,
+  printedSides,
 }: {
   images: Mockup[];
   title?: string;
-  printedSide?: 'front' | 'back';
+  printedSides?: ('front' | 'back')[];
 }) {
   const [enlarged, setEnlarged] = useState(false);
   const [selected, setSelected] = useState(0);
@@ -17,9 +17,9 @@ export function MockupGallery({
   const image = images[selected] ?? images[0];
   if (!image) return null;
   function viewLabel(mockup: Mockup) {
-    if (!printedSide) return '';
-    if (!mockup.viewSide) return `shirt detail · ${printedSide} print only`;
-    return `${mockup.viewSide} · ${mockup.viewSide === printedSide ? 'printed' : 'blank'}`;
+    if (!printedSides?.length) return '';
+    if (!mockup.viewSide) return `shirt detail · ${printedSides.join(' and ')} printed`;
+    return `${mockup.viewSide} · ${printedSides.includes(mockup.viewSide) ? 'printed' : 'blank'}`;
   }
   const label = viewLabel(image);
   return (

@@ -225,7 +225,7 @@ export async function getPrintProduct(env: Env, templateId: string = env.FOURTHW
 }
 export function designProductBody(input: {
   garment: PrintProduct;
-  imageId: string;
+  printRegions: { region: string; imageId: string }[];
   tokenId: number;
   designId: string;
   color: string;
@@ -236,9 +236,7 @@ export function designProductBody(input: {
     type: 'design',
     productTemplateId: input.garment.id,
     name: `Terraform ${input.tokenId} · ${input.designId.slice(0, 8)}`,
-    regions: [
-      { region: input.garment.region, imageId: input.imageId, placementStrategy: 'FULL_REGION' },
-    ],
+    regions: input.printRegions.map((print) => ({ ...print, placementStrategy: 'FULL_REGION' })),
     colors: [input.color],
     sizes: [input.size],
     profitMargin: input.profit,

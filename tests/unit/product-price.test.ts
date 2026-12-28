@@ -39,3 +39,47 @@ test('product price omits current estimates for already-created designs', () => 
     ),
   ).toBe('');
 });
+
+for (const scenario of [
+  {
+    name: 'both sides include the known print surcharge',
+    additionalPrint: true,
+    additionalPrintCost: 5.95,
+    display: '~$26',
+    accessible: '$26 USD',
+  },
+  {
+    name: 'one side excludes the print surcharge',
+    additionalPrint: false,
+    additionalPrintCost: 5.95,
+    display: '~$20',
+    accessible: '$20 USD',
+  },
+  {
+    name: 'unknown print surcharges keep the plus indicator',
+    additionalPrint: true,
+    additionalPrintCost: undefined,
+    display: '~$20+',
+    accessible: '$20 USD, plus an additional print',
+  },
+]) {
+  test(scenario.name, () => {
+    const html = renderToStaticMarkup(
+      createElement(ProductPrice, {
+        estimate: {
+          color: 'Black',
+          size: 'S',
+          currency: 'USD',
+          base: 15.45,
+          margin: 5,
+          total: 20.45,
+          additionalPrintCost: scenario.additionalPrintCost,
+        },
+        additionalPrint: scenario.additionalPrint,
+      }),
+    );
+    expect(html).toBe(
+      `<span class="product-price" aria-label="Estimated price: ${scenario.accessible}">${scenario.display}</span>`,
+    );
+  });
+}

@@ -1,7 +1,12 @@
 import { Database, type SQLQueryBindings } from 'bun:sqlite';
 
 export async function migrateTestDatabase(sqlite: Database) {
-  for (const name of ['0001_initial.sql', '0002_previews.sql', '0003_fourthwall_scheduler.sql']) {
+  for (const name of [
+    '0001_initial.sql',
+    '0002_previews.sql',
+    '0003_fourthwall_scheduler.sql',
+    '0004_design_prints.sql',
+  ]) {
     sqlite.exec(await Bun.file(new URL(`../../migrations/${name}`, import.meta.url)).text());
   }
 }

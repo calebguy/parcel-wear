@@ -39,6 +39,12 @@ export type PrintRegion = {
   height: number;
 };
 export type Placement = { scale: number; x: number; y: number };
+export type DesignPrint = {
+  region: string;
+  placement: Placement | null;
+  width: number;
+  height: number;
+};
 export type Mockup = {
   url: string;
   color?: string;
@@ -53,6 +59,7 @@ export type PriceEstimate = {
   base: number;
   margin: number;
   total: number;
+  additionalPrintCost?: number;
 };
 export type PrintProduct = {
   kind: ProductKind;
@@ -85,6 +92,7 @@ export type Design = {
   queue_deadline?: number | null;
   queue_reason?: 'rate_limit' | null;
   mockups?: Mockup[];
+  prints?: DesignPrint[];
   placement?: Placement | null;
   region?: string | null;
   color?: string | null;

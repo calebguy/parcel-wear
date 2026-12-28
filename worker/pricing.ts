@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import type { PriceEstimate, PrintProduct } from '../shared/types';
+import { COMFORT_COLORS_TEMPLATE_ID } from '../shared/shirt-mockups';
 
 const CENTS_PER_DOLLAR = 100;
+const COMFORT_COLORS_ADDITIONAL_PRINT_CENTS = 595;
 const priceSchema = z.object({
   amount: z.number().finite().nonnegative(),
   currency: z.literal('USD'),
@@ -35,6 +37,12 @@ export function priceEstimates(input: {
   const parsed = catalogPricingSchema.safeParse(input.template);
   if (!parsed.success) return [];
   const prices: PriceEstimate[] = [];
+  const supportsTwoSidedEstimate =
+    input.product.kind === 'shirt' &&
+    input.product.id === COMFORT_COLORS_TEMPLATE_ID &&
+    ['front_large', 'back_large'].every((id) =>
+      input.product.regions.some((region) => region.id === id),
+    );
   for (const color of parsed.data.colorVariants) {
     const availableSizes = input.product.colors.find(
       (item) => item.name === color.color.name,
@@ -50,6 +58,9 @@ export function priceEstimates(input: {
         base: baseCents / CENTS_PER_DOLLAR,
         margin: marginCents / CENTS_PER_DOLLAR,
         total: (baseCents + marginCents) / CENTS_PER_DOLLAR,
+        ...(supportsTwoSidedEstimate
+          ? { additionalPrintCost: COMFORT_COLORS_ADDITIONAL_PRINT_CENTS / CENTS_PER_DOLLAR }
+          : {}),
       });
     }
   }

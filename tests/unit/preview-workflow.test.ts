@@ -156,8 +156,14 @@ beforeEach(async () => {
         fileUrl: 'https://example.com/print.png',
       });
     if (path === '/upload') return new Response(null, { status: 200 });
-    if (path.endsWith('/media/images'))
-      return Response.json({ id: body.width === 100 ? 'blank-image' : 'image' });
+    if (path.endsWith('/media/images')) {
+      const imageCount = calls.filter(
+        (call) => call.path.endsWith('/media/images') && call.body.width !== 100,
+      ).length;
+      return Response.json({
+        id: body.width === 100 ? 'blank-image' : imageCount === 1 ? 'image' : `image-${imageCount}`,
+      });
+    }
     if (path.endsWith('/customizations')) {
       if (failPreview) throw new Error('ambiguous rendering timeout');
       return Response.json({ customizationId: 'customization', images: commerceImages });
@@ -682,3 +688,214 @@ for (const buyer of ['guest:buyer', '0x0000000000000000000000000000000000000002'
     expect(fetchSpy.mock.calls.some(([url]) => String(url).includes('alchemy.com'))).toBe(false);
   });
 }
+
+const frontPrint = { region: 'front_large', placement: { scale: 0.4, x: 0.2, y: 0.1 } };
+const backPrint = { region: 'back_large', placement: { scale: 0.8, x: 0.7, y: 0.6 } };
+function twoSidedUpload(input: {
+  id: string;
+  selections?: { region: string; placement: { scale: number; x: number; y: number } }[];
+  backWidth?: number;
+  omitBack?: boolean;
+}) {
+  const form = new FormData();
+  form.set('prints', JSON.stringify(input.selections ?? [frontPrint, backPrint]));
+  for (let index = 0; index < (input.omitBack ? 1 : 2); index++) {
+    const bytes = new Uint8Array(33);
+    bytes.set([137, 80, 78, 71, 13, 10, 26, 10]);
+    bytes.set(new TextEncoder().encode('IHDR'), 12);
+    const view = new DataView(bytes.buffer);
+    view.setUint32(16, index === 1 ? (input.backWidth ?? 2250) : 2250);
+    view.setUint32(20, 2700);
+    form.set(`print-${index}`, new Blob([bytes], { type: 'image/png' }), `print-${index}.png`);
+  }
+  return new Request('https://example.com/api/designs', {
+    method: 'POST',
+    body: form,
+    headers: {
+      'x-token-id': '1674',
+      'x-design-id': input.id,
+      'x-captured-at': '2026-12-28T00:00:00Z',
+      'x-template-id': env.FOURTHWALL_TEMPLATE_ID,
+      'x-region-id': frontPrint.region,
+      'x-print-size': 'M',
+      'x-placement': JSON.stringify(frontPrint.placement),
+    },
+  });
+}
+
+test('two-sided uploads save an immutable pair with independent placement and artwork keys', async () => {
+  const id = crypto.randomUUID();
+  await saveDesign(twoSidedUpload({ id }), env, owner);
+  const first = await getDesign(env, { id, address: owner });
+  await saveDesign(twoSidedUpload({ id, backWidth: 100 }), env, owner);
+  const restored = await getDesign(env, { id, address: owner });
+  expect({
+    prints: restored.prints.map(({ region, placement, width, height }) => ({
+      region,
+      placement,
+      width,
+      height,
+    })),
+    distinctFiles: new Set(restored.prints.map((print) => print.artwork_key)).size,
+    unchanged: restored.prints_json === first.prints_json,
+  }).toEqual({
+    prints: [frontPrint, backPrint].map((print) => ({ ...print, width: 2250, height: 2700 })),
+    distinctFiles: 2,
+    unchanged: true,
+  });
+});
+
+for (const invalid of [
+  { selections: [], message: 'Too small' },
+  { selections: [frontPrint, frontPrint], message: 'only one print' },
+  { selections: [frontPrint, { ...backPrint, region: 'sleeve_left' }], message: 'side' },
+  { backWidth: 100, message: 'dimensions do not match' },
+  { omitBack: true, message: 'Unexpected print files' },
+]) {
+  test(`rejects invalid two-sided upload: ${invalid.message}`, async () => {
+    await expect(
+      saveDesign(twoSidedUpload({ id: crypto.randomUUID(), ...invalid }), env, owner),
+    ).rejects.toThrow(invalid.message);
+  });
+}
+
+test('both sides create exactly one hidden product, retaining the selected size and one margin', async () => {
+  const id = crypto.randomUUID();
+  await saveDesign(twoSidedUpload({ id }), env, owner);
+  const identity = { id, address: owner };
+  const selected = { ...selection, region: 'front_large' };
+  await Promise.all([
+    beginProduct(request(selected), env, identity),
+    beginProduct(request(selected), env, identity),
+  ]);
+  await new ProductWorkflow({} as ExecutionContext, env).run(
+    { payload: { designId: id, address: owner } } as WorkflowEvent<ProductParams>,
+    step,
+  );
+  const design = await getDesign(env, identity);
+  const products = calls.filter((call) => call.path.endsWith('/products'));
+  expect({
+    starts,
+    status: design.status,
+    uploads: calls.filter((call) => call.path.endsWith('/media/upload-url')).length,
+    products: products.map((call) => call.body),
+    mediaSaved: design.prints.every((print) => print.image_id),
+    previews: calls.filter((call) => call.path.endsWith('/customizations')).length,
+  }).toEqual({
+    starts: ['product'],
+    status: 'ready',
+    uploads: 2,
+    mediaSaved: true,
+    previews: 0,
+    products: [
+      {
+        type: 'design',
+        productTemplateId: 'template',
+        name: `Terraform 1674 · ${id.slice(0, 8)}`,
+        regions: [
+          { region: 'front_large', imageId: 'image', placementStrategy: 'FULL_REGION' },
+          { region: 'back_large', imageId: 'image-2', placementStrategy: 'FULL_REGION' },
+        ],
+        colors: ['Black'],
+        sizes: ['M'],
+        profitMargin: 3.5,
+        publishOnCreate: false,
+      },
+    ],
+  });
+});
+
+test('two-sided checkout validates the second print before queuing', async () => {
+  const id = crypto.randomUUID();
+  await saveDesign(twoSidedUpload({ id }), env, owner);
+  const identity = { id, address: owner };
+  const saved = await getDesign(env, identity);
+  saved.prints[1].width = 100;
+  sqlite.query('UPDATE designs SET prints_json=? WHERE id=?').run(JSON.stringify(saved.prints), id);
+  await expect(
+    beginProduct(request({ ...selection, region: 'front_large' }), env, identity),
+  ).rejects.toThrow('dimensions do not match');
+  expect(starts).toEqual([]);
+});
+
+test('two-sided ambiguous product creation stays in review without recreating the product', async () => {
+  const id = crypto.randomUUID();
+  await saveDesign(twoSidedUpload({ id }), env, owner);
+  const identity = { id, address: owner };
+  const selected = { ...selection, region: 'front_large' };
+  failProduct = true;
+  await beginProduct(request(selected), env, identity);
+  await new ProductWorkflow({} as ExecutionContext, env).run(
+    { payload: { designId: id, address: owner } } as WorkflowEvent<ProductParams>,
+    step,
+  );
+  await beginProduct(request(selected), env, identity);
+  expect({
+    status: (await getDesign(env, identity)).status,
+    products: calls.filter((call) => call.path.endsWith('/products')).length,
+    starts,
+  }).toEqual({ status: 'review', products: 1, starts: ['product'] });
+});
+
+test('two-sided previews render both artworks without uploading a blank opposite side', async () => {
+  env.FOURTHWALL_TEMPLATE_ID = COMFORT_COLORS_TEMPLATE_ID;
+  const id = crypto.randomUUID();
+  await saveDesign(twoSidedUpload({ id }), env, owner);
+  const identity = { id, address: owner };
+  await beginPreview(request({ ...selection, region: 'front_large' }), env, identity);
+  await new PreviewWorkflow({} as ExecutionContext, env).run(
+    { payload: { designId: id, address: owner } } as WorkflowEvent<ProductParams>,
+    step,
+  );
+  expect(calls.find((call) => call.path.endsWith('/customizations'))?.body.regions).toEqual([
+    { region: 'front_large', imageId: 'image', placementStrategy: 'FULL_REGION' },
+    { region: 'back_large', imageId: 'image-2', placementStrategy: 'FULL_REGION' },
+  ]);
+});
+
+test('malformed multipart print uploads return a client error', async () => {
+  const valid = twoSidedUpload({ id: crypto.randomUUID() });
+  const headers = new Headers(valid.headers);
+  headers.set('content-type', 'multipart/form-data');
+  await expect(
+    saveDesign(new Request(valid.url, { method: 'POST', headers, body: 'broken' }), env, owner),
+  ).rejects.toMatchObject({ status: 400 });
+});
+
+test('concurrent two-sided saves preserve a single immutable print pair', async () => {
+  const id = crypto.randomUUID();
+  await Promise.all([
+    saveDesign(twoSidedUpload({ id }), env, owner),
+    saveDesign(twoSidedUpload({ id }), env, owner),
+  ]);
+  const saved = await getDesign(env, { id, address: owner });
+  expect({
+    rows: sqlite.query('SELECT COUNT(*) AS count FROM designs WHERE id=?').get(id),
+    prints: saved.prints.length,
+    primary: saved.prints[0].artwork_key === saved.artwork_key,
+  }).toEqual({ rows: { count: 1 }, prints: 2, primary: true });
+});
+
+test('a safe two-sided retry reuses registered media for each side', async () => {
+  const id = crypto.randomUUID();
+  await saveDesign(twoSidedUpload({ id }), env, owner);
+  const identity = { id, address: owner };
+  const selected = { ...selection, region: 'front_large' };
+  const workflowEvent = {
+    payload: { designId: id, address: owner },
+  } as WorkflowEvent<ProductParams>;
+  limitedPath = '/products';
+  remainingRateLimits = 1;
+  retryAfter = '400';
+  await beginProduct(request(selected), env, identity);
+  await new ProductWorkflow({} as ExecutionContext, env).run(workflowEvent, step);
+  expect((await getDesign(env, identity)).status).toBe('checkout_busy');
+  limitedPath = null;
+  await beginProduct(request(selected), env, identity);
+  await new ProductWorkflow({} as ExecutionContext, env).run(workflowEvent, step);
+  expect({
+    status: (await getDesign(env, identity)).status,
+    uploads: calls.filter((call) => call.path.endsWith('/media/upload-url')).length,
+    products: calls.filter((call) => call.path.endsWith('/products')).length,
+  }).toEqual({ status: 'ready', uploads: 2, products: 2 });
+});

@@ -181,10 +181,6 @@
   letter-spacing: 0.035em;
   line-height: 1.4;
 }
-.primary > span:last-child {
-  position: absolute;
-  right: 19px;
-}
 .primary:disabled {
   background: #292929;
   color: #858585;
@@ -193,9 +189,6 @@
 }
 .primary[aria-busy='true'] {
   color: var(--ink);
-}
-.primary[aria-busy='true'] > .checkout-spinner {
-  position: static;
 }
 .checkout-spinner {
   width: 14px;
@@ -380,29 +373,10 @@
   min-width: 44px;
   font: 11px var(--font-ui);
 }
-.sizes button.selected,
-.print-sides button[aria-pressed='true'] {
+.sizes button.selected {
   background: var(--ink);
   color: var(--canvas);
   border-color: var(--ink);
-}
-.print-side-control {
-  border: 0;
-  padding: 0;
-  margin: 24px 0;
-  min-width: 0;
-}
-.print-side-label {
-  margin-bottom: 10px;
-  font-size: 12px;
-}
-.print-sides {
-  display: flex;
-  gap: 8px;
-}
-.print-sides button {
-  flex: 1;
-  font: 11px var(--font-ui);
 }
 .placement-slider {
   display: block;
@@ -644,8 +618,7 @@ dialog p {
   .product-selector button[aria-pressed='false']:hover:not(:disabled) {
     border-bottom-color: transparent;
   }
-  .sizes button.selected:hover,
-  .print-sides button[aria-pressed='true']:hover {
+  .sizes button.selected:hover {
     background: #d0d0c9;
     color: var(--canvas);
   }
@@ -1981,7 +1954,6 @@ dialog p {
   align-items: center;
   gap: 12px;
   min-height: 44px;
-  background: #080808e6;
 }
 .placement-controls.is-editing {
   top: auto;
@@ -1989,19 +1961,27 @@ dialog p {
   left: 12px;
   gap: 0;
   padding-left: 12px;
+  background: #080808e6;
 }
 .placement-controls button {
   min-height: 44px;
   padding: 4px 0;
   font-size: 12px;
 }
-.placement-controls .placement-icon {
+.placement-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: 0 0 44px;
   padding: 0;
   text-decoration: none;
+}
+.placement-icon path,
+.add-side-artwork path {
+  stroke-width: 0.75px;
+  stroke-linecap: butt;
+  stroke-linejoin: miter;
+  vector-effect: non-scaling-stroke;
 }
 .artwork-scale {
   --density-thumb-width: 16px;
@@ -2025,4 +2005,32 @@ dialog p {
   .placement-handle {
     display: none;
   }
+}
+
+.shirt-side-controls {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+}
+.shirt-side-controls .placement-icon {
+  width: 44px;
+  height: 44px;
+}
+.add-side-artwork {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  background: #080808e6;
+  color: var(--ink);
+  border: 0;
 }

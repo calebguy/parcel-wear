@@ -10,7 +10,8 @@ import {
   productMockups,
   selectedRegion,
 } from './fourthwall';
-import { uploadArtwork } from './rendering';
+import { uploadDesignPrints } from './rendering';
+import { validatePrints } from './design-prints';
 import { storeProfit } from './pricing';
 import {
   FourthwallScheduler,
@@ -50,25 +51,23 @@ export class ProductWorkflow extends WorkflowEntrypoint<Env, ProductParams> {
           !current.colors.find((color) => color.name === design.color)?.sizes.includes(design.size)
         )
           throw new Error('This selection is no longer available.');
+        validatePrints({ product: current, prints: design.prints, size: design.size });
         const region = selectedRegion(current, design.region ?? current.region, design.size);
         if (region.width !== design.width || region.height !== design.height)
           throw new Error('The print dimensions changed.');
         return { ...current, region: region.id, width: region.width, height: region.height };
       });
-      const imageId = await uploadArtwork(this.env, scheduler, design);
-      await step.do('save-uploaded-artwork', () =>
-        this.env.DB.prepare('UPDATE designs SET image_id=? WHERE id=? AND workflow_id=?')
-          .bind(imageId, id, job.runId)
-          .run()
-          .then(() => undefined),
-      );
+      const printRegions = await uploadDesignPrints(this.env, scheduler, {
+        ...design,
+        workflow_id: job.runId,
+      });
       const profit = storeProfit(this.env);
       const product = createdProductSchema.parse(
         await scheduler.request('create-product', {
           path: '/products',
           body: designProductBody({
             garment,
-            imageId,
+            printRegions,
             tokenId: design.token_id,
             designId: id,
             color: design.color,

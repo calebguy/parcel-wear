@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { priceEstimates, storeProfit } from '../../worker/pricing';
+import { COMFORT_COLORS_TEMPLATE_ID } from '../../shared/shirt-mockups';
 import { parsePoster } from '../../worker/fourthwall';
 import poster from '../fixtures/poster-template.json';
 
@@ -57,5 +58,56 @@ test('uses the same configured margin as product creation', () => {
 for (const value of ['no-price', '-1', '1001', 'Infinity']) {
   test(`rejects invalid store pricing ${value}`, () => {
     expect(() => storeProfit({ FOURTHWALL_PROFIT_USD: value })).toThrow('Invalid store pricing');
+  });
+}
+
+for (const scenario of [
+  {
+    name: 'Comfort Colors front and back',
+    id: COMFORT_COLORS_TEMPLATE_ID,
+    back: true,
+    surcharge: 5.95,
+  },
+  { name: 'unknown shirt template', id: 'another-template', back: true, surcharge: undefined },
+  {
+    name: 'shirt without a back region',
+    id: COMFORT_COLORS_TEMPLATE_ID,
+    back: false,
+    surcharge: undefined,
+  },
+]) {
+  test(`additional print estimate for ${scenario.name}`, () => {
+    const product = {
+      ...parsePoster(poster),
+      kind: 'shirt' as const,
+      id: scenario.id,
+      regions: [
+        { id: 'front_large', side: 'front' as const, width: 2250, height: 2700 },
+        ...(scenario.back
+          ? [{ id: 'back_large', side: 'back' as const, width: 2250, height: 2700 }]
+          : []),
+      ],
+      colors: [{ name: 'Black', hex: '#000000', sizes: ['S', '3XL'] }],
+    };
+    const template = {
+      colorVariants: [
+        {
+          color: { name: 'Black' },
+          sizeVariants: [
+            { size: 'S', price: { amount: 15.45, currency: 'USD' } },
+            { size: '3XL', price: { amount: 19.45, currency: 'USD' } },
+          ],
+        },
+      ],
+    };
+    expect(
+      priceEstimates({ template, product, margin: 5 }).map((price) => ({
+        total: price.total,
+        surcharge: price.additionalPrintCost,
+      })),
+    ).toEqual([
+      { total: 20.45, surcharge: scenario.surcharge },
+      { total: 24.45, surcharge: scenario.surcharge },
+    ]);
   });
 }

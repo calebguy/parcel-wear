@@ -52,7 +52,7 @@ describe('Fourthwall production constraints', () => {
     expect(
       designProductBody({
         garment: parseGarment(template),
-        imageId: 'image-1',
+        printRegions: [{ region: 'front', imageId: 'image-1' }],
         tokenId: 1674,
         designId: 'abc12345',
         color: 'Black',

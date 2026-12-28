@@ -1,8 +1,14 @@
 import type { PriceEstimate } from '../../shared/types';
 
-const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+const dollars = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  maximumFractionDigits: 0,
+});
 
-export function PriceNotice({ estimate, status }: { estimate?: PriceEstimate; status?: string }) {
+type PriceProps = { estimate?: PriceEstimate; status?: string; additionalPrint?: boolean };
+
+export function PriceNotice({ estimate, status }: PriceProps) {
   if (status === 'ready')
     return (
       <p className="small-note">
@@ -14,14 +20,18 @@ export function PriceNotice({ estimate, status }: { estimate?: PriceEstimate; st
   return null;
 }
 
-export function ProductPrice({ estimate, status }: { estimate?: PriceEstimate; status?: string }) {
+export function ProductPrice({ estimate, status, additionalPrint }: PriceProps) {
   if (!estimate || status === 'ready') return null;
+  const additionalCost = additionalPrint ? estimate.additionalPrintCost : 0;
+  const incomplete = additionalCost === undefined;
+  const total = estimate.total + (additionalCost ?? 0);
   return (
     <span
       className="product-price"
-      aria-label={`Estimated price: ${dollars.format(estimate.total)} USD`}
+      aria-label={`Estimated price: ${dollars.format(total)} USD${incomplete ? ', plus an additional print' : ''}`}
     >
-      ~{dollars.format(estimate.total)}
+      ~{dollars.format(total)}
+      {incomplete ? '+' : ''}
     </span>
   );
 }
