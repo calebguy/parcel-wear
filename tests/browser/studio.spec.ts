@@ -1482,7 +1482,7 @@ test('poster checkout preserves captured colors and invalidates prepared designs
   });
   await page.getByRole('button', { name: 'Poster', exact: true }).click();
   await expect(
-    page.getByRole('img', { name: 'Poster placement preview using your captured frame' }),
+    page.getByRole('group', { name: 'Poster placement preview using your captured frame' }),
   ).toBeVisible();
   await expect(page.locator('.poster > rect').last()).toHaveCSS('fill', 'rgb(53, 69, 60)');
   await expect(page.getByRole('group', { name: 'Print side' })).toHaveCount(0);
@@ -2919,4 +2919,239 @@ test('viewer keeps controls beneath the artwork across tall, short, and narrow v
     if (viewport.width === 390 && viewport.height === 1200)
       await page.screenshot({ path: '/tmp/parcel-compact-mobile.png' });
   }
+});
+
+async function openPlacementEditor(page: Page) {
+  await openEntry(page);
+  await page.route('**/api/config', (route) =>
+    route.fulfill({ json: { ordering: true, gallery: true, posters: true } }),
+  );
+  await page.route('**/api/garment*', (route) =>
+    route.fulfill({
+      json: route.request().url().includes('product=poster')
+        ? {
+            kind: 'poster',
+            id: POSTER_TEMPLATE_ID,
+            region: 'default',
+            width: 1500,
+            height: 2100,
+            regions: [{ id: 'default', side: 'print', width: 1500, height: 2100 }],
+            colors: [{ name: 'Printed', hex: '#ffffff', sizes: ['5" x 7"'] }],
+          }
+        : {
+            ...catalogShirt,
+            regions: [
+              ...catalogShirt.regions,
+              { id: 'back_large', side: 'back', width: 2250, height: 2700 },
+            ],
+          },
+    }),
+  );
+  await page.reload();
+  await enterParcel(page, 1674);
+  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await page.getByRole('button', { name: 'adjust artwork', exact: true }).click();
+}
+
+async function setArtworkScale(page: Page, value: string) {
+  await page.getByRole('slider', { name: 'Artwork scale' }).fill(value);
+}
+
+async function artworkBounds(page: Page) {
+  return page.locator('.placement-hitbox').evaluate((element) => {
+    const box = (element as SVGGraphicsElement).getBBox();
+    return { x: box.x, y: box.y, width: box.width, height: box.height };
+  });
+}
+
+for (const side of ['front', 'back']) {
+  test(`${side} artwork can be dragged within the print area, resized, and reset`, async ({
+    page,
+  }) => {
+    await openPlacementEditor(page);
+    if (side === 'back') {
+      await page.getByRole('button', { name: 'Back only', exact: true }).click();
+      await page.getByRole('button', { name: 'adjust artwork', exact: true }).click();
+    }
+    const original = await artworkBounds(page);
+    await setArtworkScale(page, '0.5');
+    const target = page.getByRole('button', { name: 'Move artwork' });
+    const box = (await target.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 600, box.y + 600, { steps: 8 });
+    await page.mouse.up();
+    const moved = await artworkBounds(page);
+    const region = await page.locator('.placement-boundary').evaluate((element) => {
+      const box = (element as SVGGraphicsElement).getBBox();
+      return { x: box.x, y: box.y, width: box.width, height: box.height };
+    });
+    expect(moved.x + moved.width).toBeCloseTo(region.x + region.width, 2);
+    expect(moved.y + moved.height).toBeCloseTo(region.y + region.height, 2);
+    const handle = (await page.locator('.placement-handle').first().boundingBox())!;
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(handle.x - 25, handle.y - 25, { steps: 5 });
+    await page.mouse.up();
+    expect(
+      Number(await page.getByRole('slider', { name: 'Artwork scale' }).inputValue()),
+    ).toBeGreaterThan(0.5);
+    await page.getByRole('button', { name: 'Reset artwork', exact: true }).click();
+    expect(await artworkBounds(page)).toEqual(original);
+    await page.getByRole('button', { name: 'Done adjusting artwork', exact: true }).click();
+    await expect(page.locator('.placement-boundary')).toHaveCount(0);
+    await target.focus();
+    await target.press('ArrowRight');
+    expect((await artworkBounds(page)).x).toBeGreaterThan(original.x);
+    await target.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'your print' })).toBeVisible();
+    await expect(page.getByRole('slider', { name: 'Artwork scale' })).toHaveCount(0);
+  });
+}
+
+test('artwork placements stay separate for shirt front, back, and poster', async ({ page }) => {
+  await openPlacementEditor(page);
+  await setArtworkScale(page, '0.45');
+  await page.getByRole('button', { name: 'Move artwork' }).press('ArrowDown');
+  const front = await artworkBounds(page);
+  await page.getByRole('button', { name: 'Back only', exact: true }).click();
+  await page.getByRole('button', { name: 'adjust artwork', exact: true }).click();
+  await expect(page.getByRole('slider', { name: 'Artwork scale' })).toHaveValue('1');
+  await setArtworkScale(page, '0.6');
+  await page.getByRole('button', { name: 'Poster', exact: true }).click();
+  await page.getByRole('button', { name: 'adjust artwork', exact: true }).click();
+  await expect(page.getByRole('slider', { name: 'Artwork scale' })).toHaveValue('1');
+  await setArtworkScale(page, '0.75');
+  await page.getByRole('button', { name: 'Shirt', exact: true }).click();
+  await page.getByRole('button', { name: 'adjust artwork', exact: true }).click();
+  expect(await artworkBounds(page)).toEqual(front);
+  await page.getByRole('button', { name: 'Back only', exact: true }).click();
+  await page.getByRole('button', { name: 'adjust artwork', exact: true }).click();
+  await expect(page.getByRole('slider', { name: 'Artwork scale' })).toHaveValue('0.6');
+  await page.getByRole('button', { name: 'Poster', exact: true }).click();
+  await page.getByRole('button', { name: 'adjust artwork', exact: true }).click();
+  await expect(page.getByRole('slider', { name: 'Artwork scale' })).toHaveValue('0.75');
+});
+
+for (const side of [
+  { name: 'front', x: 657, y: 557, width: 728, placementY: 0.1 },
+  { name: 'back', x: 670, y: 447, width: 702, placementY: 0.6 },
+]) {
+  test(`checkout exports the adjusted ${side.name} artwork at the calibrated preview placement`, async ({
+    page,
+  }) => {
+    await openPlacementEditor(page);
+    if (side.name === 'back') {
+      await page.getByRole('button', { name: 'Back only', exact: true }).click();
+      await page.getByRole('button', { name: 'adjust artwork', exact: true }).click();
+    }
+    await setArtworkScale(page, '0.5');
+    const target = page.getByRole('button', { name: 'Move artwork' });
+    await target.press('Shift+ArrowRight');
+    await target.press('Shift+ArrowDown');
+    const preview = await artworkBounds(page);
+    // WebKit does not expose Blob request bodies through Playwright's network events.
+    await page.evaluate(() => {
+      const fetch = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        if (String(input).endsWith('/api/designs') && init?.body instanceof Blob) {
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result));
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(init.body as Blob);
+          });
+          (window as Window & { uploadedPrint?: string }).uploadedPrint = dataUrl;
+        }
+        return fetch(input, init);
+      };
+    });
+    const upload = page.waitForRequest(
+      (request) => request.url().endsWith('/api/designs') && request.method() === 'POST',
+    );
+    await page.route('**/api/designs', (route) =>
+      route.fulfill({ status: 503, json: { error: 'Test upload stopped' } }),
+    );
+    await page.getByRole('button', { name: 'Checkout', exact: true }).click();
+    const request = await upload;
+    expect(JSON.parse(request.headers()['x-placement'])).toEqual({
+      scale: 0.5,
+      x: 0.6,
+      y: side.placementY,
+    });
+    expect(request.headers()['x-region-id']).toBe(`${side.name}_large`);
+    const rendered = await page.evaluate(async () => {
+      const image = new Image();
+      image.src = (window as Window & { uploadedPrint: string }).uploadedPrint;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(image, 0, 0);
+      const { data } = ctx.getImageData(0, 0, image.width, image.height);
+      let left = image.width,
+        top = image.height,
+        right = -1,
+        bottom = -1;
+      for (let y = 0; y < image.height; y++) {
+        for (let x = 0; x < image.width; x++) {
+          if (data[(y * image.width + x) * 4 + 3] < 128) continue;
+          left = Math.min(left, x);
+          top = Math.min(top, y);
+          right = Math.max(right, x);
+          bottom = Math.max(bottom, y);
+        }
+      }
+      return {
+        width: image.width,
+        height: image.height,
+        x: left,
+        y: top,
+        artworkWidth: right - left + 1,
+        artworkHeight: bottom - top + 1,
+      };
+    });
+    expect([rendered.width, rendered.height]).toEqual([2250, 2700]);
+    const ratio = 2250 / side.width;
+    expect(Math.abs(rendered.x - (preview.x - side.x) * ratio)).toBeLessThan(1);
+    expect(Math.abs(rendered.y - (preview.y - side.y) * ratio)).toBeLessThan(1);
+    expect(Math.abs(rendered.artworkWidth - preview.width * ratio)).toBeLessThan(1);
+    expect(Math.abs(rendered.artworkHeight - preview.height * ratio)).toBeLessThan(1);
+  });
+}
+
+test.describe('touch artwork editing', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+  test('pinch scales the artwork without moving the drawer or zooming the page', async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', 'CDP touch injection requires Chromium');
+    await openPlacementEditor(page);
+    await setArtworkScale(page, '0.6');
+    const box = (await page.getByRole('button', { name: 'Move artwork' }).boundingBox())!;
+    const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const panel = page.getByRole('dialog', { name: 'your print' });
+    const before = await panel.boundingBox();
+    const session = await page.context().newCDPSession(page);
+    const touches = (distance: number) => [
+      { id: 1, x: center.x - distance, y: center.y, radiusX: 1, radiusY: 1 },
+      { id: 2, x: center.x + distance, y: center.y, radiusX: 1, radiusY: 1 },
+    ];
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: touches(10),
+    });
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: touches(14) });
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect
+      .poll(async () =>
+        Number(await page.getByRole('slider', { name: 'Artwork scale' }).inputValue()),
+      )
+      .toBeCloseTo(0.84, 2);
+    expect(await panel.boundingBox()).toEqual(before);
+    expect(await page.evaluate(() => window.visualViewport?.scale)).toBe(1);
+    await session.detach();
+  });
 });

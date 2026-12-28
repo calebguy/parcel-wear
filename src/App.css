@@ -1110,7 +1110,8 @@ dialog p {
   background: transparent;
   font-size: 14px;
 }
-.gallery-density input {
+.gallery-density input,
+.artwork-scale input {
   position: relative;
   z-index: 1;
   cursor: ew-resize;
@@ -1244,13 +1245,15 @@ dialog p {
   opacity: 1;
 }
 
-.gallery-density input::-webkit-slider-thumb {
+.gallery-density input::-webkit-slider-thumb,
+.artwork-scale input::-webkit-slider-thumb {
   width: var(--density-thumb-width);
   height: 16px;
   border: 0;
   background: linear-gradient(#aaa, #aaa) center / 2px 100% no-repeat;
 }
-.gallery-density input::-moz-range-thumb {
+.gallery-density input::-moz-range-thumb,
+.artwork-scale input::-moz-range-thumb {
   width: var(--density-thumb-width);
   height: 16px;
   border: 0;
@@ -1915,4 +1918,111 @@ dialog p {
   padding: 0 0 8px;
   color: var(--muted);
   font-size: 12px;
+}
+
+.placement-interactive {
+  touch-action: none;
+}
+.placement-hitbox {
+  cursor: grab;
+  touch-action: none;
+  outline: none;
+  stroke: transparent;
+  vector-effect: non-scaling-stroke;
+}
+.placement-hitbox:active {
+  cursor: grabbing;
+}
+.placement-hitbox.is-selected,
+.placement-hitbox:focus-visible {
+  stroke: #fff;
+  stroke-width: 1;
+}
+.placement-guides {
+  fill: none;
+  stroke: #fff8;
+  stroke-width: 1;
+}
+.placement-guides > * {
+  vector-effect: non-scaling-stroke;
+}
+.placement-boundary {
+  stroke-dasharray: 4 4;
+}
+.placement-handle {
+  fill: #eee;
+  stroke: #111;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  touch-action: none;
+}
+.placement-handle.diagonal-down {
+  cursor: nwse-resize;
+}
+.placement-handle.diagonal-up {
+  cursor: nesw-resize;
+}
+.product-preview {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.product-preview > .mockup-gallery {
+  flex: 1;
+}
+.placement-controls {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  background: #080808e6;
+}
+.placement-controls.is-editing {
+  top: auto;
+  bottom: 12px;
+  left: 12px;
+  gap: 0;
+  padding-left: 12px;
+}
+.placement-controls button {
+  min-height: 44px;
+  padding: 4px 0;
+  font-size: 12px;
+}
+.placement-controls .placement-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 44px;
+  padding: 0;
+  text-decoration: none;
+}
+.artwork-scale {
+  --density-thumb-width: 16px;
+  --density-track-color: #444;
+  display: flex;
+  flex: 1;
+  margin: 0 12px 0 0;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.artwork-scale input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  height: 44px;
+}
+@media (pointer: coarse) {
+  .placement-handle {
+    display: none;
+  }
 }

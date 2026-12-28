@@ -2,6 +2,7 @@ import { ParcelExplorer } from './components/ParcelExplorer';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   Design,
+  Placement,
   PrintProduct,
   PrintRegion,
   ProductKind,
@@ -28,6 +29,7 @@ import { capturedBackground, composePrint, DEFAULT_PLACEMENT, FRONT_PLACEMENT } 
 import type { CapturedFrame } from './lib/print';
 import { getShirtPhoto } from './lib/shirt-photos';
 import { useDecodedImage } from './lib/useDecodedImage';
+import { MIN_ARTWORK_SCALE, MAX_ARTWORK_SCALE } from './lib/placement';
 import './App.css';
 
 const STUDY_REGIONS: PrintRegion[] = [
@@ -98,6 +100,8 @@ export default function App() {
   const [color, setColor] = useState('Ink');
   const [size, setSize] = useState('');
   const [regionId, setRegionId] = useState('front_large');
+  const [placements, setPlacements] = useState<Record<string, Placement>>({});
+  const [editingPlacement, setEditingPlacement] = useState(false);
   const [design, setDesign] = useState<Design | null>(null);
   const [previewNeedsUpdate, setPreviewNeedsUpdate] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -127,7 +131,9 @@ export default function App() {
   const previewLoading =
     (!productReady && !catalogError) || photoStatus === 'loading' || frameStatus === 'loading';
   const previewImageError = photoStatus === 'error' || frameStatus === 'error';
-  const placement = region.side === 'front' ? FRONT_PLACEMENT : DEFAULT_PLACEMENT;
+  const placementKey = `${productKind}:${region.id}`;
+  const defaultPlacement = region.side === 'front' ? FRONT_PLACEMENT : DEFAULT_PLACEMENT;
+  const placement = placements[placementKey] ?? defaultPlacement;
   const designId = design?.id;
   const designStatus = design?.status;
   const savedMockups = design?.mockups?.length
@@ -177,6 +183,40 @@ export default function App() {
     cancelCheckout();
     setOrderError('');
   }, [design, cancelCheckout]);
+
+  useEffect(() => {
+    if (!editingPlacement) return;
+    const deselect = (event: PointerEvent) => {
+      if (
+        !(event.target instanceof Element) ||
+        !event.target.closest('.placement-interactive, .placement-controls')
+      )
+        setEditingPlacement(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopImmediatePropagation();
+      setEditingPlacement(false);
+    };
+    document.addEventListener('pointerdown', deselect);
+    document.addEventListener('keydown', escape, true);
+    return () => {
+      document.removeEventListener('pointerdown', deselect);
+      document.removeEventListener('keydown', escape, true);
+    };
+  }, [editingPlacement]);
+  function changePlacement(next: Placement) {
+    if (pending) return;
+    if (next.scale === placement.scale && next.x === placement.x && next.y === placement.y) return;
+    setPlacements((previous) => ({ ...previous, [placementKey]: next }));
+    invalidatePreview();
+  }
+  const placementEditor = {
+    selected: editingPlacement,
+    disabled: pending || !frame,
+    onSelect: () => setEditingPlacement(true),
+    onChange: changePlacement,
+  };
 
   const prepareCheckout = useCallback(async (prepared: Design) => {
     if (productRequested.current === prepared.id) return;
@@ -295,6 +335,8 @@ export default function App() {
     setArtwork(null);
     setArtError('');
     setFrame(null);
+    setPlacements({});
+    setEditingPlacement(false);
     setOrderError('');
     if (tokenId === null) return;
     api<TokenArtwork>(`/api/tokens/${tokenId}`, { signal: controller.signal })
@@ -349,6 +391,7 @@ export default function App() {
   const capture = useCallback(
     (next: CapturedFrame) => {
       setFrame(next);
+      setEditingPlacement(false);
       setPrintMode(true);
       invalidatePreview();
     },
@@ -446,6 +489,7 @@ export default function App() {
   function changeProduct(kind: ProductKind) {
     if (kind === productKind) return;
     setProductKind(kind);
+    setEditingPlacement(false);
     invalidatePreview();
     submission.current = null;
     setColor('');
@@ -517,46 +561,129 @@ export default function App() {
 
   const productPanel = (
     <section className="garment" aria-label={`Preview your ${productKind}`}>
-      {mockups.length && !(frame && checkoutIntent === design?.id) ? (
-        <MockupGallery
-          key={design?.id}
-          images={mockups}
-          title={isPoster ? 'Poster preview' : 'Shirt preview'}
-          printedSide={isPoster ? undefined : design?.region?.startsWith('back') ? 'back' : 'front'}
-        />
-      ) : unavailableMockups ? (
-        <div className="shirt-stage">
-          <p className="small-note" role="status">
-            Product-only previews are unavailable for this design.
-          </p>
-        </div>
-      ) : (
-        <div className="shirt-stage">
-          {previewImageError ? (
-            <div className="catalog-status">
-              <p className="error" role="alert">
-                Could not load the print preview.
-              </p>
-              <button className="text-button" onClick={() => setImageAttempt((value) => value + 1)}>
-                Retry preview
+      <div className="product-preview">
+        {mockups.length && !(frame && checkoutIntent === design?.id) ? (
+          <MockupGallery
+            key={design?.id}
+            images={mockups}
+            title={isPoster ? 'Poster preview' : 'Shirt preview'}
+            printedSide={
+              isPoster ? undefined : design?.region?.startsWith('back') ? 'back' : 'front'
+            }
+          />
+        ) : unavailableMockups ? (
+          <div className="shirt-stage">
+            <p className="small-note" role="status">
+              Product-only previews are unavailable for this design.
+            </p>
+          </div>
+        ) : (
+          <div className="shirt-stage">
+            {previewImageError ? (
+              <div className="catalog-status">
+                <p className="error" role="alert">
+                  Could not load the print preview.
+                </p>
+                <button
+                  className="text-button"
+                  onClick={() => setImageAttempt((value) => value + 1)}
+                >
+                  Retry preview
+                </button>
+              </div>
+            ) : previewLoading || catalogError ? (
+              <span className="checkout-spinner" role="status" aria-label="Loading print preview" />
+            ) : isPoster ? (
+              <PosterPreview
+                key={placementKey}
+                frame={frame}
+                region={region}
+                placement={placement}
+                editor={placementEditor}
+              />
+            ) : (
+              <ShirtPreview
+                key={placementKey}
+                editor={placementEditor}
+                frame={frame}
+                color={chosenColor?.hex ?? '#222321'}
+                photo={shirtPhoto}
+                ratio={region.width / region.height}
+                placement={placement}
+                side={shirtSide}
+              />
+            )}
+          </div>
+        )}
+        {frame && !previewLoading && !previewImageError && !catalogError ? (
+          <div className={`placement-controls${editingPlacement ? ' is-editing' : ''}`}>
+            {editingPlacement ? (
+              <>
+                <label className="placement-slider artwork-scale">
+                  <input
+                    type="range"
+                    aria-label="Artwork scale"
+                    min={MIN_ARTWORK_SCALE}
+                    max={MAX_ARTWORK_SCALE}
+                    step="0.01"
+                    value={placement.scale}
+                    aria-valuetext={`${Math.round(placement.scale * 100)}%`}
+                    disabled={pending}
+                    onChange={(event) =>
+                      changePlacement({ ...placement, scale: Number(event.target.value) })
+                    }
+                  />
+                </label>
+                <button
+                  className="text-button placement-icon"
+                  aria-label="Reset artwork"
+                  title="Reset artwork"
+                  disabled={pending}
+                  onClick={() => changePlacement(defaultPlacement)}
+                >
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
+                    <path
+                      d="M3 10a9 9 0 1 1 2.6 8.4M3 4v6h6"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                    />
+                  </svg>
+                </button>
+                <button
+                  className="text-button placement-icon"
+                  aria-label="Done adjusting artwork"
+                  title="Done"
+                  onClick={() => setEditingPlacement(false)}
+                >
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
+                    <path d="m3 12 6 6L21 4" stroke="currentColor" strokeWidth="1.5" />
+                  </svg>
+                </button>
+              </>
+            ) : (
+              <button
+                className="text-button placement-icon"
+                aria-label="adjust artwork"
+                title="Adjust artwork"
+                disabled={pending}
+                onClick={() => {
+                  if (mockups.length) invalidatePreview();
+                  setEditingPlacement(true);
+                }}
+              >
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
+                  <path
+                    d="m15 5 4 4M4 20l4-1L20 7a2.83 2.83 0 0 0-4-4L4 15v5Z"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinejoin="round"
+                  />
+                </svg>
               </button>
-            </div>
-          ) : previewLoading || catalogError ? (
-            <span className="checkout-spinner" role="status" aria-label="Loading print preview" />
-          ) : isPoster ? (
-            <PosterPreview frame={frame} region={region} placement={placement} />
-          ) : (
-            <ShirtPreview
-              frame={frame}
-              color={chosenColor?.hex ?? '#222321'}
-              photo={shirtPhoto}
-              ratio={region.width / region.height}
-              placement={placement}
-              side={shirtSide}
-            />
-          )}
-        </div>
-      )}
+            )}
+          </div>
+        ) : null}
+      </div>
       <div className="shirt-controls">
         {productReady ? (
           <>
@@ -621,6 +748,7 @@ export default function App() {
               onRegion={(id) => {
                 if (region.id === id) return;
                 setRegionId(id);
+                setEditingPlacement(false);
                 invalidatePreview();
               }}
             />
