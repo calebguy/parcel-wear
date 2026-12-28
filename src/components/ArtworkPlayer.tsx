@@ -254,7 +254,6 @@ export function ArtworkPlayer({
               <path d="m3 4 5 5-5 5m6-10 5 5-5 5" stroke="currentColor" strokeWidth="1.25" />
             </svg>
           </button>
-          <output>{(elapsed / 1000).toFixed(1)} s</output>
           <button
             className="capture"
             aria-label="capture"

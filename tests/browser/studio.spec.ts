@@ -2,6 +2,21 @@ import { COMFORT_COLORS_TEMPLATE_ID } from '../../shared/shirt-mockups';
 import { POSTER_TEMPLATE_ID } from '../../shared/posters';
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    addEventListener('message', (event) => {
+      const visible = document.querySelector<HTMLIFrameElement>('iframe[aria-hidden="false"]');
+      if (event.source !== visible?.contentWindow || event.data?.type !== 'state') return;
+      document.body.dataset.playbackElapsed = String(event.data.elapsed);
+    });
+  });
+});
+async function playbackElapsed(page: Page) {
+  return page.locator('body').evaluate((body) => Number(body.dataset.playbackElapsed));
+}
+async function expectPlaybackElapsed(page: Page, milliseconds: number) {
+  await expect.poll(() => playbackElapsed(page)).toBeCloseTo(milliseconds, 4);
+}
 const artwork = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 388 560"><foreignObject width="388" height="560"><div xmlns="http://www.w3.org/1999/xhtml"><style>.r{box-sizing:border-box;width:388px;height:560px;padding:24px;display:grid;grid-template-columns:repeat(32,1fr);grid-template-rows:repeat(32,16px);background:#35453c}.r p{margin:0;display:flex;align-items:center;justify-content:center;font:14px monospace;color:#b7daea;animation:color 2s linear infinite}@keyframes color{50%{color:#fcaed4}}</style><div class="r">${'<p>+</p>'.repeat(1024)}</div><script>let i=0;setInterval(()=>{document.querySelector('.r p').textContent=String(++i%10)},100)</script></div></foreignObject></svg>`;
 async function openEntry(page: Page) {
   await page.route('**/api/explore*', (route) =>
@@ -501,67 +516,90 @@ test('size buttons enlarge and shrink parcels and stop at the limits', async ({ 
   }
 });
 
-test('gallery shimmers while results and images load and respects reduced motion', async ({
-  page,
-}) => {
-  await openEntry(page);
-  let releaseResults!: () => void;
-  let releaseImage!: () => void;
-  const resultsReady = new Promise<void>((resolve) => {
-    releaseResults = resolve;
-  });
-  const imageReady = new Promise<void>((resolve) => {
-    releaseImage = resolve;
-  });
-  await page.route('**/api/explore*', async (route) => {
-    await resultsReady;
-    await route.fulfill({
-      json: {
-        parcels: [
-          { id: 1, name: 'level 1 at {0, 0}', traits: [], image: '/test-parcel.svg' },
-          { id: 2, name: 'level 2 at {0, 0}', traits: [], image: '/missing-parcel.svg' },
-        ],
-        cursor: null,
-        total: 2,
-      },
+for (const viewport of [
+  { width: 390, height: 844, columns: 5 },
+  { width: 1440, height: 1000, columns: 6 },
+  { width: 1920, height: 1600, columns: 16 },
+]) {
+  test(`gallery shimmers fill the viewport without visible copy at ${viewport.width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.addInitScript((columns) => {
+      localStorage.setItem('parcel-wear:gallery-columns', String(columns));
+    }, viewport.columns);
+    await openEntry(page);
+    let releaseResults!: () => void;
+    let releaseImage!: () => void;
+    const resultsReady = new Promise<void>((resolve) => {
+      releaseResults = resolve;
     });
-  });
-  await page.route('**/test-parcel.svg', async (route) => {
-    await imageReady;
-    await route.fulfill({
-      contentType: 'image/svg+xml',
-      body: '<svg xmlns="http://www.w3.org/2000/svg" width="388" height="560"><rect width="388" height="560" fill="red"/></svg>',
+    const imageReady = new Promise<void>((resolve) => {
+      releaseImage = resolve;
     });
+    await page.route('**/api/explore*', async (route) => {
+      await resultsReady;
+      await route.fulfill({
+        json: {
+          parcels: [
+            { id: 1, name: 'level 1 at {0, 0}', traits: [], image: '/test-parcel.svg' },
+            { id: 2, name: 'level 2 at {0, 0}', traits: [], image: '/missing-parcel.svg' },
+          ],
+          cursor: null,
+          total: 2,
+        },
+      });
+    });
+    await page.route('**/test-parcel.svg', async (route) => {
+      await imageReady;
+      await route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="388" height="560"><rect width="388" height="560" fill="red"/></svg>',
+      });
+    });
+    await page.route('**/missing-parcel.svg', (route) => route.fulfill({ status: 404 }));
+    try {
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await expect
+        .poll(async () => {
+          const last = await page.locator('.parcel-grid > .parcel-skeleton').last().boundingBox();
+          return last ? last.y + last.height : 0;
+        })
+        .toBeGreaterThanOrEqual(viewport.height);
+      await expect(page.getByRole('status')).toHaveClass('sr-only');
+      await page.setViewportSize({ width: viewport.width, height: viewport.height + 200 });
+      await expect
+        .poll(async () => {
+          const last = await page.locator('.parcel-grid > .parcel-skeleton').last().boundingBox();
+          return last ? last.y + last.height : 0;
+        })
+        .toBeGreaterThanOrEqual(viewport.height + 200);
+      const skeleton = page.locator('.parcel-skeleton').first();
+      await expect
+        .poll(() =>
+          skeleton.evaluate((element) => getComputedStyle(element, '::after').animationName),
+        )
+        .toBe('parcel-shimmer');
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await expect
+        .poll(() =>
+          skeleton.evaluate((element) => getComputedStyle(element, '::after').animationName),
+        )
+        .toBe('none');
+      releaseResults();
+      await expect(page.locator('.explore-card')).toHaveCount(2);
+      await expect(page.locator('.parcel-grid > .parcel-skeleton')).toHaveCount(0);
+      await expect(page.locator('.parcel-image').first().locator('.parcel-skeleton')).toBeVisible();
+      await expect(page.getByText('preview unavailable')).toBeVisible();
+      releaseImage();
+      await expect(page.locator('.parcel-image').first().locator('img')).toHaveClass('is-ready');
+      await expect(page.locator('.parcel-skeleton')).toHaveCount(0);
+    } finally {
+      releaseResults();
+      releaseImage();
+    }
   });
-  await page.route('**/missing-parcel.svg', (route) => route.fulfill({ status: 404 }));
-  try {
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page.locator('.parcel-grid > .parcel-skeleton')).toHaveCount(12);
-    const skeleton = page.locator('.parcel-skeleton').first();
-    await expect
-      .poll(() =>
-        skeleton.evaluate((element) => getComputedStyle(element, '::after').animationName),
-      )
-      .toBe('parcel-shimmer');
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await expect
-      .poll(() =>
-        skeleton.evaluate((element) => getComputedStyle(element, '::after').animationName),
-      )
-      .toBe('none');
-    releaseResults();
-    await expect(page.locator('.explore-card')).toHaveCount(2);
-    await expect(page.locator('.parcel-grid > .parcel-skeleton')).toHaveCount(0);
-    await expect(page.locator('.parcel-image').first().locator('.parcel-skeleton')).toBeVisible();
-    await expect(page.getByText('preview unavailable')).toBeVisible();
-    releaseImage();
-    await expect(page.locator('.parcel-image').first().locator('img')).toHaveClass('is-ready');
-    await expect(page.locator('.parcel-skeleton')).toHaveCount(0);
-  } finally {
-    releaseResults();
-    releaseImage();
-  }
-});
+}
 
 test('trackpad pinch changes columns within bounds and leaves ordinary scrolling alone', async ({
   page,
@@ -834,7 +872,8 @@ test('pause freezes JavaScript and CSS; stepping advances exactly 100ms', async 
     .locator('.r p')
     .first()
     .evaluate((el) => ({ text: el.textContent, color: getComputedStyle(el).color }));
-  const time = await page.locator('output').textContent();
+  const time = await playbackElapsed(page);
+  await expect(page.locator('.transport output')).toHaveCount(0);
   await page.waitForTimeout(350);
   expect(
     await art
@@ -843,12 +882,7 @@ test('pause freezes JavaScript and CSS; stepping advances exactly 100ms', async 
       .evaluate((el) => ({ text: el.textContent, color: getComputedStyle(el).color })),
   ).toEqual(before);
   await page.getByRole('button', { name: 'Forward 0.1 seconds' }).click();
-  await expect
-    .poll(
-      async () =>
-        Number.parseFloat((await page.locator('output').textContent())!) - Number.parseFloat(time!),
-    )
-    .toBeCloseTo(0.1);
+  await expect.poll(async () => (await playbackElapsed(page)) - time).toBeCloseTo(100);
 });
 test('fits the mobile viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -2034,16 +2068,16 @@ test('rewinds JavaScript, random values, and CSS by 100ms and stops at zero', as
     }));
   await expect(back).toBeDisabled();
   await forward.click();
-  await expect(page.locator('output')).toHaveText('0.1 s');
+  await expectPlaybackElapsed(page, 100);
   const first = await state();
   await forward.click();
   await forward.click();
-  await expect(page.locator('output')).toHaveText('0.3 s');
+  await expectPlaybackElapsed(page, 300);
   const third = await state();
   await back.click();
-  await expect(page.locator('output')).toHaveText('0.2 s');
+  await expectPlaybackElapsed(page, 200);
   await back.click();
-  await expect(page.locator('output')).toHaveText('0.1 s');
+  await expectPlaybackElapsed(page, 100);
   await expect(forward).toBeEnabled();
   expect(await state()).toEqual(first);
   await expect(page.getByRole('button', { name: 'Play animation' })).toBeVisible();
@@ -2051,11 +2085,11 @@ test('rewinds JavaScript, random values, and CSS by 100ms and stops at zero', as
   await expect(page.locator('.capture-status')).toContainText('Captured at 0.1 seconds');
   await forward.click();
   await forward.click();
-  await expect(page.locator('output')).toHaveText('0.3 s');
+  await expectPlaybackElapsed(page, 300);
   expect(await state()).toEqual(third);
-  for (const time of ['0.2 s', '0.1 s', '0.0 s']) {
+  for (const time of [200, 100, 0]) {
     await back.click();
-    await expect(page.locator('output')).toHaveText(time);
+    await expectPlaybackElapsed(page, time);
     await expect(forward).toBeEnabled();
   }
   await expect(back).toBeDisabled();
@@ -2101,7 +2135,7 @@ test('resuming keeps the cached artwork visible until its replacement is ready',
   const previousBounds = await original.boundingBox();
   await holdRewindReady(page);
   await page.getByRole('button', { name: 'Back 0.1 seconds' }).click();
-  await expect(page.locator('output')).toHaveText('0.1 s');
+  await expectPlaybackElapsed(page, 100);
   const previousText = await root.textContent();
   await page.getByRole('button', { name: 'Play animation' }).click();
   await expect(page.locator('iframe')).toHaveCount(2);
@@ -2114,7 +2148,7 @@ test('resuming keeps the cached artwork visible until its replacement is ready',
   expect(await original.boundingBox()).toEqual(previousBounds);
   expect(await root.textContent()).toBe(previousText);
   await expect(page.locator('iframe[aria-hidden="true"]')).toBeHidden();
-  await expect(page.locator('output')).toHaveText('0.1 s');
+  await expectPlaybackElapsed(page, 100);
   await expect(page.getByRole('button', { name: 'Download artwork' })).toBeVisible();
   await expect(forward).toBeDisabled();
   await page.evaluate(() => window.dispatchEvent(new Event('release-rewind')));
@@ -2140,7 +2174,7 @@ test('a timed out rewind preserves the playable frame and ignores late readiness
   await expect(page.getByRole('alert')).toHaveCount(0);
   await holdRewindReady(page);
   await page.getByRole('button', { name: 'Back 0.1 seconds' }).click();
-  await expect(page.locator('output')).toHaveText('0.1 s');
+  await expectPlaybackElapsed(page, 100);
   await page.getByRole('button', { name: 'Play animation' }).click();
   await expect(page.locator('iframe')).toHaveCount(2);
   await expect(page.locator('iframe[aria-hidden="true"]')).toHaveAttribute(
@@ -2153,9 +2187,9 @@ test('a timed out rewind preserves the playable frame and ignores late readiness
   await expect(page.locator('iframe')).toHaveCount(1);
   await expect(page.locator('iframe')).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('release-rewind')));
-  await expect(page.locator('output')).toHaveText('0.1 s');
+  await expectPlaybackElapsed(page, 100);
   await forward.click();
-  await expect(page.locator('output')).toHaveText('0.2 s');
+  await expectPlaybackElapsed(page, 200);
   await page.getByRole('button', { name: 'Back 0.1 seconds' }).click();
   await page.getByRole('button', { name: 'Play animation' }).click();
   await expect(page.getByRole('button', { name: 'Pause animation' })).toBeEnabled();
@@ -2190,14 +2224,14 @@ test('a script failure during replay keeps the original artwork usable', async (
   await page.keyboard.press('x');
   await forward.click();
   await page.getByRole('button', { name: 'Back 0.1 seconds' }).click();
-  await expect(page.locator('output')).toHaveText('0.1 s');
+  await expectPlaybackElapsed(page, 100);
   await page.getByRole('button', { name: 'Play animation' }).click();
   await expect(page.getByRole('alert')).toContainText('Could not rewind');
   await expect(page.locator('iframe')).toHaveCount(1);
   await expect(page.locator('iframe')).toBeVisible();
-  await expect(page.locator('output')).toHaveText('0.1 s');
+  await expectPlaybackElapsed(page, 100);
   await forward.click();
-  await expect(page.locator('output')).toHaveText('0.2 s');
+  await expectPlaybackElapsed(page, 200);
   await page.getByRole('button', { name: 'capture', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Download artwork' })).toBeVisible();
 });
@@ -2648,7 +2682,7 @@ test('printing stays in the gallery workspace and preserves the current print wh
   await expect(gallery).toBeVisible();
   await expect(page.locator('iframe')).toHaveCount(1);
   await expect(playerDocument).toHaveAttribute('data-session-marker', 'persistent-player');
-  const pausedTime = await page.locator('.transport output').textContent();
+  const pausedTime = await playbackElapsed(page);
   await expect(page.locator('.explore-card')).toHaveCount(60);
   const panelBounds = (await panel.boundingBox())!;
   expect(panelBounds.width).toBe(440);
@@ -2666,7 +2700,7 @@ test('printing stays in the gallery workspace and preserves the current print wh
     .poll(() => gallery.evaluate((element) => element.scrollTop))
     .toBeCloseTo(scrollBefore, 0);
   await expect(playerDocument).toHaveAttribute('data-session-marker', 'persistent-player');
-  await expect(page.locator('.transport output')).toHaveText(pausedTime!);
+  await expectPlaybackElapsed(page, pausedTime);
   await page.getByRole('button', { name: 'capture', exact: true }).click();
   await expect(printImage).not.toHaveAttribute('href', frameUrl!);
   await expect(page.getByRole('button', { name: 'Back only', exact: true })).toHaveAttribute(

@@ -107,6 +107,37 @@ export function ParcelExplorer({
   const [reload, setReload] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [skeletonCount, setSkeletonCount] = useState(density.columns * 2);
+  useLayoutEffect(() => {
+    if (!loading || cursor || compact || hidden) return;
+    const element = grid.current;
+    if (!element) return;
+    const fillViewport = () => {
+      const skeleton = element.querySelector('.parcel-skeleton');
+      if (!skeleton) return;
+      const bounds = element.getBoundingClientRect();
+      const tile = skeleton.getBoundingClientRect();
+      if (!tile.width || !tile.height) return;
+      const style = getComputedStyle(element);
+      if (style.display === 'flex') {
+        const gap = Number.parseFloat(style.columnGap) || 0;
+        setSkeletonCount(Math.ceil(bounds.width / (tile.width + gap)));
+        return;
+      }
+      const gap = Number.parseFloat(style.rowGap) || 0;
+      const height = window.innerHeight - Math.max(0, bounds.top);
+      const rows = Math.max(1, Math.ceil((height + gap) / (tile.height + gap)));
+      setSkeletonCount(density.columns * rows);
+    };
+    fillViewport();
+    const observer = new ResizeObserver(fillViewport);
+    observer.observe(element);
+    window.addEventListener('resize', fillViewport);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', fillViewport);
+    };
+  }, [loading, cursor, compact, hidden, split, density.columns]);
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams();
@@ -299,7 +330,7 @@ export function ParcelExplorer({
           ))}
           {loading
             ? Array.from(
-                { length: compact ? 3 : density.columns * (cursor ? 1 : 2) },
+                { length: compact ? 3 : cursor ? density.columns : skeletonCount },
                 (_, index) => (
                   <div className="parcel-skeleton" key={`skeleton-${index}`} aria-hidden="true" />
                 ),
@@ -308,7 +339,7 @@ export function ParcelExplorer({
           {!compact ? <div className="gallery-sentinel" ref={sentinel} aria-hidden="true" /> : null}
         </div>
         {loading ? (
-          <p role="status" className="small-note">
+          <p role="status" className="sr-only">
             loading parcels…
           </p>
         ) : null}

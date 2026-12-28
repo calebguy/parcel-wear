@@ -106,7 +106,6 @@ The fetcher makes read-only calls and never logs authenticated RPC URLs. Omittin
 - [Fanpack video capture](https://github.com/d347h-eth/terraforms-fanpack/tree/main/scripts/video_capture): browser-composited capture reference; its layout adjustments were not copied into the native reference.
 - [SVG image restrictions](https://developer.mozilla.org/en-US/docs/Web/SVG/Guides/SVG_as_an_image): image embedding disables JavaScript.
 
-
 ## Implementation verification — 25 December 2026
 
 The exporter now snapshots computed DOM styles and embedded fonts into an SVG foreignObject, then rasterizes it, rather than estimating glyph baselines with Canvas text metrics. All five samples above now match the Chromium compositor exactly at 3880×5600, including parcel 48: zero differing RGB pixels at editor time 3 seconds. This is a scoped regression result, not an all-parcel/all-browser fidelity claim.
@@ -130,3 +129,11 @@ The five canonical fixtures from block 26710424 were checked again with `scripts
 Additional read-only browser checks against the canonical HTML for parcels 40 and 1 exercised keyboard brush selection and pointer drawing. Both changed the artwork, restored the earlier cell content/styles when rewound, and reproduced the drawn cell content/styles when stepped forward, with no JavaScript errors. Generated evidence is in `.artwork-audit/unified-player/interactions.json`. Browser regressions cover interaction replay, dynamically created CSS animations, capturing edited cells, branching input after rewind, and retaining the same player document across capture/product/explore transitions.
 
 These checks establish the sampled export and interaction behavior, not universal native timing equivalence, all-parcel coverage, or Safari/Firefox pixel parity. The prior WebKit export caveat still applies. Gallery assets and the collection index are unchanged by this frontend consolidation.
+
+## Counter removal verification — 28 December 2026
+
+Removed the elapsed-seconds display and its unused styles from the player toolbar. The playback bridge, source document construction, internal timeline, capture timestamps and rewind history are unchanged. Browser tests now inspect the player's existing state messages instead of relying on visible counter text.
+
+Repeated the canonical fixture audit for parcels 1674, 40, 48, 1 and 11 from block 26710424 at **16 seconds of editor time**. Each original inline script and style block was verified to survive document construction unchanged. All five 3880×5600 exports matched Chromium screenshots of their paused displayed frame with **zero RGB pixel difference**, and no JavaScript errors were observed. This covers the rendered colors, glyphs and positions of those captured frames. Evidence is under `.artwork-audit/counter-removal-16s/`; the diagnostic is `.artwork-audit/check-counter-removal.mjs`, adapted from `scripts/check-artwork-fidelity.mjs` to step 160 times and check source preservation. Generated evidence remains ignored by Git.
+
+This does not establish identical real-time scheduling to an untouched native document or all-parcel/all-browser animation fidelity. The player still uses controlled 60 Hz ticks, limits playback advancement to 50 ms per browser callback, and pauses while hidden. The source scripts and CSS supply the visual behavior; a repeated color cycle does not reset the underlying timeline.
