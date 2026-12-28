@@ -38,3 +38,8 @@ indexer-configuration.d.ts
 .artwork-audit
 
 demo/worker-configuration.d.ts
+
+dist-preview
+preview/worker-configuration.d.ts
+.preview-deploy
+.preview-artifact

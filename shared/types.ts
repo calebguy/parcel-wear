@@ -25,7 +25,13 @@ export type TokenArtwork = {
 };
 export type Session = { address: string | null };
 export type ProductKind = 'shirt' | 'poster';
-export type ShopConfig = { ordering: boolean; gallery: boolean; posters?: boolean; demo?: boolean };
+export type ShopConfig = {
+  ordering: boolean;
+  gallery: boolean;
+  posters?: boolean;
+  demo?: boolean;
+  preview?: boolean;
+};
 export type PrintRegion = {
   id: string;
   side: 'front' | 'back' | 'print';

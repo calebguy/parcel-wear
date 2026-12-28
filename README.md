@@ -57,6 +57,7 @@ On Linux, use `bunx playwright install --with-deps chromium webkit` to install s
 - [Architecture](docs/architecture.md): request flow, storage, and boundaries between services.
 - [Contribution guide](CONTRIBUTING.md): choosing work, testing, and submitting a PR.
 - [Product and capture reference](docs/print-studio.md): print geometry, playback, product options, and service configuration.
+- [PR previews](docs/previews.md): functional review deployments, isolation, and approvals.
 - [Operations](docs/operations.md): deployment, secrets, indexing, and recovery of uncertain checkout jobs.
 - [Artwork fidelity audit](docs/artwork-fidelity-audit.md): rendering validation and limitations.
 - [Research](docs/research.md): source material and artwork terms; historical notes, not a current service contract.

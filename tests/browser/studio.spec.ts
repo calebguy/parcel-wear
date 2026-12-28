@@ -428,13 +428,11 @@ test('gallery zoom remains usable when local storage is unavailable', async ({ p
   await expect(slider).toHaveAttribute('aria-valuetext', '6 parcels per row');
 });
 
-test('density ticks align with every allowed thumb position in the gallery and split viewer', async ({
-  page,
-}) => {
-  await openEntry(page);
-  const slider = page.getByRole('slider', { name: 'Parcel size' });
-  const ticks = page.locator('.gallery-density-ticks > span:visible');
-  for (const width of [390, 900, 1440]) {
+for (const width of [390, 900, 1440]) {
+  test(`density ticks align with every allowed thumb position at ${width}px`, async ({ page }) => {
+    await openEntry(page);
+    const slider = page.getByRole('slider', { name: 'Parcel size' });
+    const ticks = page.locator('.gallery-density-ticks > span:visible');
     await page.setViewportSize({ width, height: 1000 });
     if (width === 390)
       await page.getByRole('combobox', { name: 'Search parcels, levels, and zones' }).focus();
@@ -465,8 +463,8 @@ test('density ticks align with every allowed thumb position in the gallery and s
       if (mode === 'viewer')
         await page.getByRole('button', { name: 'Close parcel viewer' }).click();
     }
-  }
-});
+  });
+}
 
 test('size buttons enlarge and shrink parcels and stop at the limits', async ({ page }) => {
   await openEntry(page);

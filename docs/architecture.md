@@ -76,3 +76,7 @@ Checkout is open to guests. Wallet authentication is optional SIWE; it enables w
 `vite.config.ts` selects explicit config files for demo/test modes and disables remote bindings there. Default dev/build continues to use `wrangler.jsonc`. The demo has no commerce workflow bindings and rejects API writes. Its `demo: true` config flag enables sample catalog controls and labels the experience; it does not enable ordering.
 
 Browser tests exercise private design access against the local Worker, and mock external commerce for UI scenarios. Demo tests use the demo API without route fixtures and block external browser requests. Neither replaces physical print validation or live-artwork compatibility checks.
+
+## Hosted PR previews
+
+PR previews run the shared frontend with `preview/worker.ts`. Public gallery, artwork, and catalog reads go through the production site’s read-only HTTP API; there are no production storage bindings or service secrets. Separate preview D1 handles rate limits and R2 caches public responses. Captures and downloads stay in the browser. Writes, sign-in, and checkout are disabled. Changes to the production API itself must be tested locally; this preview wrapper does not execute those routes. See [PR previews](previews.md) for deployment and review rules.

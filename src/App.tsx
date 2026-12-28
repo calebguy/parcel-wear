@@ -92,7 +92,8 @@ export default function App() {
   const [productErrors, setProductErrors] = useState<Partial<Record<ProductKind, string>>>({});
   const garment = products[productKind] ?? null;
   const isPoster = productKind === 'poster';
-  const productReady = config !== null && (!(config.ordering || config.demo) || garment !== null);
+  const productReady =
+    config !== null && (!(config.ordering || config.demo || config.preview) || garment !== null);
   const catalogError = configError || productErrors[productKind];
   const [color, setColor] = useState('Ink');
   const [size, setSize] = useState('');
@@ -270,7 +271,7 @@ export default function App() {
     };
   }, []);
   useEffect(() => {
-    if (!(config?.ordering || config?.demo) || !hasParcel) return;
+    if (!(config?.ordering || config?.demo || config?.preview) || !hasParcel) return;
     let active = true;
     for (const kind of ['shirt', 'poster'] as const) {
       if (kind === 'poster' && !config?.posters) continue;
@@ -286,7 +287,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [config?.ordering, config?.posters, config?.demo, catalogReload, hasParcel]);
+  }, [config?.ordering, config?.posters, config?.demo, config?.preview, catalogReload, hasParcel]);
   useEffect(() => {
     const controller = new AbortController();
     // Reset captures when the onchain source changes; old frames belong to a different parcel.
@@ -571,7 +572,9 @@ export default function App() {
                   189 g/m² matte paper · 0.26 mm thick. Printed with water-based inks.
                 </p>
               ) : null}
-              {garment && config?.ordering ? <ProductPrice {...pricing} /> : null}
+              {garment && (config?.ordering || config?.preview) ? (
+                <ProductPrice {...pricing} />
+              ) : null}
             </div>
             <div className="product-options">
               {!isPoster && (
@@ -678,15 +681,17 @@ export default function App() {
               )}
             </button>
           )}
-          {garment && config?.ordering ? <PriceNotice {...pricing} /> : null}
+          {garment && (config?.ordering || config?.preview) ? <PriceNotice {...pricing} /> : null}
           {pending ? (
             <CheckoutWaitNotice key={design?.id ?? checkoutIntent ?? 'preparing'} design={design} />
           ) : null}
           {config?.ordering === false ? (
             <p className="small-note">
-              {config.demo
-                ? 'Demo mode: sample artwork and product options. Checkout is unavailable; you can download your capture.'
-                : 'Ordering opens soon. You can still download your artwork.'}
+              {config.preview
+                ? 'PR preview: checkout is disabled. You can capture artwork, customize products, and download your print.'
+                : config.demo
+                  ? 'Demo mode: sample artwork and product options. Checkout is unavailable; you can download your capture.'
+                  : 'Ordering opens soon. You can still download your artwork.'}
             </p>
           ) : design?.status !== 'preview_ready' &&
             design?.status !== 'ready' &&
@@ -746,9 +751,11 @@ export default function App() {
             </button>
           </div>
         ) : null}
-        {config?.demo ? (
+        {config?.demo || config?.preview ? (
           <p className="demo-notice" role="status">
-            Local demo · synthetic sample artwork · checkout unavailable
+            {config.preview
+              ? 'PR preview · live artwork · checkout disabled'
+              : 'Local demo · synthetic sample artwork · checkout unavailable'}
           </p>
         ) : null}
       </header>
