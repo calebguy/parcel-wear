@@ -2021,8 +2021,7 @@ dialog p {
   padding: 0;
   text-decoration: none;
 }
-.placement-icon path,
-.add-side-artwork path {
+.placement-icon path {
   stroke-width: 0.75px;
   stroke-linecap: butt;
   stroke-linejoin: miter;
@@ -2061,6 +2060,19 @@ dialog p {
   align-items: center;
   color: var(--muted);
 }
+.shirt-side-label {
+  padding-left: 8px;
+  font-size: 12px;
+}
+.print-order-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
 .shirt-side-controls .placement-icon {
   width: 44px;
   height: 44px;
@@ -2072,10 +2084,18 @@ dialog p {
   transform: translate(-50%, -50%);
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
-  padding: 0;
+  gap: 4px;
+  width: max-content;
+  max-width: calc(100% - 48px);
+  min-height: 44px;
+  padding: 10px 14px;
   background: #080808e6;
   color: var(--ink);
   border: 0;
+  font-size: 12px;
+  text-decoration: none;
+}
+.additional-print-price {
+  color: var(--muted);
+  font-size: 11px;
 }

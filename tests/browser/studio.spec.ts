@@ -1255,7 +1255,7 @@ test('automatically fits the back print and reaches checkout with one click', as
   await page.getByRole('button', { name: 'adjust artwork', exact: true }).click();
   await page.getByRole('button', { name: 'Remove front artwork' }).click();
   await page.getByRole('button', { name: 'Show back of shirt', exact: true }).click();
-  await page.getByRole('button', { name: 'Add artwork to back' }).click();
+  await page.getByRole('button', { name: 'Add back print' }).click();
   await page.getByRole('button', { name: 'Done adjusting artwork' }).click();
   await expect(page.getByRole('button', { name: 'Show front of shirt' })).toBeVisible();
   await expect(page.getByText('Adjust', { exact: true })).toHaveCount(0);
@@ -1637,7 +1637,7 @@ test('shows parcel coordinates and keeps the shirt flip keyboard accessible', as
   await back.focus();
   await back.press('Enter');
   await expect(page.getByRole('button', { name: 'Show front of shirt' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Add artwork to back' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add back print' })).toBeVisible();
   const front = page.getByRole('button', { name: 'Show front of shirt', exact: true });
   await front.focus();
   await front.press('Enter');
@@ -3028,7 +3028,7 @@ for (const side of ['front', 'back']) {
     await openPlacementEditor(page);
     if (side === 'back') {
       await page.getByRole('button', { name: 'Show back of shirt', exact: true }).click();
-      await page.getByRole('button', { name: 'Add artwork to back' }).click();
+      await page.getByRole('button', { name: 'Add back print' }).click();
     }
     const original = await artworkBounds(page);
     await setArtworkScale(page, '0.5');
@@ -3072,7 +3072,7 @@ test('artwork placements stay separate for shirt front, back, and poster', async
   await page.getByRole('button', { name: 'Move artwork' }).press('ArrowDown');
   const front = await artworkBounds(page);
   await page.getByRole('button', { name: 'Show back of shirt', exact: true }).click();
-  await page.getByRole('button', { name: 'Add artwork to back' }).click();
+  await page.getByRole('button', { name: 'Add back print' }).click();
   await expect(page.getByRole('slider', { name: 'Artwork scale' })).toHaveValue('1');
   await setArtworkScale(page, '0.6');
   await page.getByRole('button', { name: 'Poster', exact: true }).click();
@@ -3101,7 +3101,7 @@ for (const side of [
     if (side.name === 'back') {
       await page.getByRole('button', { name: 'Remove front artwork' }).click();
       await page.getByRole('button', { name: 'Show back of shirt', exact: true }).click();
-      await page.getByRole('button', { name: 'Add artwork to back' }).click();
+      await page.getByRole('button', { name: 'Add back print' }).click();
     }
     await setArtworkScale(page, '0.5');
     const target = page.getByRole('button', { name: 'Move artwork' });
@@ -3220,16 +3220,26 @@ for (const width of [1440, 390]) {
   }) => {
     await page.setViewportSize({ width, height: 844 });
     await openPlacementEditor(page);
+    const summary = page.getByRole('group', { name: 'Print summary' });
+    await expect(summary).toContainText('front only');
+    await expect(page.locator('.shirt-side-label')).toHaveText('front');
     await expect(page.getByRole('group', { name: 'Print side' })).toHaveCount(0);
     await setArtworkScale(page, '0.4');
     await page.getByRole('button', { name: 'Move artwork' }).press('ArrowDown');
     const front = await artworkBounds(page);
     await page.getByRole('button', { name: 'Show back of shirt' }).click();
     await expect(page.locator('.shirt-print-artwork')).toHaveCount(0);
+    await expect(page.locator('.shirt-side-label')).toHaveText('back');
+    await expect(summary).toContainText('front only');
+    await expect(page.getByRole('button', { name: 'Add back print' })).toHaveText(
+      'add back print~+$6',
+    );
+    await page.screenshot({ path: `/tmp/parcel-side-copy-empty-${width}.png` });
     await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeEnabled();
-    await page.getByRole('button', { name: 'Add artwork to back' }).click();
+    await page.getByRole('button', { name: 'Add back print' }).click();
     await setArtworkScale(page, '0.7');
     await expect(page.locator('.product-price')).toHaveText('~$26');
+    await expect(summary).toContainText('front + back');
     const back = await artworkBounds(page);
     await page.screenshot({ path: `/tmp/parcel-two-sided-${width}.png` });
     await page.getByRole('button', { name: 'Show front of shirt' }).click();
@@ -3237,13 +3247,16 @@ for (const width of [1440, 390]) {
     await page.getByRole('button', { name: 'adjust artwork', exact: true }).click();
     await page.getByRole('button', { name: 'Remove front artwork' }).click();
     await expect(page.locator('.product-price')).toHaveText('~$20');
+    await expect(summary).toContainText('back only');
     await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeEnabled();
     await page.getByRole('button', { name: 'Show back of shirt' }).click();
     expect(await artworkBounds(page)).toEqual(back);
     await page.getByRole('button', { name: 'adjust artwork', exact: true }).click();
     await page.getByRole('button', { name: 'Remove back artwork' }).click();
     await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeDisabled();
-    await page.getByRole('button', { name: 'Add artwork to back' }).click();
+    await expect(summary).toHaveText('no print added');
+    await expect(page.getByRole('button', { name: 'Add back print' })).toHaveText('add back print');
+    await page.getByRole('button', { name: 'Add back print' }).click();
     expect(await artworkBounds(page)).toEqual(back);
     await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeEnabled();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
@@ -3258,7 +3271,7 @@ test('two-sided checkout sends both print PNGs and freezes the selected sides wh
   await openPlacementEditor(page);
   await setArtworkScale(page, '0.4');
   await page.getByRole('button', { name: 'Show back of shirt' }).click();
-  await page.getByRole('button', { name: 'Add artwork to back' }).click();
+  await page.getByRole('button', { name: 'Add back print' }).click();
   await setArtworkScale(page, '0.7');
   await page.evaluate(() => {
     const originalFetch = window.fetch.bind(window);
@@ -3338,7 +3351,7 @@ test('removing a printed side changes the immutable checkout upload while flippi
 }) => {
   await openPlacementEditor(page);
   await page.getByRole('button', { name: 'Show back of shirt' }).click();
-  await page.getByRole('button', { name: 'Add artwork to back' }).click();
+  await page.getByRole('button', { name: 'Add back print' }).click();
   const uploads: { id: string; contentType: string; region: string }[] = [];
   await page.route('**/api/designs', async (route) => {
     const headers = route.request().headers();
