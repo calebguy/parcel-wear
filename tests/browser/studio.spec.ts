@@ -3235,9 +3235,7 @@ for (const width of [1440, 390]) {
     await expect(page.locator('.shirt-print-artwork')).toHaveCount(0);
     await expect(page.locator('.shirt-side-label')).toHaveText('back');
     await expect(summary).toContainText('front only');
-    await expect(page.getByRole('button', { name: 'Add back print' })).toHaveText(
-      'add back print~+$6',
-    );
+    await expect(page.getByRole('button', { name: 'Add back print' })).toHaveText('+$6');
     await page.screenshot({ path: `/tmp/parcel-side-copy-empty-${width}.png` });
     await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeEnabled();
     await page.getByRole('button', { name: 'Add back print' }).click();
@@ -3259,7 +3257,7 @@ for (const width of [1440, 390]) {
     await page.getByRole('button', { name: 'Remove back artwork' }).click();
     await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeDisabled();
     await expect(summary).toHaveText('no print added');
-    await expect(page.getByRole('button', { name: 'Add back print' })).toHaveText('add back print');
+    await expect(page.getByRole('button', { name: 'Add back print' })).toHaveText('');
     await page.getByRole('button', { name: 'Add back print' }).click();
     expect(await artworkBounds(page)).toEqual(back);
     await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeEnabled();

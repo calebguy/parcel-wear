@@ -39,7 +39,7 @@ export function ProductPrice({ estimate, status, additionalPrint }: PriceProps) 
 export function AdditionalPrintPrice({ cost }: { cost?: number }) {
   return (
     <span className="additional-print-price">
-      {cost === undefined ? 'extra cost at checkout' : `~+${dollars.format(cost)}`}
+      {cost === undefined ? 'extra cost at checkout' : `+${dollars.format(cost)}`}
     </span>
   );
 }

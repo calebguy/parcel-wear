@@ -22,8 +22,8 @@ export function ShirtSideControls({
   const opposite = side === 'front' ? 'back' : 'front';
   return (
     <>
+      <span className="shirt-side-label">{side}</span>
       <div className="shirt-side-controls">
-        <span className="shirt-side-label">{side}</span>
         {canFlip ? (
           <button
             className="text-button placement-icon"
@@ -46,7 +46,9 @@ export function ShirtSideControls({
           disabled={disabled}
           onClick={onAdd}
         >
-          <span>add {side} print</span>
+          <svg viewBox="0 0 32 32" width="32" height="32" fill="none" aria-hidden="true">
+            <path d="M16 2v28M2 16h28" stroke="currentColor" strokeWidth="1" />
+          </svg>
           {addsSecondPrint ? <AdditionalPrintPrice cost={additionalPrintCost} /> : null}
         </button>
       ) : null}

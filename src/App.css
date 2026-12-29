@@ -2061,8 +2061,16 @@ dialog p {
   color: var(--muted);
 }
 .shirt-side-label {
-  padding-left: 8px;
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--muted);
   font-size: 12px;
+  pointer-events: none;
+}
+.product-preview:has(.placement-controls.is-editing) .shirt-side-label {
+  bottom: 68px;
 }
 .print-order-summary {
   display: flex;
