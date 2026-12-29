@@ -48,6 +48,9 @@ export function ArtworkPlayer({
   const [elapsed, setElapsed] = useState(0);
   const [capturing, setCapturing] = useState(false);
   const capturePending = capturing || preparingCapture;
+  const captureDisabled = !ready || capturePending || disabled;
+  const [captureHintDismissed, setCaptureHintDismissed] = useState(false);
+  const dismissCaptureHint = () => setCaptureHintDismissed(true);
   const [error, setError] = useState('');
   const send = useCallback(
     (type: string) => {
@@ -201,9 +204,13 @@ export function ArtworkPlayer({
       </div>
       <div className="player-toolbar">
         {active ? details : null}
-        <div className="transport">
+        <div
+          className="transport"
+          onPointerDownCapture={dismissCaptureHint}
+          onFocusCapture={dismissCaptureHint}
+        >
           <button
-            disabled={!ready || capturePending || disabled}
+            disabled={captureDisabled}
             onClick={() => send(paused ? 'play' : 'pause')}
             aria-label={paused ? 'Play animation' : 'Pause animation'}
             title={paused ? 'Play' : 'Pause'}
@@ -217,7 +224,7 @@ export function ArtworkPlayer({
             </svg>
           </button>
           <button
-            disabled={!ready || capturePending || disabled || elapsed <= 0}
+            disabled={captureDisabled || elapsed <= 0}
             onClick={() => {
               setError('');
               setReady(false);
@@ -238,7 +245,7 @@ export function ArtworkPlayer({
             </svg>
           </button>
           <button
-            disabled={!ready || capturePending || disabled}
+            disabled={captureDisabled}
             onClick={() => send('step')}
             aria-label="Forward 0.1 seconds"
             title="Next frame (0.1-second history)"
@@ -256,24 +263,38 @@ export function ArtworkPlayer({
           </button>
           <button
             className="capture"
-            aria-label="capture"
-            title="Capture frame"
+            data-hint={active && !captureDisabled && !captureHintDismissed ? 'pulse' : undefined}
+            onPointerEnter={dismissCaptureHint}
+            onAnimationEnd={dismissCaptureHint}
+            title="Capture this frame for a shirt or poster"
             aria-busy={capturePending}
-            disabled={!ready || capturePending || disabled}
+            disabled={captureDisabled}
             onClick={() => {
+              dismissCaptureHint();
               setCapturing(true);
               setError('');
               send('capture');
             }}
           >
-            {capturePending ? (
-              <span className="checkout-spinner" aria-hidden="true" />
-            ) : (
-              <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true" focusable="false">
-                <circle cx="14" cy="14" r="11" fill="none" stroke="currentColor" strokeWidth="1" />
-                <circle cx="14" cy="14" r="8" fill="currentColor" />
-              </svg>
-            )}
+            <span className="capture-symbol" aria-hidden="true">
+              {capturePending ? (
+                <span className="checkout-spinner" />
+              ) : (
+                <svg width="28" height="28" viewBox="0 0 28 28" focusable="false">
+                  <circle
+                    className="capture-ring"
+                    cx="14"
+                    cy="14"
+                    r="11"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1"
+                  />
+                  <circle cx="14" cy="14" r="8" fill="currentColor" />
+                </svg>
+              )}
+            </span>
+            <span>print</span>
           </button>
           {onDownload ? (
             <button

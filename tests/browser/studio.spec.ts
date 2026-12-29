@@ -62,12 +62,41 @@ async function enterParcel(page: Page, id: number) {
   const search = await openSearch(page);
   await search.fill(String(id));
   await search.press('Enter');
-  await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'print', exact: true })).toBeEnabled();
 }
 async function openStudio(page: Page) {
   await openEntry(page);
   await enterParcel(page, 1674);
 }
+test('print hint pulses twice and stays finished after playback interaction', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await openStudio(page);
+  const ring = page.locator('.capture-ring');
+  await expect(ring).toHaveCSS('animation-name', 'capture-ring-pulse');
+  await expect(ring).toHaveCSS('animation-iteration-count', '2');
+  await expect(ring).toHaveCSS('animation-name', 'none');
+  await page.getByRole('button', { name: 'Forward 0.1 seconds' }).click();
+  await expect(page.getByRole('button', { name: 'print', exact: true })).toBeEnabled();
+  await expect(ring).toHaveCSS('animation-name', 'none');
+});
+
+for (const interaction of ['hover', 'focus'] as const) {
+  test(`print hint stops on ${interaction}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await openStudio(page);
+    const ring = page.locator('.capture-ring');
+    await expect(ring).toHaveCSS('animation-name', 'capture-ring-pulse');
+    await page.getByRole('button', { name: 'print', exact: true })[interaction]();
+    await expect(ring).toHaveCSS('animation-name', 'none');
+  });
+}
+
+test('print hint respects reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openStudio(page);
+  await expect(page.locator('.capture-ring')).toHaveCSS('animation-name', 'none');
+});
+
 test('starts with header search and opens a parcel without connecting a wallet', async ({
   page,
 }) => {
@@ -86,7 +115,7 @@ test('starts with header search and opens a parcel without connecting a wallet',
   await expect(header.getByRole('button', { name: 'choose a parcel' })).toHaveCount(0);
   await expect(page.getByRole('contentinfo')).toHaveCount(0);
   await expect(page.locator('.explore-home > .moment')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'capture', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'print', exact: true })).toHaveCount(0);
   await expect(page.locator('iframe')).toHaveCount(0);
   await search.fill('#0');
   await search.press('Enter');
@@ -280,10 +309,10 @@ test.describe('touch search', () => {
       await openEntry(page);
       if (mode !== 'gallery') {
         await page.locator('.explore-card').first().tap();
-        await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
+        await expect(page.getByRole('button', { name: 'print', exact: true })).toBeEnabled();
       }
       if (mode === 'print') {
-        await page.getByRole('button', { name: 'capture', exact: true }).tap();
+        await page.getByRole('button', { name: 'print', exact: true }).tap();
         await expect(page.getByRole('button', { name: 'Close print panel' })).toBeFocused();
       }
       const search = page.getByRole('combobox');
@@ -312,7 +341,7 @@ test.describe('touch search', () => {
       await search.tap();
       await search.fill('4795');
       await page.getByRole('option', { name: /4795/ }).first().tap();
-      await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
+      await expect(page.getByRole('button', { name: 'print', exact: true })).toBeEnabled();
     });
   }
 });
@@ -836,7 +865,7 @@ test('connecting a wallet keeps the gallery open without a parcel picker', async
   await expect(page.getByRole('dialog', { name: 'Choose a Parcel' })).toHaveCount(0);
   await enterParcel(page, 4795);
   await expect(page.locator('.moment-heading .parcel-selector')).toHaveText('Parcel #4795');
-  await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'print', exact: true })).toBeEnabled();
 });
 
 test('keeps token entry available for a wallet without parcels', async ({ page }) => {
@@ -857,7 +886,7 @@ test('keeps token entry available for a wallet without parcels', async ({ page }
 test('captures a printable frame and downloads it', async ({ page }) => {
   await openStudio(page);
   await expect(page.getByRole('button', { name: 'Download artwork' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await page.getByRole('button', { name: 'print', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Download artwork' })).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download artwork' }).click();
@@ -917,7 +946,7 @@ for (const width of [1440, 390]) {
     const catalogRequest = page.waitForRequest('**/api/garment');
     await enterParcel(page, 1674);
     await catalogRequest;
-    const capture = page.getByRole('button', { name: 'capture', exact: true });
+    const capture = page.getByRole('button', { name: 'print', exact: true });
     await capture.click();
     await expect(capture).toHaveAttribute('aria-busy', 'true');
     await expect(page.getByRole('dialog', { name: 'your print' })).toHaveCount(0);
@@ -947,7 +976,7 @@ test('capture preview can recover from a failed shirt photo', async ({ page }) =
   );
   await page.reload();
   await enterParcel(page, 1674);
-  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await page.getByRole('button', { name: 'print', exact: true }).click();
   await expect(page.getByText('Could not load the print preview.')).toBeVisible();
   await expect(page.locator('.shirt-print-artwork')).toHaveCount(0);
   await page.unroute(photoPattern);
@@ -971,7 +1000,7 @@ test('closing a parcel cancels opening its capture preview', async ({ page }) =>
   });
   await page.reload();
   await enterParcel(page, 1674);
-  const capture = page.getByRole('button', { name: 'capture', exact: true });
+  const capture = page.getByRole('button', { name: 'print', exact: true });
   await capture.click();
   await expect(capture).toHaveAttribute('aria-busy', 'true');
   await page.getByRole('button', { name: 'Close parcel viewer' }).click();
@@ -1007,7 +1036,7 @@ for (const width of [1440, 390]) {
     );
     await page.reload();
     await enterParcel(page, 1674);
-    await page.getByRole('button', { name: 'capture', exact: true }).click();
+    await page.getByRole('button', { name: 'print', exact: true }).click();
     const trigger = page.locator('.color-picker summary');
     await trigger.scrollIntoViewIfNeeded();
     const panel = page.locator('.print-panel-content');
@@ -1055,7 +1084,7 @@ test('recapture replaces the print and download while preserving product setting
     }),
   );
   await page.reload();
-  const capture = page.getByRole('button', { name: 'capture', exact: true });
+  const capture = page.getByRole('button', { name: 'print', exact: true });
   await capture.click();
   const image = page.locator('.shirt image').last();
   await expect(image).toHaveAttribute('href', /^blob:/);
@@ -1218,10 +1247,10 @@ test('automatically fits the back print and reaches checkout with one click', as
     }),
   );
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'capture', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'print', exact: true })).toHaveCount(0);
   await enterParcel(page, 1674);
-  await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
-  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'print', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'print', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Show back of shirt' })).toBeVisible();
   await page.getByRole('button', { name: 'adjust artwork', exact: true }).click();
   await page.getByRole('button', { name: 'Remove front artwork' }).click();
@@ -1357,7 +1386,7 @@ test('optional print controls stay hidden and parcel selection returns to the ga
   await expect(page.getByRole('button', { name: /Choose parcel/ })).toHaveCount(0);
   await enterParcel(page, 4795);
   await expect(page.locator('dialog[open]')).toHaveCount(0);
-  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await page.getByRole('button', { name: 'print', exact: true }).click();
   await page.locator('.color-picker summary').click();
   await page.getByRole('button', { name: 'White', exact: true }).click();
   await expect(page.locator('.color-picker summary')).toHaveAttribute(
@@ -1483,8 +1512,8 @@ test('poster checkout preserves captured colors and invalidates prepared designs
     route.fulfill({ contentType: 'text/html', body: '<h1>Mock poster checkout</h1>' }),
   );
   await page.reload();
-  await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
-  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'print', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'print', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Download artwork' })).toBeVisible();
   const nativeFrame = page.frames().find((frame) => frame.parentFrame())!;
   await nativeFrame.locator('.r').evaluate((root) => {
@@ -1602,7 +1631,7 @@ test('parcel input accepts token IDs and rejects unrelated links and non-integer
 test('shows parcel coordinates and keeps the shirt flip keyboard accessible', async ({ page }) => {
   await openStudio(page);
   await expect(page.locator('.parcel-location')).toHaveText('lvl 10 at {24, 3}');
-  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await page.getByRole('button', { name: 'print', exact: true }).click();
   await expect(page.getByText('Adjust', { exact: true })).toHaveCount(0);
   const back = page.getByRole('button', { name: 'Show back of shirt', exact: true });
   await back.focus();
@@ -1688,7 +1717,7 @@ for (const address of [null, '0x0000000000000000000000000000000000000002']) {
     );
     await page.reload();
     await enterParcel(page, 1674);
-    await page.getByRole('button', { name: 'capture', exact: true }).click();
+    await page.getByRole('button', { name: 'print', exact: true }).click();
     expect(products).toEqual([]);
     await page.getByRole('button', { name: 'Checkout', exact: true }).click();
     const preparing = page.getByRole('button', { name: 'preparing checkout…', exact: true });
@@ -1749,7 +1778,7 @@ for (const outcome of ['product failure', 'missing mockups', 'leaving the parcel
     });
     await page.reload();
     await enterParcel(page, 1674);
-    await page.getByRole('button', { name: 'capture', exact: true }).click();
+    await page.getByRole('button', { name: 'print', exact: true }).click();
     await page.getByRole('button', { name: 'Checkout', exact: true }).click();
     await expect.poll(() => productRequests).toBe(1);
     await expect(
@@ -1821,7 +1850,7 @@ test('shows variant pricing before preview and updates poster materials and esti
   );
   await page.reload();
   await enterParcel(page, 1674);
-  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await page.getByRole('button', { name: 'print', exact: true }).click();
   const checkout = page.locator('.shirt-action button.primary');
   const overview = page.locator('.product-summary .product-price');
   await expect(overview).toHaveText('~$19');
@@ -1864,7 +1893,7 @@ test('missing catalog pricing does not show a guessed estimate', async ({ page }
   await page.route('**/api/garment', (route) => route.fulfill({ json: catalogShirt }));
   await page.reload();
   await enterParcel(page, 1674);
-  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await page.getByRole('button', { name: 'print', exact: true }).click();
   await expect(
     page.getByText('Price estimate unavailable. Final price at checkout.'),
   ).toBeVisible();
@@ -1881,7 +1910,7 @@ test('loads real catalog colors even when wallet session restoration fails', asy
   await page.route('**/api/garment', (route) => route.fulfill({ json: catalogShirt }));
   await page.reload();
   await enterParcel(page, 1674);
-  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await page.getByRole('button', { name: 'print', exact: true }).click();
   await expect(page.getByRole('group', { name: 'Shirt size', exact: true })).toBeVisible();
   await page.locator('.color-picker summary').click();
   await expect(page.getByRole('button', { name: 'Neon Pink', exact: true })).toBeVisible();
@@ -1897,7 +1926,7 @@ test('catalog failure offers a retry instead of substitute colors', async ({ pag
   );
   await page.reload();
   await enterParcel(page, 1674);
-  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await page.getByRole('button', { name: 'print', exact: true }).click();
   await expect(page.getByText('Could not load product options.')).toBeVisible();
   await expect(page.locator('.color-picker')).toHaveCount(0);
   await page.route('**/api/garment', (route) => route.fulfill({ json: catalogShirt }));
@@ -2090,7 +2119,7 @@ test('rewinds JavaScript, random values, and CSS by 100ms and stops at zero', as
   await expect(forward).toBeEnabled();
   expect(await state()).toEqual(first);
   await expect(page.getByRole('button', { name: 'Play animation' })).toBeVisible();
-  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await page.getByRole('button', { name: 'print', exact: true }).click();
   await expect(page.locator('.capture-status')).toContainText('Captured at 0.1 seconds');
   await forward.click();
   await forward.click();
@@ -2136,7 +2165,7 @@ test('resuming keeps the cached artwork visible until its replacement is ready',
   const forward = page.getByRole('button', { name: 'Forward 0.1 seconds' });
   await forward.click();
   await forward.click();
-  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await page.getByRole('button', { name: 'print', exact: true }).click();
   await page.getByRole('button', { name: 'Close print panel' }).click();
   await page.locator('iframe').evaluate((element) => (element.dataset.original = 'true'));
   const original = page.locator('iframe[data-original]');
@@ -2166,7 +2195,7 @@ test('resuming keeps the cached artwork visible until its replacement is ready',
   await expect(page.locator('iframe')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Pause animation' })).toBeEnabled();
   await page.getByRole('button', { name: 'Pause animation' }).click();
-  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await page.getByRole('button', { name: 'print', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Download artwork' })).toBeVisible();
 });
 
@@ -2241,7 +2270,7 @@ test('a script failure during replay keeps the original artwork usable', async (
   await expectPlaybackElapsed(page, 100);
   await forward.click();
   await expectPlaybackElapsed(page, 200);
-  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await page.getByRole('button', { name: 'print', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Download artwork' })).toBeVisible();
 });
 
@@ -2337,10 +2366,10 @@ test('exploration has shareable URLs and immediate playback and capture controls
   await expect(page).toHaveURL(/parcel=4795/);
   await expect(page.locator('iframe')).toBeVisible();
   await expect(page.getByRole('group', { name: 'Product', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'print', exact: true })).toBeEnabled();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Parcel #4795', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'print', exact: true })).toBeEnabled();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.goBack();
@@ -2465,7 +2494,7 @@ test('mobile split viewer fits artwork above a scrollable parcel strip', async (
     })
     .toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-  await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'print', exact: true })).toBeEnabled();
   const strip = page.locator('.parcel-grid');
   const scrollBeforeSelection = await strip.evaluate((element) => element.scrollLeft);
   await page.locator('.explore-card').nth(1).click();
@@ -2550,7 +2579,7 @@ test('mobile artwork loading keeps a portrait shimmer above the parcel strip', a
   }
   await expect(page.locator('.viewer-loading')).toHaveCount(0);
   await expect(page.locator('iframe')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'print', exact: true })).toBeEnabled();
 });
 
 test('contextual search counts combinations and makes filter recovery explicit', async ({
@@ -2659,7 +2688,7 @@ test('printing stays in the gallery workspace and preserves the current print wh
   await page.locator('[data-parcel-id="40"]').click();
   const gallery = page.locator('.explorer');
   const requestsBefore = galleryRequests;
-  await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'print', exact: true })).toBeEnabled();
   const playerDocument = page.frameLocator('iframe').locator('body');
   await playerDocument.evaluate((body) => {
     body.dataset.sessionMarker = 'persistent-player';
@@ -2671,11 +2700,11 @@ test('printing stays in the gallery workspace and preserves the current print wh
   await expect(page.getByRole('group', { name: 'Product', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Download artwork' })).toHaveCount(0);
   const fullArtwork = await page.locator('.artwork-mount').boundingBox();
-  await page.getByRole('button', { name: 'capture', exact: true }).click();
-  const capture = page.getByRole('button', { name: 'capture', exact: true });
+  await page.getByRole('button', { name: 'print', exact: true }).click();
+  const capture = page.getByRole('button', { name: 'print', exact: true });
   await expect(page.getByRole('button', { name: 'Download artwork' })).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'your print' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'print', exact: true })).toBeEnabled();
   await expect
     .poll(async () => (await page.locator('.artwork-mount').boundingBox())!.height)
     .toBeCloseTo(fullArtwork!.height, 0);
@@ -2710,7 +2739,7 @@ test('printing stays in the gallery workspace and preserves the current print wh
     .toBeCloseTo(scrollBefore, 0);
   await expect(playerDocument).toHaveAttribute('data-session-marker', 'persistent-player');
   await expectPlaybackElapsed(page, pausedTime);
-  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await page.getByRole('button', { name: 'print', exact: true }).click();
   await expect(printImage).not.toHaveAttribute('href', frameUrl!);
   await expect(page.getByRole('button', { name: 'Show back of shirt' })).toBeVisible();
   await expect(page.getByText('Adjust', { exact: true })).toHaveCount(0);
@@ -2719,13 +2748,13 @@ test('printing stays in the gallery workspace and preserves the current print wh
   await expect(panel).toHaveCount(0);
   await expect(capture).toBeFocused();
   await expect(page.getByRole('region', { name: 'Viewing parcel 40' })).toBeVisible();
-  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await page.getByRole('button', { name: 'print', exact: true }).click();
   await expect(panel).toBeVisible();
   await expect(printImage).not.toHaveAttribute('href', frameUrl!);
   await expect(playerDocument).toHaveAttribute('data-session-marker', 'persistent-player');
   await enterParcel(page, 41);
   await expect(page.getByRole('button', { name: 'Download artwork' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await page.getByRole('button', { name: 'print', exact: true }).click();
   await expect(panel).toBeVisible();
   await expect(page.getByRole('button', { name: 'Download artwork' })).toHaveCount(1);
 });
@@ -2758,8 +2787,8 @@ test('mobile printing overlays a bottom sheet without moving the explorer', asyn
   await expect.poll(() => grid.evaluate((element) => element.scrollLeft)).toBe(200);
   const viewer = page.getByRole('region', { name: 'Viewing parcel 1674' });
   const bounds = await viewer.boundingBox();
-  await page.getByRole('button', { name: 'capture', exact: true }).click();
-  const capture = page.getByRole('button', { name: 'capture', exact: true });
+  await page.getByRole('button', { name: 'print', exact: true }).click();
+  const capture = page.getByRole('button', { name: 'print', exact: true });
   await expect(page.getByRole('button', { name: 'Download artwork' })).toBeVisible();
   expect(await viewer.boundingBox()).toEqual(bounds);
   const panel = page.getByRole('dialog', { name: 'your print' });
@@ -2816,7 +2845,7 @@ test('mobile printing overlays a bottom sheet without moving the explorer', asyn
   await page.screenshot({ path: '/tmp/parcel-print-panel-mobile.png' });
   await page.getByRole('button', { name: 'Close print panel' }).click();
   await expect(capture).toBeFocused();
-  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await page.getByRole('button', { name: 'print', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Poster', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -2850,8 +2879,8 @@ test('viewer keeps controls beneath the artwork across tall, short, and narrow v
   );
   await page.reload();
   await page.locator('.explore-card').first().click();
-  await expect(page.getByRole('button', { name: 'capture', exact: true })).toBeEnabled();
-  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'print', exact: true })).toBeEnabled();
+  await page.getByRole('button', { name: 'print', exact: true }).click();
   await page.getByRole('button', { name: 'Close print panel' }).click();
   await expect(page.getByRole('button', { name: /resume print/ })).toHaveCount(0);
   for (const viewport of [
@@ -2873,6 +2902,9 @@ test('viewer keeps controls beneath the artwork across tall, short, and narrow v
           const viewer = document.querySelector('.parcel-viewer')!.getBoundingClientRect();
           const artwork = document.querySelector('.artwork-mount')!.getBoundingClientRect();
           const controls = document.querySelector('.transport')!.getBoundingClientRect();
+          const toolbar = document.querySelector('.player-toolbar')!.getBoundingClientRect();
+          const compact =
+            document.querySelector('.capture-player')!.getBoundingClientRect().width <= 420;
           const details = document.querySelector('.viewer-details')!.getBoundingClientRect();
           const gallery = document.querySelector('.explorer')!.getBoundingClientRect();
           return {
@@ -2882,10 +2914,11 @@ test('viewer keeps controls beneath the artwork across tall, short, and narrow v
               artwork.height > 0,
             controlsFit: controls.left >= viewer.left - 1 && controls.right <= viewer.right + 1,
             controlsFollowArtwork:
-              controls.top - artwork.bottom >= 7 && controls.top - artwork.bottom <= 16,
-            detailsShareRow:
-              Math.abs(details.top + details.height / 2 - controls.top - controls.height / 2) < 2 &&
-              details.right <= controls.left,
+              toolbar.top - artwork.bottom >= -1 && toolbar.top - artwork.bottom <= 8,
+            detailsFitLayout: compact
+              ? details.bottom <= controls.top && details.left >= viewer.left - 1
+              : Math.abs(details.top + details.height / 2 - controls.top - controls.height / 2) <
+                  2 && details.right <= controls.left,
             detailsFit: details.bottom <= viewer.bottom + 1,
             galleryFits:
               innerWidth > 700 ? artwork.right < gallery.left : gallery.top >= viewer.bottom - 1,
@@ -2905,12 +2938,19 @@ test('viewer keeps controls beneath the artwork across tall, short, and narrow v
         artworkFits: true,
         controlsFit: true,
         controlsFollowArtwork: true,
-        detailsShareRow: true,
+        detailsFitLayout: true,
         detailsFit: true,
         galleryFits: true,
         consistentGutters: true,
         noOverflow: true,
       });
+    await expect(page.getByRole('button', { name: 'print', exact: true })).toHaveText('print');
+    if (
+      (viewport.width === 390 && viewport.height === 844) ||
+      (viewport.width === 1440 && viewport.height === 1000)
+    ) {
+      await page.screenshot({ path: `/tmp/parcel-capture-label-${viewport.width}.png` });
+    }
     if (viewport.width === 780) {
       const before = await page.locator('.player').boundingBox();
       await page.locator('.explorer').evaluate((element) => {
@@ -2966,7 +3006,7 @@ async function openPlacementEditor(page: Page) {
   );
   await page.reload();
   await enterParcel(page, 1674);
-  await page.getByRole('button', { name: 'capture', exact: true }).click();
+  await page.getByRole('button', { name: 'print', exact: true }).click();
   await page.getByRole('button', { name: 'adjust artwork', exact: true }).click();
 }
 

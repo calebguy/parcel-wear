@@ -1672,16 +1672,50 @@ dialog p {
   padding: 8px;
 }
 .print-moment .transport .capture {
-  display: grid;
-  place-items: center;
-  flex: 0 0 40px;
-  width: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 0 0 auto;
+  width: auto;
   height: 40px;
   min-height: 40px;
-  margin-left: 8px;
-  padding: 0;
+  margin-inline: 12px 8px;
+  padding: 0 4px;
+  font-size: 12px;
+  white-space: nowrap;
   color: #ddd;
-  border-radius: 50%;
+  border-radius: 0;
+}
+.capture-symbol {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+}
+.capture-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.capture[data-hint='pulse'] .capture-ring {
+  animation: capture-ring-pulse 1.4s cubic-bezier(0.45, 0, 0.55, 1) 2;
+}
+@keyframes capture-ring-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .capture[data-hint='pulse'] .capture-ring {
+    animation: none;
+  }
 }
 .print-moment .capture[aria-busy='true'] {
   opacity: 0.45;
@@ -1716,10 +1750,21 @@ dialog p {
     width: 32px;
     padding-inline: 4px;
   }
+}
+@container (max-width: 420px) {
+  .player-toolbar {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .player-toolbar .viewer-details {
+    flex-basis: 100%;
+    min-height: 28px;
+  }
+  .print-moment .player-toolbar .transport {
+    width: 100%;
+  }
   .print-moment .transport .capture {
-    flex-basis: 32px;
-    width: 32px;
-    margin-left: 4px;
+    margin-left: auto;
   }
 }
 .print-panel {

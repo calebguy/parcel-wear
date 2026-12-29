@@ -25,7 +25,7 @@ for (const width of [1440, 390]) {
     await page.getByRole('button', { name: 'Remove zone Tide filter' }).click();
     await search.fill('3');
     await search.press('Enter');
-    const capture = page.getByRole('button', { name: 'capture', exact: true });
+    const capture = page.getByRole('button', { name: 'print', exact: true });
     await expect(capture).toBeEnabled();
     await capture.click();
     await expect(page.locator('.shirt-photo')).toBeVisible();
