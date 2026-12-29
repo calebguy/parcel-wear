@@ -473,16 +473,22 @@ test('gallery zoom remains usable when local storage is unavailable', async ({ p
 });
 
 for (const width of [390, 900, 1440]) {
-  test(`density ticks align with every allowed thumb position at ${width}px`, async ({ page }) => {
-    await openEntry(page);
-    const slider = page.getByRole('slider', { name: 'Parcel size' });
-    const ticks = page.locator('.gallery-density-ticks > span:visible');
-    await page.setViewportSize({ width, height: 1000 });
-    if (width === 390)
-      await page.getByRole('combobox', { name: 'Search parcels, levels, and zones' }).focus();
-    const modes = width === 390 ? ['gallery'] : ['gallery', 'viewer'];
-    for (const mode of modes) {
-      if (mode === 'viewer') await page.locator('.explore-card').first().click();
+  const modes = width === 390 ? ['gallery'] : ['gallery', 'viewer'];
+  for (const mode of modes) {
+    test(`density ticks align with every allowed thumb position in ${mode} at ${width}px`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.setViewportSize({ width, height: 1000 });
+      await openEntry(page);
+      const slider = page.getByRole('slider', { name: 'Parcel size' });
+      const ticks = page.locator('.gallery-density-ticks > span:visible');
+      if (width === 390)
+        await page.getByRole('combobox', { name: 'Search parcels, levels, and zones' }).focus();
+      if (mode === 'viewer') {
+        await page.locator('.explore-card').first().click();
+        await expect(page.getByRole('button', { name: 'Play animation', exact: true })).toBeEnabled();
+      }
       const fullMax = width === 390 ? 5 : width === 900 ? 10 : 16;
       await expect(slider).toHaveAttribute(
         'max',
@@ -504,10 +510,8 @@ for (const width of [390, 900, 1440]) {
         await page.mouse.click(tick.x + tick.width / 2, track.y + track.height / 2);
         await expect(slider).toHaveValue(String(value));
       }
-      if (mode === 'viewer')
-        await page.getByRole('button', { name: 'Close parcel viewer' }).click();
-    }
-  });
+    });
+  }
 }
 
 test('size buttons enlarge and shrink parcels and stop at the limits', async ({ page }) => {
@@ -1677,7 +1681,7 @@ for (const address of [null, '0x0000000000000000000000000000000000000002']) {
       expect(JSON.parse(route.request().headers()['x-placement'])).toEqual({
         scale: 0.9,
         x: 0.5,
-        y: 0,
+        y: 0.5,
       });
       return route.fulfill({
         json: { id: route.request().headers()['x-design-id'], status: 'saved' },
@@ -2063,6 +2067,49 @@ test('reopens a previous design from the header without creating another product
   await page.getByRole('button', { name: 'View mockup 2', exact: true }).click();
   await expect(page.locator('.mockup-main img')).toHaveAttribute('alt', /back · blank/);
   expect(writes).toEqual([]);
+});
+
+test('fine scrubbing mixes 50ms and 100ms steps without skipping cached frames', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openStudio(page);
+  const fineBack = page.getByRole('button', { name: 'Back 0.05 seconds', exact: true });
+  const fineForward = page.getByRole('button', { name: 'Forward 0.05 seconds', exact: true });
+  const back = page.getByRole('button', { name: 'Back 0.1 seconds', exact: true });
+  const forward = page.getByRole('button', { name: 'Forward 0.1 seconds', exact: true });
+  const appearance = () =>
+    page
+      .frameLocator('iframe')
+      .locator('.r:visible p')
+      .first()
+      .evaluate((cell) => ({
+        text: cell.textContent,
+        color: getComputedStyle(cell).color,
+      }));
+  await expect(fineBack).toBeDisabled();
+  await fineForward.click();
+  await expectPlaybackElapsed(page, 50);
+  const first = await appearance();
+  await forward.click();
+  await expectPlaybackElapsed(page, 150);
+  await fineForward.click();
+  await expectPlaybackElapsed(page, 200);
+  await back.click();
+  await expectPlaybackElapsed(page, 100);
+  await fineBack.click();
+  await expectPlaybackElapsed(page, 50);
+  expect(await appearance()).toEqual(first);
+  await back.click();
+  await expectPlaybackElapsed(page, 0);
+  await expect(fineBack).toBeDisabled();
+  await fineForward.click();
+  await expectPlaybackElapsed(page, 50);
+  await fineForward.click();
+  await expectPlaybackElapsed(page, 100);
+  await fineBack.click();
+  await expectPlaybackElapsed(page, 50);
+  expect(await appearance()).toEqual(first);
 });
 
 test('rewinds JavaScript, random values, and CSS by 100ms and stops at zero', async ({ page }) => {
@@ -3036,6 +3083,7 @@ for (const side of ['front', 'back']) {
     }
     const original = await artworkBounds(page);
     await setArtworkScale(page, '0.5');
+    await expect(page.getByLabel('Artwork scale percentage', { exact: true })).toHaveText('50%');
     const target = page.getByRole('button', { name: 'Move artwork' });
     const box = (await target.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -3049,6 +3097,11 @@ for (const side of ['front', 'back']) {
     });
     expect(moved.x + moved.width).toBeCloseTo(region.x + region.width, 2);
     expect(moved.y + moved.height).toBeCloseTo(region.y + region.height, 2);
+    await page.getByRole('button', { name: 'Center artwork', exact: true }).click();
+    const centered = await artworkBounds(page);
+    expect(centered.x + centered.width / 2).toBeCloseTo(region.x + region.width / 2, 2);
+    expect(centered.y + centered.height / 2).toBeCloseTo(region.y + region.height / 2, 2);
+    await expect(page.getByRole('slider', { name: 'Artwork scale' })).toHaveValue('0.5');
     const handle = (await page.locator('.placement-handle').first().boundingBox())!;
     await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
     await page.mouse.down();
@@ -3095,7 +3148,7 @@ test('artwork placements stay separate for shirt front, back, and poster', async
 });
 
 for (const side of [
-  { name: 'front', x: 657, y: 557, width: 728, placementY: 0.1 },
+  { name: 'front', x: 657, y: 557, width: 728, placementY: 0.6 },
   { name: 'back', x: 670, y: 447, width: 702, placementY: 0.6 },
 ]) {
   test(`checkout exports the adjusted ${side.name} artwork at the calibrated preview placement`, async ({
@@ -3336,7 +3389,7 @@ test('two-sided checkout sends both print PNGs and freezes the selected sides wh
       ).savedPrints,
   );
   expect(captured?.prints).toEqual([
-    { region: 'front_large', placement: { scale: 0.4, x: 0.5, y: 0 } },
+    { region: 'front_large', placement: { scale: 0.4, x: 0.5, y: 0.5 } },
     { region: 'back_large', placement: { scale: 0.7, x: 0.5, y: 0.5 } },
   ]);
   expect(captured?.files.map(({ width, height }) => ({ width, height }))).toEqual([

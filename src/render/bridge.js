@@ -4,6 +4,7 @@
   const history = __TERRAFORM_HISTORY__;
   const FRAME_DURATION = 1000 / 60;
   const STEP_DURATION = 100;
+  const FINE_STEP_DURATION = 50;
   const REPLAY_TIME_BUDGET_MS = 16;
   const nativeRaf = window.requestAnimationFrame.bind(window);
   const nativeNow = performance.now.bind(performance);
@@ -343,25 +344,28 @@
         paused = false;
       }
     }
-    if (event.data.type === 'step') {
-      paused = true;
-      if (history.selected) {
-        const next = history.next(history.selected.elapsed);
-        if (next && Math.abs(next.elapsed - elapsed) > 0.001) history.show(next);
-        else history.clearView();
-      } else {
-        history.remember(elapsed);
-        advance(STEP_DURATION);
-        history.remember(elapsed);
-      }
-    }
-    if (event.data.type === 'back') {
+    const stepDurations = {
+      step: STEP_DURATION,
+      back: -STEP_DURATION,
+      'step-fine': FINE_STEP_DURATION,
+      'back-fine': -FINE_STEP_DURATION,
+    };
+    const stepDuration = stepDurations[event.data.type];
+    if (typeof stepDuration === 'number') {
       paused = true;
       const time = history.selected?.elapsed ?? elapsed;
+      const target = Math.max(0, time + stepDuration);
       history.remember(elapsed);
-      const previous = history.previous(time);
-      if (previous) history.show(previous);
-      else if (time > 0) seek(Math.max(0, time - STEP_DURATION));
+      const cached =
+        history.at(target) ??
+        (event.data.type === 'back' && !history.selected ? history.previous(time) : null);
+      if (Math.abs(target - elapsed) < 0.001) history.clearView();
+      else if (cached) history.show(cached);
+      else if (target > elapsed) {
+        history.clearView();
+        advance(target - elapsed);
+        history.remember(elapsed);
+      } else seek(target);
     }
     if (event.data.type === 'capture' && !capturing) {
       capturing = true;

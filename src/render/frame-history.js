@@ -142,8 +142,8 @@
     previous(time) {
       return entries.findLast((frame) => frame.elapsed < time - 0.001);
     },
-    next(time) {
-      return entries.find((frame) => frame.elapsed > time + 0.001);
+    at(time) {
+      return entries.find((frame) => Math.abs(frame.elapsed - time) < 0.001);
     },
     stats() {
       return { frames: entries.length, bytes, oldest: entries[0]?.elapsed ?? null };

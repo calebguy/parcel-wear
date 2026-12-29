@@ -702,6 +702,23 @@ export default function App() {
                     }
                   />
                 </label>
+                <output className="placement-scale-value" aria-label="Artwork scale percentage">
+                  {Math.round(placement.scale * 100)}%
+                </output>
+                <button
+                  className="text-button placement-icon"
+                  aria-label="Center artwork"
+                  title="Center artwork"
+                  disabled={pending}
+                  onClick={() => changePlacement({ ...DEFAULT_PLACEMENT, scale: placement.scale })}
+                >
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
+                    <path
+                      d="M12 2v5m0 10v5M2 12h5m10 0h5M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z"
+                      stroke="currentColor"
+                    />
+                  </svg>
+                </button>
                 <button
                   className="text-button placement-icon"
                   aria-label="Reset artwork"

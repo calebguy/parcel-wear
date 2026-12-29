@@ -223,44 +223,55 @@ export function ArtworkPlayer({
               )}
             </svg>
           </button>
-          <button
-            disabled={captureDisabled || elapsed <= 0}
-            onClick={() => {
-              setError('');
-              setReady(false);
-              send('back');
-            }}
-            aria-label="Back 0.1 seconds"
-            title="Previous frame (0.1-second history)"
-          >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 18 18"
-              fill="none"
-              aria-hidden="true"
-              focusable="false"
+          {[
+            {
+              command: 'back',
+              label: 'Back 0.1 seconds',
+              backwards: true,
+              path: 'm9 4-5 5 5 5m6-10-5 5 5 5',
+            },
+            {
+              command: 'back-fine',
+              label: 'Back 0.05 seconds',
+              backwards: true,
+              path: 'm11 4-5 5 5 5',
+            },
+            {
+              command: 'step-fine',
+              label: 'Forward 0.05 seconds',
+              backwards: false,
+              path: 'm7 4 5 5-5 5',
+            },
+            {
+              command: 'step',
+              label: 'Forward 0.1 seconds',
+              backwards: false,
+              path: 'm3 4 5 5-5 5m6-10 5 5-5 5',
+            },
+          ].map((control) => (
+            <button
+              key={control.command}
+              disabled={captureDisabled || (control.backwards && elapsed <= 0)}
+              aria-label={control.label}
+              title={control.label}
+              onClick={() => {
+                setError('');
+                if (control.backwards) setReady(false);
+                send(control.command);
+              }}
             >
-              <path d="m9 4-5 5 5 5m6-10-5 5 5 5" stroke="currentColor" strokeWidth="1.25" />
-            </svg>
-          </button>
-          <button
-            disabled={captureDisabled}
-            onClick={() => send('step')}
-            aria-label="Forward 0.1 seconds"
-            title="Next frame (0.1-second history)"
-          >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 18 18"
-              fill="none"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <path d="m3 4 5 5-5 5m6-10 5 5-5 5" stroke="currentColor" strokeWidth="1.25" />
-            </svg>
-          </button>
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 18 18"
+                fill="none"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path d={control.path} stroke="currentColor" strokeWidth="1.25" />
+              </svg>
+            </button>
+          ))}
           <button
             className="capture"
             data-hint={active && !captureDisabled && !captureHintDismissed ? 'pulse' : undefined}

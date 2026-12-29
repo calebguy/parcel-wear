@@ -56,13 +56,13 @@ test('placement preserves artwork proportions within the print region', () => {
     fits: placement.y + placement.height <= 5400,
   }).toEqual({ aspect: 693, fits: true });
 });
-test('front print is ten percent smaller while retaining its top edge and horizontal center', () => {
+test('front print is ten percent smaller and centered within the print region', () => {
   const dimensions = { width: 2250, height: 2700, imageWidth: 3880, imageHeight: 5600 };
   const fullSize = fitArtwork(dimensions);
   const front = fitArtwork({ ...dimensions, placement: FRONT_PLACEMENT });
   expect(front.width / fullSize.width).toBeCloseTo(0.9);
   expect(front.height / fullSize.height).toBeCloseTo(0.9);
-  expect(front.y).toBeCloseTo(fullSize.y);
+  expect(front.y + front.height / 2).toBeCloseTo(dimensions.height / 2);
   expect(front.x + front.width / 2).toBeCloseTo(dimensions.width / 2);
 });
 for (const region of [
