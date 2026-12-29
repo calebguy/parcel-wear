@@ -473,16 +473,22 @@ test('gallery zoom remains usable when local storage is unavailable', async ({ p
 });
 
 for (const width of [390, 900, 1440]) {
-  test(`density ticks align with every allowed thumb position at ${width}px`, async ({ page }) => {
-    await openEntry(page);
-    const slider = page.getByRole('slider', { name: 'Parcel size' });
-    const ticks = page.locator('.gallery-density-ticks > span:visible');
-    await page.setViewportSize({ width, height: 1000 });
-    if (width === 390)
-      await page.getByRole('combobox', { name: 'Search parcels, levels, and zones' }).focus();
-    const modes = width === 390 ? ['gallery'] : ['gallery', 'viewer'];
-    for (const mode of modes) {
-      if (mode === 'viewer') await page.locator('.explore-card').first().click();
+  const modes = width === 390 ? ['gallery'] : ['gallery', 'viewer'];
+  for (const mode of modes) {
+    test(`density ticks align with every allowed thumb position in ${mode} at ${width}px`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.setViewportSize({ width, height: 1000 });
+      await openEntry(page);
+      const slider = page.getByRole('slider', { name: 'Parcel size' });
+      const ticks = page.locator('.gallery-density-ticks > span:visible');
+      if (width === 390)
+        await page.getByRole('combobox', { name: 'Search parcels, levels, and zones' }).focus();
+      if (mode === 'viewer') {
+        await page.locator('.explore-card').first().click();
+        await expect(page.getByRole('button', { name: 'Play animation', exact: true })).toBeEnabled();
+      }
       const fullMax = width === 390 ? 5 : width === 900 ? 10 : 16;
       await expect(slider).toHaveAttribute(
         'max',
@@ -504,10 +510,8 @@ for (const width of [390, 900, 1440]) {
         await page.mouse.click(tick.x + tick.width / 2, track.y + track.height / 2);
         await expect(slider).toHaveValue(String(value));
       }
-      if (mode === 'viewer')
-        await page.getByRole('button', { name: 'Close parcel viewer' }).click();
-    }
-  });
+    });
+  }
 }
 
 test('size buttons enlarge and shrink parcels and stop at the limits', async ({ page }) => {
@@ -1677,7 +1681,7 @@ for (const address of [null, '0x0000000000000000000000000000000000000002']) {
       expect(JSON.parse(route.request().headers()['x-placement'])).toEqual({
         scale: 0.9,
         x: 0.5,
-        y: 0,
+        y: 0.5,
       });
       return route.fulfill({
         json: { id: route.request().headers()['x-design-id'], status: 'saved' },
@@ -3144,7 +3148,7 @@ test('artwork placements stay separate for shirt front, back, and poster', async
 });
 
 for (const side of [
-  { name: 'front', x: 657, y: 557, width: 728, placementY: 0.1 },
+  { name: 'front', x: 657, y: 557, width: 728, placementY: 0.6 },
   { name: 'back', x: 670, y: 447, width: 702, placementY: 0.6 },
 ]) {
   test(`checkout exports the adjusted ${side.name} artwork at the calibrated preview placement`, async ({
@@ -3385,7 +3389,7 @@ test('two-sided checkout sends both print PNGs and freezes the selected sides wh
       ).savedPrints,
   );
   expect(captured?.prints).toEqual([
-    { region: 'front_large', placement: { scale: 0.4, x: 0.5, y: 0 } },
+    { region: 'front_large', placement: { scale: 0.4, x: 0.5, y: 0.5 } },
     { region: 'back_large', placement: { scale: 0.7, x: 0.5, y: 0.5 } },
   ]);
   expect(captured?.files.map(({ width, height }) => ({ width, height }))).toEqual([
