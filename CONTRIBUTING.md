@@ -1,65 +1,46 @@
-# Contributing to Parcel Wear
+# Contributing
 
-Thanks for helping make Parcel Wear easier to use and maintain. Small, focused contributions are welcome: documentation, accessibility, responsive layout, bug fixes, and regression tests.
+Use the [README setup](README.md#run-locally), then create a branch for your change. Small fixes are welcome; open an [issue](https://github.com/calebguy/parcel-wear/issues) before larger features, dependency changes, or renderer/checkout changes.
 
-## Start here
+## Development
 
-1. Fork and clone the repository; create a branch for your change.
-2. Install Node.js 22.18+ and Bun 1.3+.
-3. Run `bun install --frozen-lockfile`, then `bun run dev:demo`.
-4. Open http://127.0.0.1:5175. No service accounts or keys are needed.
+| Command                  | URL                   | Mode                                      |
+| ------------------------ | --------------------- | ----------------------------------------- |
+| `bun run dev:demo`       | http://127.0.0.1:5175 | Synthetic artwork; no credentials         |
+| `bun run dev`            | http://127.0.0.1:5174 | Live services; maintainer access required |
+| `bun run dev:pr-preview` | http://127.0.0.1:5177 | Read-only live data; no credentials       |
 
-See [development](docs/development.md) for live-service setup and troubleshooting, and [architecture](docs/architecture.md) for a code map. [AGENTS.md](AGENTS.md) records repository-specific implementation constraints for coding tools and contributors.
+Live development uses an authenticated Wrangler session for the configured remote gallery resources. Copy `.dev.vars.example` to `.dev.vars` only on first setup and supply an Alchemy Ethereum Mainnet key with NFT and Node API access. Commerce storage stays local. Fourthwall credentials are optional for browsing and capture; see [operations](docs/operations.md#configuration).
 
-## Pick a useful change
+Demo storage is isolated in `.wrangler/demo-state`. To reset it, stop the demo, remove only that directory, and restart. Use `127.0.0.1` if `localhost` opens a different project; stop any process occupying the intended port.
 
-Search existing [issues](https://github.com/calebguy/parcel-wear/issues) and PRs before starting. If an issue already describes the problem, leave a short comment with your proposed approach. For larger features, dependencies, artwork-rendering changes, or checkout changes, open an issue first so we can agree on scope. You can submit a small typo or clearly scoped bug fix directly.
-
-Useful places to begin:
-
-- Reproduce a mobile or keyboard interaction bug and add a focused browser regression test.
-- Improve a confusing setup step after trying it from a fresh clone.
-- Improve error/retry behavior while retaining the current design and saved frame.
-- Add coverage for a concrete boundary case in gallery filters, placement, or product options.
-
-Avoid speculative refactors or combining several unrelated improvements in one PR.
-
-## Implementation expectations
-
-- Use Bun and the committed lockfile. Keep dependency updates separate unless required for the fix. The Cloudflare Vite plugin is pinned for compatibility; do not upgrade it independently.
-- Follow the existing TypeScript/React conventions. Prefer clear names and small functions. Use the shared types and geometry instead of duplicating them.
-- Keep the visual language consistent: Lunchtype for the interface, dark backgrounds, restrained hover states, and the shared 12px page inset. Test narrow screens, keyboard focus, and reduced motion for UI changes.
-- Keep native artwork isolated. Capture the displayed native frame; never substitute a gallery thumbnail. Do not change embedded artwork fonts to the interface font. Synthetic demo fixtures exercise the code but cannot establish fidelity for all live renderers.
-- Purchasing remains available without a wallet or NFT ownership. Never add contract writes or token approvals; wallet signing is authentication only.
-- Preserve stable design UUIDs, private sessions, immutable uploaded PNGs, workflow claims, and the scheduler. An ambiguous product-creation failure must not automatically retry. Read [operations](docs/operations.md) before changing commerce.
-- Keep demo data and live service paths separate. Demo mode must remain explicit and credential-free.
-
-## Verify your change
-
-Install browsers once:
+## Checks
 
 ```sh
 bunx playwright install chromium webkit
-```
-
-Then:
-
-```sh
 bun run check
 ```
 
-This runs lint, unit tests, build/type checks, the Chromium suite, and demo integration tests. The test and demo servers use isolated local resources. Add focused tests for meaningful behavior changes; a simple copy/style change usually needs visual verification rather than a new test that repeats its implementation. Follow the [WebKit instructions](docs/development.md#checks) for touch/Safari changes.
+On Linux, add `--with-deps` to browser installation. `check` runs lint, unit tests, type checking/build, Chromium tests, and demo integration tests. Browser tests use an isolated local server on port 5176 and mocked commerce; no live orders are created. Failure traces are saved in `test-results/`.
 
-Do not use live commerce calls, paid orders, deployment, or production database changes as routine verification. Do not include secrets, `.wrangler` state, generated type declarations, or test output in your PR.
+For Safari/touch changes, also run:
 
-## Submit a pull request
+```sh
+bun run test:e2e --browser=webkit --grep 'touch search|capture reveals only|shirt color menu fits'
+bun run test:demo --browser=webkit
+```
 
-Describe the user-visible problem and resulting behavior. Link the related issue, explain how you tested the change, and include before/after screenshots for visible UI changes. Mention limitations or checks you could not run. Keep the diff small enough to review independently.
+Some rendering tests require Chromium CDP, so the whole suite cannot run under WebKit. WebKit tests do not replace checking a physical iPhone.
 
-CI runs automatically on pull requests and pushes to `main` without service secrets. GitHub may require maintainer approval for a first-time external contributor's workflow. CI checks do not deploy production. Cloudflare Workers Builds independently creates native [PR previews](docs/previews.md) for branches in the connected repository. For outside contributions, maintainers review the changes before preparing a hosted preview. Respond to review feedback in the same PR; maintainers handle merging and deployment.
+## Pull requests
 
-## Licensing and reports
+- Keep changes focused and follow existing styles. Use the committed Bun lockfile and preserve the pinned Cloudflare Vite plugin.
+- Test meaningful behavior changes. For UI work, check narrow screens, keyboard access, and reduced motion.
+- Explain the problem, resulting behavior, and validation. Include screenshots for visible changes and note migrations or limitations.
+- Preserve third-party notices. Never commit credentials, private checkout URLs, generated output, or local storage.
 
-Contributions to original application code are covered by the project's [MIT license](LICENSE). Preserve third-party notices. Do not add assets without documenting their source and applicable license.
+Read [AGENTS.md](AGENTS.md) for implementation constraints and [architecture](docs/architecture.md) for the code map. Deployment and paid orders are not routine verification.
 
-Use the bug-report template for reproducible problems. Never attach API keys, cookies, private design URLs, or checkout links. For a sensitive security issue, use the repository's private vulnerability reporting option if available, rather than posting sensitive details in a public issue.
+GitHub CI runs without service secrets. Cloudflare separately creates read-only previews for connected-repository branches. Maintainers review outside contributions before preparing hosted previews; a deployed preview does not mean CI passed. See [preview setup](docs/operations.md#pr-previews).
+
+Use private vulnerability reporting, when available, for sensitive security reports rather than public issues.

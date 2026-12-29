@@ -1,17 +1,11 @@
-# Parcel Wear
+# Repository instructions
 
-Use Bun. Read README.md and docs/operations.md before changing commerce or deployment. This is separate from shirt-everyday.
-
-Keep native artwork isolated. Never add contract writes, token approvals, production signing keys, or browser-visible Fourthwall credentials. Wallet signing is SIWE authentication only. Purchasing is open to everyone; do not require a wallet or NFT ownership for checkout.
-
-Preserve design UUID reuse, private design/session access, the D1 claim, and no automatic retry for ambiguous Fourthwall product POST failures. Only an explicit HTTP 429 rejection may be retried automatically, through the shared scheduler. Reconcile ambiguous jobs before replaying creation.
-
-Use the template's available region ID, dimensions, colors, and sizes. Checkout is one buyer action: queue the product Workflow directly from the saved artwork, validate the returned production mockups, then release checkout for that same design. Do not run a separate customization preview before creating the product. Preserve the shared scheduler and production mockup validation. Never substitute a marketplace thumbnail for the captured native animation.
-
-Run bun run lint, bun run test, bun run test:e2e, and bun run build for relevant changes. Commerce tests use mocks and never place real orders. Live artwork checks are separate network-dependent scripts.
-
-Keep the Wrangler-compatible Vite plugin pinned. Routine verification does not include deployment or paid orders.
-
-Contributor development: use `bun run dev:demo` for credential-free sample artwork on 127.0.0.1:5175. Keep `bun run dev` and the live bindings unchanged. Demo fixtures are synthetic, never a fallback for failed live artwork. `bun run check` runs lint, unit tests, production build/type checks, isolated browser tests on 5176, demo integration tests on 5175. CI must run without Cloudflare, Alchemy, or Fourthwall secrets and must never deploy. See CONTRIBUTING.md and docs/development.md.
-
-Hosted PR previews: Cloudflare Workers Builds uses `bun run build` and `wrangler preview` under `terraform-shirts`. The root `previews` block selects the read-only mode and isolated storage. Keep preview secrets empty, writes disabled, and public proxy reads allowlisted. GitHub CI only checks code; do not reintroduce a second deployment workflow. `preview/local.jsonc` is local-only. See docs/previews.md.
+- Use Bun and the committed lockfile. Preserve the pinned Cloudflare Vite plugin.
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup/checks and [operations](docs/operations.md) before commerce or deployment changes.
+- Keep native artwork isolated. Capture the displayed native frame with its embedded fonts; never substitute a gallery thumbnail or synthetic fallback.
+- Purchasing stays open to guests. Never add contract writes, token approvals, production signing keys, or browser-visible service credentials. Wallet signing is authentication only.
+- Preserve private design access, stable UUIDs, immutable PNGs, atomic claims, workflow-attempt fencing, and the shared scheduler. Only explicit HTTP 429 rejections may automatically retry product creation; ambiguous failures require reconciliation.
+- New checkout queues the Product Workflow directly and validates production mockups before releasing checkout. Do not add a separate customization preview step. Use the template's available regions, dimensions, colors, and sizes.
+- Keep demo/test storage isolated and credential-free. Preserve the maintainer's live `bun run dev` bindings. CI must not deploy or call live commerce.
+- Native PR previews use the root `previews` configuration, isolated storage, empty secrets, disabled writes, and allowlisted public reads. Do not add a second deployment workflow.
+- Run relevant lint, unit, browser, and build checks (`bun run check` for the full suite). Deployment and paid orders are not routine verification.

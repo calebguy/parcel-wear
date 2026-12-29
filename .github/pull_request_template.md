@@ -1,15 +1,7 @@
-## What changes?
+## Change
 
-Describe the problem and the resulting behavior. Link the issue if there is one.
+Describe the problem and resulting behavior. Link any related issue; include screenshots for UI changes.
 
 ## Validation
 
-List the checks you ran and any limitations. Include before/after screenshots for visible UI changes.
-
-- [ ] Relevant tests and build pass (`bun run check`).
-- [ ] UI changes checked on a narrow viewport and with keyboard controls, if applicable.
-- [ ] Documentation updated where behavior or setup changed.
-
-## Notes for review
-
-Mention migrations, dependency changes, artwork-fidelity implications, or checkout behavior changes if applicable. Never include credentials, cookies, or private checkout links.
+List checks run and any limitations. Note migrations, dependency changes, or effects on rendering/checkout. Never include credentials or private checkout links.

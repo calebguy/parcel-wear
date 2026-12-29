@@ -4,7 +4,7 @@ import type { Placement } from '../../shared/types';
 import { fitArtwork } from '../lib/print';
 
 const PHOTO_SIZE = 2048;
-// Full-region calibration references and photo landmarks are recorded in docs/print-studio.md.
+// Full-region calibration references and photo landmarks are recorded in docs/architecture.md#shirt-calibration.
 const PHOTO_PRINT_REGIONS = {
   front: { center: 1021, width: 728, top: 557 },
   back: { center: 1021, width: 702, top: 447 },

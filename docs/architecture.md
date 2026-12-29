@@ -1,82 +1,59 @@
 # Architecture
 
-Parcel Wear has three runtimes: a React application, the storefront API Worker, and a separate collection-indexing Worker. The browser produces the print PNG; Fourthwall creates the product and handles checkout and fulfillment.
+React handles browsing, playback, and print composition. A Cloudflare Worker serves the API and checkout workflows. A separate Worker maintains the collection index. Fourthwall handles payment and fulfillment.
 
-```mermaid
-flowchart LR
-  Indexer[Indexer Worker] -->|reads token metadata and artwork| Chain[Ethereum / Alchemy]
-  Indexer --> Index[(Gallery D1 + R2)]
-  UI[React gallery and player] -->|gallery queries and thumbnails| API[Storefront Worker]
-  API --> Index
-  API -->|live tokenHTML| Chain
-  UI -->|sandbox playback and capture| PNG[Captured PNG]
-  PNG -->|private session upload| API
-  API --> Designs[(Commerce D1 + artwork R2)]
-  API --> Workflow[Product Workflow]
-  Workflow --> Scheduler[D1 request scheduler]
-  Scheduler --> Fourthwall[Fourthwall Platform API]
-  Workflow -->|validated mockups and checkout URL| Designs
-  UI -->|redirect when ready| Checkout[Fourthwall checkout]
+| Location           | Responsibility                                                    |
+| ------------------ | ----------------------------------------------------------------- |
+| `src/components/`  | Gallery, player, editor, and product previews                     |
+| `src/render/`      | Sandboxed artwork, controlled timeline, and frame history         |
+| `src/lib/print.ts` | Capture types and print composition                               |
+| `worker/`          | API, private sessions/designs, and Fourthwall workflows/scheduler |
+| `shared/`          | Types, validation, product geometry, and mockup mappings          |
+| `indexer/`         | Collection reads, queued rendering, and index migrations          |
+| `migrations/`      | Commerce database migrations                                      |
+| `demo/`, `tests/`  | Synthetic fixtures and isolated checks                            |
+
+## Artwork and printing
+
+The gallery reads metadata from `PARCEL_INDEX` (D1) and PNG thumbnails from `PARCEL_MEDIA` (R2). Selecting a parcel fetches current contract `tokenHTML` through Alchemy. Only the selected artwork animates, inside an opaque-origin iframe with external connections blocked.
+
+The player controls JavaScript timers, animation frames, and CSS animation. It records randomness and interactions for replay and keeps bounded frame history. Capture exports the displayed 32×32 glyph grid, computed styles, and embedded fonts at 3880×5600. Unsupported structures fail explicitly. A gallery thumbnail is never a print source; token ID and elapsed time alone cannot reproduce a random frame.
+
+The editor and export share placement calculations. Shirt fronts start centered at 90% maximum fit; backs use full fit. Each side has independent placement, and empty sides are omitted. Shirt margins are transparent; poster margins use the captured background. Geometry and photo calibration live in `shared/` and the preview components. Local previews approximate physical placement, fabric, and color.
+
+## Shirt calibration
+
+The 2000×2000 Fourthwall calibration mockups and bundled 2048×2048 blank photos use different views. Align shoulder/hem landmarks rather than scaling coordinates by image width alone.
+
+| Measurement (pixels)                   | Front                   | Back                    |
+| -------------------------------------- | ----------------------- | ----------------------- |
+| Reference border left/top/right/bottom | 638 / 533 / 1361 / 1412 | 643 / 415 / 1354 / 1269 |
+| Reference shoulder-top / hem           | 275 / 1718              | 278 / 1723              |
+| Blank photo shoulder-top / hem         | 301 / 1733              | 312 / 1735              |
+| Mapped region center X / top / width   | 1021 / 557 / 728        | 1021 / 447 / 702        |
+
+Scale the reference border height by the ratio of blank/reference shoulder-to-hem distances, derive width at the 15:18 print aspect ratio, and center on the shirt body. This rectangle is a maximum print-area approximation, not a manufacturer safety inset. Fabric folds and garment sizes can change physical appearance.
+
+## Checkout
+
+1. The browser composes one PNG per included print region and uploads it under a stable design UUID.
+2. `DB` stores private session/design metadata; `ARTWORK` (R2) stores immutable PNGs.
+3. Checkout queues a Product Workflow directly. The workflow claims the design, registers media, and creates one hidden Fourthwall product through the shared scheduler.
+4. It validates the selected variant's production mockups before releasing the checkout URL.
+
+Editing the image, placement, product, size, color, or included sides invalidates the prepared design. Flipping the viewed side alone does not. Guests use HttpOnly sessions; optional wallet sign-in enables saved designs. Purchasing requires neither ownership nor a wallet transaction. See [operations](operations.md#checkout-recovery) before changing retries or workflow state.
+
+## Rendering validation
+
+Export comparisons cover selected legacy/V1/V2 fixtures, not every renderer or mode. Matching a paused export to the displayed frame does not prove equivalence with untouched browser scheduling. There is no verified universal loop duration, and browser rasterizers can differ.
+
+For a live, read-only comparison, configure the Alchemy key, install Chromium, and run:
+
+```sh
+bun scripts/fetch-artwork-fidelity.mjs .artwork-audit/fixtures
+bun run dev
+# In another terminal:
+bun scripts/check-artwork-fidelity.mjs
 ```
 
-## Code map
-
-| Location                                       | Responsibility                                                                     |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `src/App.tsx`                                  | Selected parcel, capture, product settings, saved design, and checkout state       |
-| `src/components/`                              | Gallery/search, animation player, print panel, previews, and controls              |
-| `src/render/`                                  | Opaque sandbox document, playback bridge, and bounded frame history                |
-| `src/lib/print.ts`                             | Captured frame types, placement, print composition, and downloads                  |
-| `worker/index.ts`                              | HTTP routing, authentication boundaries, and scheduled cleanup                     |
-| `worker/ethereum.ts`                           | Live mainnet artwork and metadata reads through Alchemy                            |
-| `worker/parcel-index.ts`                       | Gallery filtering/pagination and canonical media responses                         |
-| `worker/designs.ts`                            | Private design upload/access and workflow admission                                |
-| `worker/product-workflow.ts`                   | Durable product creation and checkout preparation                                  |
-| `worker/fourthwall-scheduler.ts`               | Shared rate limits and request coordination                                        |
-| `shared/`                                      | Cross-runtime types, template geometry, mockup rules, and canonical metadata       |
-| `indexer/`                                     | Separate indexing Worker, queue consumers, thumbnail rendering, and migrations     |
-| `migrations/`                                  | Commerce/session schema                                                            |
-| `demo/`                                        | Synthetic fixture generator, sample catalog, local seed, and read-only demo Worker |
-| `tests/unit/`, `tests/browser/`, `tests/demo/` | Unit rules, real local API boundaries/mocked UI commerce, and demo integration     |
-
-## From gallery to capture
-
-The indexed gallery reads searchable metadata from `PARCEL_INDEX` (D1) and serves cached PNG stills from `PARCEL_MEDIA` (R2). If the live index is empty, the live API can use the Alchemy gallery fallback. That is unrelated to demo mode; the application never silently substitutes synthetic artwork for a failed live request.
-
-Selecting a live parcel retrieves its current contract-sourced `tokenHTML`. The HTML runs in an opaque-origin iframe with external connections blocked. A playback bridge controls timers, animation frames, and CSS animation and records interaction/randomness for replay. Recent history is bounded in memory. Only the selected parcel animates.
-
-Capture freezes the displayed frame and exports its 32×32 DOM grid, computed styles, and embedded fonts through SVG/foreignObject at 3880×5600. The captured PNG is the durable representation: a token ID and elapsed time alone cannot reproduce randomness. The gallery still is never the print source. See the [fidelity audit](artwork-fidelity-audit.md) for validation limits.
-
-The app starts fetching catalog options and the selected shirt photograph while the parcel is open. After capture, it waits for the photograph and captured image to decode before revealing the print panel. Client-side shirt and poster previews share placement calculations with export. They are placement illustrations, not guarantees of physical fabric appearance or print color.
-
-## From capture to checkout
-
-1. The browser composes the captured frame into the selected template's print region. Guest session setup can run concurrently.
-2. It uploads the exact PNG with a stable design UUID. D1 stores design/session metadata; R2 stores the image. A retry cannot replace the stored PNG.
-3. The buyer's single checkout action queues a Product Workflow directly. It does not first run a separate customization preview.
-4. The workflow claims creation, uses the shared D1 scheduler, uploads/registers media as needed, creates the hidden product, and validates the selected variant's production mockups.
-5. The browser polls design status and redirects to the returned checkout URL when ready. Fourthwall handles payment, shipping, taxes, and fulfillment.
-
-Frame, product, size, color, or side changes invalidate the prepared checkout. Explicit upstream HTTP 429 rejections can retry through the scheduler; ambiguous creation failures require reconciliation. Legacy preview workflows remain supported for existing integrations. Detailed state and recovery rules are in [operations](operations.md#durable-product-creation-and-recovery).
-
-## Authentication and storage boundaries
-
-Checkout is open to guests. Wallet authentication is optional SIWE; it enables wallet-scoped saved designs and requests no contract transaction. Guest designs are private to their HttpOnly session. Uploaded artwork and checkout state are server-authorized rather than exposed through public gallery URLs.
-
-`DB` and `ARTWORK` serve commerce; `PARCEL_INDEX` and `PARCEL_MEDIA` serve the gallery. The indexer has its own deployment and does not receive wallet or Fourthwall credentials. Changes to gallery indexing should not modify checkout state.
-
-## Development boundaries
-
-| Mode       | Frontend / renderer              | Backend                                                        | State                                                             |
-| ---------- | -------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Live `dev` | Shared real application          | Storefront Worker + configured services                        | Existing remote gallery, local commerce                           |
-| `dev:demo` | Same application/player/exporter | Demo read-only API + shared gallery query                      | Synthetic fixtures in isolated local D1; generated SVG thumbnails |
-| `dev:test` | Same application/player/exporter | Production Storefront Worker; commerce HTTP mocked by UI tests | Isolated local D1/R2/Workflows                                    |
-
-`vite.config.ts` selects explicit config files for demo/test modes and disables remote bindings there. Default dev/build continues to use `wrangler.jsonc`. The demo has no commerce workflow bindings and rejects API writes. Its `demo: true` config flag enables sample catalog controls and labels the experience; it does not enable ordering.
-
-Browser tests exercise private design access against the local Worker, and mock external commerce for UI scenarios. Demo tests use the demo API without route fixtures and block external browser requests. Neither replaces physical print validation or live-artwork compatibility checks.
-
-## Hosted PR previews
-
-Cloudflare Workers Builds creates native previews under `terraform-shirts` from the normal app build. `APP_MODE=preview` routes the shared Worker entry point to `worker/pr-preview.ts`. Public gallery, artwork, and catalog reads go through the production site’s read-only HTTP API; there are no production storage bindings or service secrets. Separate preview D1 handles rate limits and R2 caches public responses. Captures and downloads stay in the browser. Writes, sign-in, and checkout are disabled. Changes to the production API itself must be tested locally; this preview wrapper does not execute those routes. See [PR previews](previews.md) for deployment and review rules.
+The fetcher accepts an optional block number after the output directory. Results and source hashes are written under ignored `.artwork-audit/`. Automated fixtures do not replace physical sample prints.
