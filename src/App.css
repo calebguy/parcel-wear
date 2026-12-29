@@ -1440,10 +1440,11 @@ dialog p {
 @media (max-width: 700px) {
   .carousel-details {
     display: block;
-    padding: 0 12px max(8px, env(safe-area-inset-bottom));
+    padding: var(--page-inset) var(--page-inset) max(var(--page-inset), env(safe-area-inset-bottom));
     min-width: 0;
   }
   .carousel-details .viewer-details {
+    min-height: 0;
     justify-content: center;
   }
   .parcel-view .carousel-details .viewer-caption {
@@ -1452,7 +1453,11 @@ dialog p {
     margin: 0;
     max-width: none;
     flex-wrap: nowrap;
-    min-height: 28px;
+    min-height: 0;
+    line-height: 18px;
+  }
+  .carousel-details .parcel-selector {
+    padding: 0;
   }
   .carousel-details .parcel-location {
     min-width: 0;
@@ -1465,7 +1470,7 @@ dialog p {
   }
   .gallery-workspace.is-viewing {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) 118px auto;
+    grid-template-rows: minmax(0, 1fr) 101px auto;
     gap: 0;
     padding: 0;
   }
@@ -1481,9 +1486,9 @@ dialog p {
   }
   .is-viewing .parcel-grid {
     display: flex;
-    height: 118px;
+    height: 101px;
     gap: 8px;
-    padding: 4px 12px 12px;
+    padding: 4px var(--page-inset) 0;
     overflow-x: auto;
     overscroll-behavior: contain;
     touch-action: pan-x;
