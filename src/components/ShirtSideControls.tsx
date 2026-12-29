@@ -1,8 +1,12 @@
+import { AdditionalPrintPrice } from './ProductPrice';
+
 export function ShirtSideControls({
   side,
   canFlip,
   hasPrint,
   disabled,
+  addsSecondPrint,
+  additionalPrintCost,
   onFlip,
   onAdd,
 }: {
@@ -10,12 +14,15 @@ export function ShirtSideControls({
   canFlip: boolean;
   hasPrint: boolean;
   disabled: boolean;
+  addsSecondPrint: boolean;
+  additionalPrintCost?: number;
   onFlip: () => void;
   onAdd: () => void;
 }) {
   const opposite = side === 'front' ? 'back' : 'front';
   return (
     <>
+      <span className="shirt-side-label">{side}</span>
       <div className="shirt-side-controls">
         {canFlip ? (
           <button
@@ -34,14 +41,15 @@ export function ShirtSideControls({
       {!hasPrint ? (
         <button
           className="text-button add-side-artwork"
-          aria-label={`Add artwork to ${side}`}
+          aria-label={`Add ${side} print`}
           title={`Add captured artwork to ${side}`}
           disabled={disabled}
           onClick={onAdd}
         >
-          <svg viewBox="0 0 24 24" width="28" height="28" fill="none" aria-hidden="true">
-            <path d="M12 3v18M3 12h18" stroke="currentColor" />
+          <svg viewBox="0 0 32 32" width="32" height="32" fill="none" aria-hidden="true">
+            <path d="M16 2v28M2 16h28" stroke="currentColor" strokeWidth="1" />
           </svg>
+          {addsSecondPrint ? <AdditionalPrintPrice cost={additionalPrintCost} /> : null}
         </button>
       ) : null}
     </>

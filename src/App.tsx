@@ -588,12 +588,25 @@ export default function App() {
       ))}
     </div>
   );
+  const selectedPrintSides: ('front' | 'back')[] = isPoster
+    ? []
+    : design
+      ? (design.prints?.map((print) => (print.region.startsWith('back') ? 'back' : 'front')) ?? [
+          design.region?.startsWith('back') ? 'back' : 'front',
+        ])
+      : activePrints.map((print) => (print.region.side === 'back' ? 'back' : 'front'));
+  const printSideSummary =
+    selectedPrintSides.length === 2
+      ? 'front + back'
+      : selectedPrintSides.length === 1
+        ? `${selectedPrintSides[0]} only`
+        : 'no print added';
   const pricing = {
     estimate: garment?.prices?.find(
       (price) => price.color === chosenColor?.name && price.size === chosenSize,
     ),
     status: design?.id === checkoutIntent ? undefined : design?.status,
-    additionalPrint: !isPoster && (design ? (design.prints?.length ?? 1) : activePrints.length) > 1,
+    additionalPrint: selectedPrintSides.length > 1,
   };
 
   const productPanel = (
@@ -604,13 +617,7 @@ export default function App() {
             key={design?.id}
             images={mockups}
             title={isPoster ? 'Poster preview' : 'Shirt preview'}
-            printedSides={
-              isPoster
-                ? undefined
-                : (design?.prints?.map((print) =>
-                    print.region.startsWith('back') ? ('back' as const) : ('front' as const),
-                  ) ?? [design?.region?.startsWith('back') ? 'back' : 'front'])
-            }
+            printedSides={isPoster ? undefined : selectedPrintSides}
           />
         ) : unavailableMockups ? (
           <div className="shirt-stage">
@@ -661,6 +668,8 @@ export default function App() {
             side={shirtSide}
             canFlip={regions.some((item) => item.side !== shirtSide)}
             hasPrint={hasCurrentPrint}
+            addsSecondPrint={activePrints.length > 0}
+            additionalPrintCost={pricing.estimate?.additionalPrintCost}
             disabled={pending || previewLoading || previewImageError}
             onFlip={() => {
               const next = regions.find((item) => item.side !== shirtSide);
@@ -772,7 +781,7 @@ export default function App() {
                   189 g/m² matte paper · 0.26 mm thick. Printed with water-based inks.
                 </p>
               ) : null}
-              {garment && (config?.ordering || config?.preview) ? (
+              {isPoster && garment && (config?.ordering || config?.preview) ? (
                 <ProductPrice {...pricing} />
               ) : null}
             </div>
@@ -837,6 +846,14 @@ export default function App() {
           </p>
         )}
         <div className="shirt-action" aria-live="polite">
+          {!isPoster && productReady && (frame || design) ? (
+            <div className="print-order-summary" role="group" aria-label="Print summary">
+              <span>{printSideSummary}</span>
+              {selectedPrintSides.length > 0 && (config?.ordering || config?.preview) ? (
+                <ProductPrice {...pricing} />
+              ) : null}
+            </div>
+          ) : null}
           {unavailableMockups || (!frame && !design) ? null : !redirecting &&
             design?.status === 'ready' &&
             design.checkout_url ? (
