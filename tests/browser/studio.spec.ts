@@ -2065,6 +2065,49 @@ test('reopens a previous design from the header without creating another product
   expect(writes).toEqual([]);
 });
 
+test('fine scrubbing mixes 50ms and 100ms steps without skipping cached frames', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openStudio(page);
+  const fineBack = page.getByRole('button', { name: 'Back 0.05 seconds', exact: true });
+  const fineForward = page.getByRole('button', { name: 'Forward 0.05 seconds', exact: true });
+  const back = page.getByRole('button', { name: 'Back 0.1 seconds', exact: true });
+  const forward = page.getByRole('button', { name: 'Forward 0.1 seconds', exact: true });
+  const appearance = () =>
+    page
+      .frameLocator('iframe')
+      .locator('.r:visible p')
+      .first()
+      .evaluate((cell) => ({
+        text: cell.textContent,
+        color: getComputedStyle(cell).color,
+      }));
+  await expect(fineBack).toBeDisabled();
+  await fineForward.click();
+  await expectPlaybackElapsed(page, 50);
+  const first = await appearance();
+  await forward.click();
+  await expectPlaybackElapsed(page, 150);
+  await fineForward.click();
+  await expectPlaybackElapsed(page, 200);
+  await back.click();
+  await expectPlaybackElapsed(page, 100);
+  await fineBack.click();
+  await expectPlaybackElapsed(page, 50);
+  expect(await appearance()).toEqual(first);
+  await back.click();
+  await expectPlaybackElapsed(page, 0);
+  await expect(fineBack).toBeDisabled();
+  await fineForward.click();
+  await expectPlaybackElapsed(page, 50);
+  await fineForward.click();
+  await expectPlaybackElapsed(page, 100);
+  await fineBack.click();
+  await expectPlaybackElapsed(page, 50);
+  expect(await appearance()).toEqual(first);
+});
+
 test('rewinds JavaScript, random values, and CSS by 100ms and stops at zero', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await openEntry(page);
@@ -3036,6 +3079,7 @@ for (const side of ['front', 'back']) {
     }
     const original = await artworkBounds(page);
     await setArtworkScale(page, '0.5');
+    await expect(page.getByLabel('Artwork scale percentage', { exact: true })).toHaveText('50%');
     const target = page.getByRole('button', { name: 'Move artwork' });
     const box = (await target.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -3049,6 +3093,11 @@ for (const side of ['front', 'back']) {
     });
     expect(moved.x + moved.width).toBeCloseTo(region.x + region.width, 2);
     expect(moved.y + moved.height).toBeCloseTo(region.y + region.height, 2);
+    await page.getByRole('button', { name: 'Center artwork', exact: true }).click();
+    const centered = await artworkBounds(page);
+    expect(centered.x + centered.width / 2).toBeCloseTo(region.x + region.width / 2, 2);
+    expect(centered.y + centered.height / 2).toBeCloseTo(region.y + region.height / 2, 2);
+    await expect(page.getByRole('slider', { name: 'Artwork scale' })).toHaveValue('0.5');
     const handle = (await page.locator('.placement-handle').first().boundingBox())!;
     await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
     await page.mouse.down();
