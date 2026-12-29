@@ -1,8 +1,8 @@
 # {parcel, wear}
 
-Capture a frame from a Terraform and print it on a shirt or poster. No wallet is required.
+Capture a frame from a Terraform and print it on a shirt or poster.
 
-[Live site](https://parcelwear.com) · [Contributing](CONTRIBUTING.md)
+[Contributing](CONTRIBUTING.md)
 
 ## Run locally
 
