@@ -14,6 +14,7 @@ import { MAX_TOKEN_ID } from '../shared/types';
 import { POSTER_TEMPLATE_ID, posterRegion } from '../shared/posters';
 import { Modal } from './components/Modal';
 import { DesignHistory } from './components/DesignHistory';
+import { ParcelDetails } from './components/ParcelDetails';
 import { ParcelViewer } from './components/ParcelViewer';
 import { PrintPanel } from './components/PrintPanel';
 import { PosterPreview } from './components/PosterPreview';
@@ -995,6 +996,14 @@ export default function App() {
               <PrintPanel header={productSelector} onClose={() => setPrintMode(false)}>
                 {productPanel}
               </PrintPanel>
+            ) : null
+          }
+          viewerDetails={
+            hasParcel ? (
+              <ParcelDetails
+                tokenId={tokenId}
+                location={artwork?.id === tokenId ? artwork.location : undefined}
+              />
             ) : null
           }
           viewer={

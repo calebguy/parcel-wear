@@ -1,3 +1,4 @@
+import { ParcelDetails } from './ParcelDetails';
 import { useEffect, useRef } from 'react';
 import type { TokenArtwork } from '../../shared/types';
 import { PrintCapture } from './PrintCapture';
@@ -45,27 +46,7 @@ export function ParcelViewer({
     return () => window.removeEventListener('keydown', escape);
   }, [onEscape]);
 
-  const details = (
-    <div className="viewer-details">
-      <div className="viewer-caption moment-heading">
-        <h1 className="parcel-selector">
-          <a
-            href={`https://terraformexplorer.xyz/tokens/${tokenId}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            title="View on Terraform Explorer (opens in a new tab)"
-          >
-            Parcel #{tokenId}
-          </a>
-        </h1>
-        {artwork?.location ? (
-          <span className="parcel-location" title={artwork.location}>
-            {artwork.location.replace(/^level\b/i, 'lvl')}
-          </span>
-        ) : null}
-      </div>
-    </div>
-  );
+  const details = <ParcelDetails tokenId={tokenId} location={artwork?.location} />;
 
   return (
     <section className="parcel-viewer print-moment" aria-label={`Viewing parcel ${tokenId}`}>

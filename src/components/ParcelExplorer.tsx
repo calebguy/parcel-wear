@@ -21,6 +21,7 @@ export function ParcelExplorer({
   selectedId = null,
   hidden = false,
   viewer,
+  viewerDetails,
   panel,
   printing = false,
   navigationLocked = false,
@@ -32,6 +33,7 @@ export function ParcelExplorer({
   selectedId?: number | null;
   hidden?: boolean;
   viewer?: ReactNode;
+  viewerDetails?: ReactNode;
   panel?: ReactNode;
   printing?: boolean;
   navigationLocked?: boolean;
@@ -384,6 +386,7 @@ export function ParcelExplorer({
         ) : null}
         {!compact && controlsTarget ? createPortal(controls, controlsTarget) : null}
       </section>
+      {viewerDetails ? <div className="carousel-details">{viewerDetails}</div> : null}
       {panel}
     </div>
   );

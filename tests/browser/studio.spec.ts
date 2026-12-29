@@ -122,7 +122,7 @@ test('starts with header search and opens a parcel without connecting a wallet',
   await expect(page.getByText('no matches — try a token id, lvl, or zone')).toBeVisible();
   expect(artworkRequests).toEqual([]);
   await enterParcel(page, 4795);
-  await expect(page.locator('.moment-heading .parcel-selector')).toHaveText('Parcel #4795');
+  await expect(page.locator('.moment-heading .parcel-selector:visible')).toHaveText('Parcel #4795');
   expect(artworkRequests).toEqual(['/api/tokens/4795']);
 });
 
@@ -487,7 +487,9 @@ for (const width of [390, 900, 1440]) {
         await page.getByRole('combobox', { name: 'Search parcels, levels, and zones' }).focus();
       if (mode === 'viewer') {
         await page.locator('.explore-card').first().click();
-        await expect(page.getByRole('button', { name: 'Play animation', exact: true })).toBeEnabled();
+        await expect(
+          page.getByRole('button', { name: 'Play animation', exact: true }),
+        ).toBeEnabled();
       }
       const fullMax = width === 390 ? 5 : width === 900 ? 10 : 16;
       await expect(slider).toHaveAttribute(
@@ -868,7 +870,7 @@ test('connecting a wallet keeps the gallery open without a parcel picker', async
   await expect(page.locator('iframe')).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: 'Choose a Parcel' })).toHaveCount(0);
   await enterParcel(page, 4795);
-  await expect(page.locator('.moment-heading .parcel-selector')).toHaveText('Parcel #4795');
+  await expect(page.locator('.moment-heading .parcel-selector:visible')).toHaveText('Parcel #4795');
   await expect(page.getByRole('button', { name: 'print', exact: true })).toBeEnabled();
 });
 
@@ -884,7 +886,7 @@ test('keeps token entry available for a wallet without parcels', async ({ page }
   await expect(await openSearch(page)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await enterParcel(page, 1674);
-  await expect(page.locator('.moment-heading .parcel-selector')).toHaveText('Parcel #1674');
+  await expect(page.locator('.moment-heading .parcel-selector:visible')).toHaveText('Parcel #1674');
 });
 
 test('captures a printable frame and downloads it', async ({ page }) => {
@@ -1342,7 +1344,9 @@ for (const bothSides of [false, true]) {
     await page.reload();
     await page.getByRole('button', { name: 'saved designs', exact: true }).click();
     await page.locator('.design-card').click();
-    await expect(page.locator('.moment-heading .parcel-selector')).toHaveText('Parcel #1674');
+    await expect(page.locator('.moment-heading .parcel-selector:visible')).toHaveText(
+      'Parcel #1674',
+    );
     await expect(page.getByRole('button', { name: /View mockup / })).toHaveCount(2);
     await expect(page.locator('.mockup-main img')).toHaveAttribute('alt', /back · printed/);
     await expect(page.getByRole('img', { name: 'Fourthwall mockup 1' })).toHaveAttribute(
@@ -1634,7 +1638,7 @@ test('parcel input accepts token IDs and rejects unrelated links and non-integer
 
 test('shows parcel coordinates and keeps the shirt flip keyboard accessible', async ({ page }) => {
   await openStudio(page);
-  await expect(page.locator('.parcel-location')).toHaveText('lvl 10 at {24, 3}');
+  await expect(page.locator('.parcel-location:visible')).toHaveText('lvl 10 at {24, 3}');
   await page.getByRole('button', { name: 'print', exact: true }).click();
   await expect(page.getByText('Adjust', { exact: true })).toHaveCount(0);
   const back = page.getByRole('button', { name: 'Show back of shirt', exact: true });
@@ -2061,7 +2065,7 @@ test('reopens a previous design from the header without creating another product
   await page.getByRole('button', { name: 'saved designs', exact: true }).click();
   await page.locator('dialog[open]').locator('.design-card').click();
   await expect(page.locator('dialog[open]')).toHaveCount(0);
-  await expect(page.locator('.moment-heading .parcel-selector')).toHaveText('Parcel #4795');
+  await expect(page.locator('.moment-heading .parcel-selector:visible')).toHaveText('Parcel #4795');
   await expect(page.getByRole('button', { name: 'Checkout', exact: true })).toBeEnabled();
   await expect(page.locator('.mockup-main img')).toHaveAttribute('alt', /front · printed/);
   await page.getByRole('button', { name: 'View mockup 2', exact: true }).click();
@@ -2616,11 +2620,11 @@ test('mobile artwork loading keeps a portrait shimmer above the parcel strip', a
       await page.setViewportSize(viewport);
       const skeleton = (await shimmer.boundingBox())!;
       const strip = (await page.locator('.parcel-grid').boundingBox())!;
-      const details = (await page.locator('.viewer-details').boundingBox())!;
+      const details = (await page.locator('.viewer-details:visible').boundingBox())!;
       expect(skeleton.height).toBeGreaterThan(300);
       expect(skeleton.width / skeleton.height).toBeCloseTo(388 / 560, 2);
       expect(skeleton.y + skeleton.height).toBeLessThan(details.y);
-      expect(details.y + details.height).toBeLessThan(strip.y);
+      expect(strip.y + strip.height).toBeLessThanOrEqual(details.y);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
@@ -2956,7 +2960,13 @@ test('viewer keeps controls beneath the artwork across tall, short, and narrow v
           const toolbar = document.querySelector('.player-toolbar')!.getBoundingClientRect();
           const compact =
             document.querySelector('.capture-player')!.getBoundingClientRect().width <= 420;
-          const details = document.querySelector('.viewer-details')!.getBoundingClientRect();
+          const details = document
+            .querySelector(
+              innerWidth <= 700
+                ? '.carousel-details .viewer-details'
+                : '.parcel-viewer .viewer-details',
+            )!
+            .getBoundingClientRect();
           const gallery = document.querySelector('.explorer')!.getBoundingClientRect();
           return {
             artworkFits:
@@ -2966,11 +2976,18 @@ test('viewer keeps controls beneath the artwork across tall, short, and narrow v
             controlsFit: controls.left >= viewer.left - 1 && controls.right <= viewer.right + 1,
             controlsFollowArtwork:
               toolbar.top - artwork.bottom >= -1 && toolbar.top - artwork.bottom <= 8,
-            detailsFitLayout: compact
-              ? details.bottom <= controls.top && details.left >= viewer.left - 1
-              : Math.abs(details.top + details.height / 2 - controls.top - controls.height / 2) <
-                  2 && details.right <= controls.left,
-            detailsFit: details.bottom <= viewer.bottom + 1,
+            detailsFitLayout:
+              innerWidth <= 700
+                ? details.top >= gallery.bottom && details.left >= viewer.left - 1
+                : compact
+                  ? details.bottom <= controls.top && details.left >= viewer.left - 1
+                  : Math.abs(
+                      details.top + details.height / 2 - controls.top - controls.height / 2,
+                    ) < 2 && details.right <= controls.left,
+            detailsFit:
+              innerWidth <= 700
+                ? details.bottom <= innerHeight
+                : details.bottom <= viewer.bottom + 1,
             galleryFits:
               innerWidth > 700 ? artwork.right < gallery.left : gallery.top >= viewer.bottom - 1,
             consistentGutters:
