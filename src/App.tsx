@@ -1,3 +1,5 @@
+import type { PrintedItem } from '../shared/printed';
+import { PrintedGallery } from './components/PrintedGallery';
 import { ParcelExplorer } from './components/ParcelExplorer';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
@@ -69,6 +71,20 @@ function parcelFromUrl() {
 }
 
 export default function App() {
+  const [galleryView, setGalleryView] = useState(() =>
+    new URLSearchParams(window.location.search).get('view') === 'printed' ? 'printed' : 'explore',
+  );
+  const [selectedPrinted, setSelectedPrinted] = useState<PrintedItem | null>(null);
+  const printedSelections = useRef(new Map<string, PrintedItem>());
+  function selectPrinted(item: PrintedItem) {
+    printedSelections.current.set(item.id, item);
+    window.history.pushState({ printedItemId: item.id }, '', '/?view=printed');
+    setSelectedPrinted(item);
+  }
+  function closePrinted() {
+    window.history.pushState({}, '', '/?view=printed');
+    setSelectedPrinted(null);
+  }
   const header = useRef<HTMLElement>(null);
   const [gallerySearchTarget, setGallerySearchTarget] = useState<HTMLDivElement | null>(null);
   const [galleryControlsTarget, setGalleryControlsTarget] = useState<HTMLDivElement | null>(null);
@@ -83,6 +99,7 @@ export default function App() {
   const checkoutVersion = useRef(0);
   const [tokenId, setTokenId] = useState<number | null>(parcelFromUrl);
   const hasParcel = tokenId !== null;
+  const viewerOpen = hasParcel || (galleryView === 'printed' && selectedPrinted !== null);
   const [printMode, setPrintMode] = useState(false);
   const [revealedFrameId, setRevealedFrameId] = useState<string | null>(null);
   const [imageAttempt, setImageAttempt] = useState(0);
@@ -276,6 +293,14 @@ export default function App() {
   useEffect(() => {
     const back = () => {
       cancelCheckout();
+      setGalleryView(
+        new URLSearchParams(window.location.search).get('view') === 'printed'
+          ? 'printed'
+          : 'explore',
+      );
+      setSelectedPrinted(
+        printedSelections.current.get(window.history.state?.printedItemId) ?? null,
+      );
       setTokenId(parcelFromUrl());
       setPreviewNeedsUpdate(false);
       setPrintMode(false);
@@ -938,7 +963,7 @@ export default function App() {
     </section>
   );
   return (
-    <div className={hasParcel ? 'app-shell viewer-open' : 'app-shell'}>
+    <div className={viewerOpen ? 'app-shell viewer-open' : 'app-shell'}>
       <header ref={header} className="masthead gallery-masthead">
         <a
           className="wordmark"
@@ -946,12 +971,50 @@ export default function App() {
           onClick={(event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
+            setGalleryView('explore');
+            setSelectedPrinted(null);
             closeViewer();
           }}
         >
           {'{parcel, wear}'}
         </a>
         <div className="header-search" ref={setGallerySearchTarget} />
+        {!viewerOpen ? (
+          <nav className="gallery-views" aria-label="Galleries">
+            {(['explore', 'printed'] as const).map((view) => (
+              <button
+                key={view}
+                aria-label={view}
+                title={view === 'explore' ? 'Explore' : 'Printed'}
+                aria-pressed={galleryView === view}
+                onClick={() => {
+                  setGalleryView(view);
+                  window.history.pushState({}, '', view === 'printed' ? '/?view=printed' : '/');
+                }}
+              >
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 32 32"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  {view === 'explore' ? (
+                    <path
+                      d="M11 4H4v7m17-7h7v7M4 21v7h7m17-7v7h-7"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  ) : (
+                    <path d="M7 3h12l6 6v20H7ZM19 3v6h6" vectorEffect="non-scaling-stroke" />
+                  )}
+                </svg>
+              </button>
+            ))}
+          </nav>
+        ) : null}
         <div className="header-gallery-controls" ref={setGalleryControlsTarget} />
         {address ? (
           <div className="header-actions">
@@ -983,8 +1046,23 @@ export default function App() {
           </p>
         ) : null}
       </header>
-      <main className={`studio explore-home${hasParcel ? ' parcel-view' : ''}`}>
+      <main className={`studio explore-home${viewerOpen ? ' parcel-view' : ''}`}>
+        {galleryView === 'printed' && !hasParcel ? (
+          <PrintedGallery
+            selected={selectedPrinted}
+            onSelectPrinted={selectPrinted}
+            onClose={closePrinted}
+            searchTarget={gallerySearchTarget}
+            controlsTarget={galleryControlsTarget}
+            onSelect={(id) => {
+              setGalleryView('explore');
+              setSelectedPrinted(null);
+              selectParcel(id);
+            }}
+          />
+        ) : null}
         <ParcelExplorer
+          hidden={galleryView === 'printed' && !hasParcel}
           onSelect={selectParcel}
           searchTarget={gallerySearchTarget}
           controlsTarget={galleryControlsTarget}

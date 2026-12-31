@@ -23,6 +23,14 @@ export function publicResource(url: URL) {
     }
     return { url: upstream, seconds: 60 };
   }
+  if (path === '/api/printed') {
+    for (const key of ['cursor', 'level', 'zone', 'parcel']) {
+      const value = url.searchParams.get(key);
+      if (value && value.length > 256) throw new HttpError(400, 'Invalid printed gallery filter.');
+      if (value) upstream.searchParams.set(key, value);
+    }
+    return { url: upstream, seconds: 30 };
+  }
   if (path === '/api/garment') {
     const product = url.searchParams.get('product') ?? 'shirt';
     if (!['shirt', 'poster'].includes(product)) throw new HttpError(400, 'Unknown product.');

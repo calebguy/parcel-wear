@@ -1,4 +1,4 @@
-import { useCallback, useState, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 
 const DENSITY_STORAGE_KEY = 'parcel-wear:gallery-columns';
 const MOBILE_QUERY = '(max-width: 700px)';
@@ -30,17 +30,37 @@ function subscribeToLayout(onChange: () => void) {
   return () => queries.forEach((query) => query.removeEventListener('change', onChange));
 }
 
+let requestedColumns = savedColumns();
+const densityListeners = new Set<() => void>();
+function subscribeToDensity(onChange: () => void) {
+  densityListeners.add(onChange);
+  const update = (event: StorageEvent) => {
+    if (event.key !== DENSITY_STORAGE_KEY && event.key !== null) return;
+    requestedColumns = savedColumns();
+    onChange();
+  };
+  window.addEventListener('storage', update);
+  return () => {
+    densityListeners.delete(onChange);
+    window.removeEventListener('storage', update);
+  };
+}
+function setColumns(columns: number) {
+  requestedColumns = columns;
+  try {
+    localStorage.setItem(DENSITY_STORAGE_KEY, String(columns));
+  } catch {
+    // Zoom remains usable when browser storage is unavailable.
+  }
+  densityListeners.forEach((notify) => notify());
+}
 export function useGalleryDensity() {
   const layout = useSyncExternalStore(subscribeToLayout, galleryLayout, () => DESKTOP);
-  const [requestedColumns, setRequestedColumns] = useState<number | undefined>(savedColumns);
-  const setColumns = useCallback((columns: number) => {
-    setRequestedColumns(columns);
-    try {
-      localStorage.setItem(DENSITY_STORAGE_KEY, String(columns));
-    } catch {
-      // Zoom remains usable when browser storage is unavailable.
-    }
-  }, []);
-  const columns = Math.max(layout.min, Math.min(layout.max, requestedColumns ?? layout.initial));
+  const requested = useSyncExternalStore(
+    subscribeToDensity,
+    () => requestedColumns,
+    () => undefined,
+  );
+  const columns = Math.max(layout.min, Math.min(layout.max, requested ?? layout.initial));
   return { columns, min: layout.min, max: layout.max, setColumns, isMobile: layout === MOBILE };
 }

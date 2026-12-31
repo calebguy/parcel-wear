@@ -120,3 +120,14 @@ test('native previews bind only isolated storage and disable commerce', () => {
   expect(config.previews.workflows).toBeUndefined();
   expect(config.previews.services).toBeUndefined();
 });
+
+test('printed preview forwards search filters without forwarding private query parameters', () => {
+  const resource = publicResource(
+    new URL(
+      'https://pr.example/api/printed?zone=arc&level=8&parcel=1674&cursor=next&order_id=private',
+    ),
+  );
+  expect(resource.url.href).toBe(
+    'https://parcelwear.com/api/printed?cursor=next&level=8&zone=arc&parcel=1674',
+  );
+});

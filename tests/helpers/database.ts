@@ -6,6 +6,7 @@ export async function migrateTestDatabase(sqlite: Database) {
     '0002_previews.sql',
     '0003_fourthwall_scheduler.sql',
     '0004_design_prints.sql',
+    '0005_printed_orders.sql',
   ]) {
     sqlite.exec(await Bun.file(new URL(`../../migrations/${name}`, import.meta.url)).text());
   }

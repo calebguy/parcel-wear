@@ -1,4 +1,5 @@
 interface Env {
+  FOURTHWALL_WEBHOOK_SECRET?: string;
   ALCHEMY_API_KEY: string;
   FOURTHWALL_USERNAME: string;
   FOURTHWALL_PASSWORD: string;

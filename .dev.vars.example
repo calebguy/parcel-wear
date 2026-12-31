@@ -7,3 +7,6 @@ FOURTHWALL_PASSWORD=""
 # FOURTHWALL_TEMPLATE_ID="pro_..."
 # FOURTHWALL_POSTER_TEMPLATE_ID="pro_15bc29bc8a324d449d"
 # FOURTHWALL_CHECKOUT_DOMAIN="your-store.fourthwall.com"
+
+# Optional: Fourthwall webhook signing secret. Polling works without it.
+# FOURTHWALL_WEBHOOK_SECRET=""

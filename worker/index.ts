@@ -1,3 +1,4 @@
+import { listPrinted, receiveOrderEvent, syncPrintedOrders } from './printed';
 import preview, { isPreviewMode } from './pr-preview';
 import { indexedParcels, parcelMedia } from './parcel-index';
 import {
@@ -27,6 +28,8 @@ async function route(request: Request, env: Env) {
   const path = url.pathname;
   if (!path.startsWith('/api/')) return env.ASSETS.fetch(request);
   if (!['GET', 'POST'].includes(request.method)) throw new HttpError(405, 'Method not supported.');
+  if (request.method === 'POST' && path === '/api/webhooks/fourthwall')
+    return receiveOrderEvent(request, env);
   if (request.method === 'POST') {
     requireSameOrigin(request);
     const allowed = await takeRateSlot(env.DB, {
@@ -37,6 +40,10 @@ async function route(request: Request, env: Env) {
     if (!allowed) throw new HttpError(429, 'Please wait a moment before trying again.');
   }
   if (request.method === 'GET') {
+    if (path === '/api/printed')
+      return Response.json(await listPrinted(env.DB, url.searchParams), {
+        headers: { 'cache-control': 'public, max-age=30' },
+      });
     if (path.startsWith('/api/parcel-media/')) return parcelMedia(env, request);
     if (path === '/api/config')
       return Response.json({
@@ -176,6 +183,9 @@ export default {
   async scheduled(_event, env) {
     if (isPreviewMode(env.APP_MODE)) return;
     await env.DB.batch([
+      env.DB.prepare('DELETE FROM printed_events WHERE processed=1 AND created_at<?').bind(
+        Date.now() - SCHEDULER_HISTORY_RETENTION_MS,
+      ),
       env.DB.prepare('DELETE FROM sessions WHERE expires<?').bind(Date.now()),
       env.DB.prepare('DELETE FROM nonces WHERE expires<?').bind(Date.now()),
       env.DB.prepare('DELETE FROM rate_limits WHERE expires<?').bind(Date.now()),
@@ -183,5 +193,6 @@ export default {
         "DELETE FROM fourthwall_queue WHERE state IN ('done','expired') AND deadline<?",
       ).bind(Date.now() - SCHEDULER_HISTORY_RETENTION_MS),
     ]);
+    await syncPrintedOrders(env);
   },
 } satisfies ExportedHandler<Env>;

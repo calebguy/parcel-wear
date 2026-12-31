@@ -20,6 +20,13 @@ export default {
       );
     if (path === '/api/config')
       return json({ demo: true, ordering: false, gallery: true, posters: true });
+    if (path === '/api/printed')
+      return json({
+        items: [],
+        cursor: null,
+        total: 0,
+        filters: { levels: [], zones: [], combinations: [] },
+      });
     if (path === '/api/session') return json({ address: null });
     if (path === '/api/garment') {
       const kind = url.searchParams.get('product') ?? 'shirt';

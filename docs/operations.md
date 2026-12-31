@@ -72,6 +72,18 @@ Cloudflare Workers Builds creates native branch previews under `terraform-shirts
 
 Preview D1 and R2 are both named `parcel-wear-pr-previews`, separate from production and shared between branch previews. Apply approved migrations from `preview/migrations` explicitly; branch builds must not run production migrations. Retain these resources even though the former standalone preview Worker is retired. Review outside contributions before deploying them, keep production credentials inaccessible, and require CI before merging.
 
+## Printed gallery
+
+`/?view=printed` shows paid purchases from a separate D1 projection. It shares Explore’s grid and search, filtering purchases by parcel ID, zone, or level. Zone and level metadata are copied from `PARCEL_INDEX` during sync. It exposes parcel IDs, zone/level, product types, colors, and mockups only; private design endpoints remain private. `0005_printed_orders.sql` must be applied before deploying (included in `bun run deploy`).
+
+The existing Fourthwall API credentials read orders. Every five minutes, the Worker imports orders updated since its last successful sync; the first run backfills history. Cancelled orders and unknown statuses are excluded. Repeated and older updates cannot duplicate or restore a cancelled purchase. Mockups must match the purchased color. Unmatched products are withheld; `worker/printed-legacy.ts` contains the verified early poster mapping.
+
+For webhook notifications, configure `FOURTHWALL_WEBHOOK_SECRET` as a Worker secret, then subscribe `ORDER_PLACED` and `ORDER_UPDATED` to `https://parcelwear.com/api/webhooks/fourthwall` in Fourthwall. The signature is checked before storing an event. Only event/order IDs are queued; test events are ignored. The next scheduled sync re-reads the current order, rather than trusting an old event's status. Polling works without webhooks. Public responses cache for 30 seconds.
+
+Fourthwall's order responses do not expose item-level cancellation or refund details. Whole-order cancellation is handled automatically; partial cancellations, refunds without a status change, and requests to remove a piece need operator review. Set `printed_orders.hidden=1` for the relevant `feed_id` to withhold that order; sync preserves this override. Do not describe the feed as proof that every item was fulfilled.
+
+To review actual purchases locally, run `bun scripts/seed-printed.ts`. This reads Fourthwall, production design metadata, and the parcel index, but writes only the public feed into **local** D1. It never writes production data or copies customer details. Demo mode has an empty feed; browser tests use synthetic purchases. PR previews proxy only the public feed.
+
 ## Assets and rights
 
 The code license does not grant rights to Terraforms artwork or Fourthwall photos. Confirm applicable artwork/fulfillment permissions separately; historical research is not permission to commercialize every token. The [deployed contract source](https://etherscan.io/address/0x4E1f41613c9084FdB9E34E11fAE9412427480e56#code) is a reference, not a substitute for checking current terms.

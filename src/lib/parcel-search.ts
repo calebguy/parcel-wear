@@ -1,6 +1,6 @@
 import { MAX_TOKEN_ID, TERRAFORMS, type ParcelFacets } from '../../shared/types';
 
-export type ParcelFilters = { level: string; zone: string };
+export type ParcelFilters = { level: string; zone: string; parcel?: string };
 export type SearchOption = {
   key: string;
   group: 'Parcels' | 'Matches' | 'Levels' | 'Zones' | 'Other results';

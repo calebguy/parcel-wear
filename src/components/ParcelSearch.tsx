@@ -9,11 +9,13 @@ const SEARCH_GROUPS = ['Parcels', 'Matches', 'Levels', 'Zones', 'Other results']
 export function ParcelSearch({
   facets,
   filters,
+  collection = 'explore',
   mobileControls,
   onChange,
   onSelect,
   disabled = false,
 }: {
+  collection?: 'explore' | 'printed';
   disabled?: boolean;
   mobileControls?: ReactNode;
   facets: ParcelFacets;
@@ -30,7 +32,12 @@ export function ParcelSearch({
   const listId = useId();
   const options = [
     ...new Map(
-      searchOptions(query, facets, filters).map((option) => [option.key, option]),
+      searchOptions(query, facets, filters).map((option) => [
+        option.key,
+        collection === 'printed' && option.parcelId !== undefined
+          ? { ...option, label: `View prints of parcel #${option.parcelId}` }
+          : option,
+      ]),
     ).values(),
   ].sort((a, b) => SEARCH_GROUPS.indexOf(a.group) - SEARCH_GROUPS.indexOf(b.group));
   const activeIndex = Math.min(active, options.length - 1);
@@ -56,7 +63,7 @@ export function ParcelSearch({
     setOpen(false);
     setActive(0);
     if (option.parcelId !== undefined) onSelect(option.parcelId);
-    else if (option.filters) onChange(option.filters);
+    else if (option.filters) onChange({ ...option.filters, parcel: undefined });
   }
 
   return (
@@ -85,9 +92,9 @@ export function ParcelSearch({
         </svg>
       </button>
       <div className="parcel-search-field">
-        {filters.level || filters.zone ? (
+        {filters.level || filters.zone || filters.parcel ? (
           <div className="search-filters">
-            {(['level', 'zone'] as const)
+            {(['level', 'zone', 'parcel'] as const)
               .filter((kind) => filters[kind])
               .map((kind) => (
                 <button
@@ -99,7 +106,7 @@ export function ParcelSearch({
                     input.current?.focus();
                   }}
                 >
-                  {kind === 'level' ? 'lvl' : 'zone'} {filters[kind]}{' '}
+                  {kind === 'level' ? 'lvl' : kind} {filters[kind]}{' '}
                   <span aria-hidden="true">×</span>
                 </button>
               ))}
@@ -192,7 +199,9 @@ export function ParcelSearch({
                         aria-label={option.label}
                         aria-description={[
                           option.description,
-                          option.count === undefined ? '' : `${option.count} parcels`,
+                          option.count === undefined
+                            ? ''
+                            : `${option.count} ${collection === 'printed' ? 'printed products' : 'parcels'}`,
                         ]
                           .filter(Boolean)
                           .join(' ')}
@@ -204,7 +213,13 @@ export function ParcelSearch({
                         {option.count !== undefined ? (
                           <span className="search-option-count">
                             {option.count.toLocaleString()}{' '}
-                            {option.count === 1 ? 'parcel' : 'parcels'}
+                            {collection === 'printed'
+                              ? option.count === 1
+                                ? 'print'
+                                : 'prints'
+                              : option.count === 1
+                                ? 'parcel'
+                                : 'parcels'}
                           </span>
                         ) : null}
                         {option.description ? (
