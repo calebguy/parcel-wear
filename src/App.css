@@ -1440,7 +1440,7 @@ dialog p {
 @media (max-width: 700px) {
   .carousel-details {
     display: block;
-    padding: var(--page-inset) var(--page-inset) max(var(--page-inset), env(safe-area-inset-bottom));
+    padding: var(--page-inset);
     min-width: 0;
   }
   .carousel-details .viewer-details {
@@ -1592,6 +1592,16 @@ dialog p {
     grid-column: 1 / -1;
     grid-row: 2;
     min-width: 0;
+    padding-bottom: 8px;
+  }
+  .gallery-masthead .search-filter {
+    border: 0;
+    padding-inline: 0;
+    color: var(--muted);
+    background: transparent;
+  }
+  .gallery-masthead .search-filter:hover {
+    color: var(--ink);
   }
   .gallery-masthead .header-gallery-controls {
     display: none;
