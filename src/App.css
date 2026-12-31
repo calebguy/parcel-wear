@@ -1525,7 +1525,10 @@ dialog p {
 }
 .header-gallery-controls .gallery-results {
   margin: 0;
-  width: auto;
+  flex: 0 0 6ch;
+  width: 6ch;
+  justify-content: flex-end;
+  font-size: 10px;
   white-space: nowrap;
 }
 .header-gallery-controls .gallery-result-count {
