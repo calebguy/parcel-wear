@@ -8,6 +8,8 @@ import { useGalleryDensity } from './useGalleryDensity';
 import { useGalleryPinch } from './useGalleryPinch';
 import { ParcelImage } from './ParcelImage';
 
+const DENSITY_HAPTIC_MS = 8;
+
 type Page = {
   parcels: (Parcel & { printed?: PrintedItem })[];
   cursor: string | null;
@@ -229,12 +231,23 @@ export function ParcelExplorer({
     setError('');
   }
 
+  function changeDensity(columns: number) {
+    const nextColumns = Math.max(density.min, Math.min(density.max, columns));
+    if (nextColumns === density.columns) return;
+    density.setColumns(nextColumns);
+    try {
+      navigator.vibrate?.(DENSITY_HAPTIC_MS);
+    } catch {
+      // Browser haptic restrictions must not interrupt grid controls.
+    }
+  }
+
   function adjustDensity(button: HTMLButtonElement, columns: number) {
     const nextColumns = Math.max(density.min, Math.min(density.max, columns));
     if (nextColumns === density.min || nextColumns === density.max) {
       button.parentElement?.querySelector('input')?.focus({ preventScroll: true });
     }
-    density.setColumns(nextColumns);
+    changeDensity(nextColumns);
   }
 
   const controls = (
@@ -268,7 +281,7 @@ export function ParcelExplorer({
             value={density.min + density.max - density.columns}
             aria-valuetext={`${density.columns} parcels per row`}
             onChange={(event) =>
-              density.setColumns(density.min + density.max - Number(event.target.value))
+              changeDensity(density.min + density.max - Number(event.target.value))
             }
           />
           <span className="gallery-density-ticks" aria-hidden="true">
